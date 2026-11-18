@@ -1,0 +1,44 @@
+import type { Intent, Reason } from './types';
+
+// Rule-based understanding of WhatsApp replies in Egyptian Arabic and English.
+// The API can override with an LLM when the rules return 'unknown' (see apps/api/src/ai.ts).
+
+const RULES: [Intent, RegExp][] = [
+  ['cancel', /(cancel|الغ[يى]|إلغاء|الغاء|مش هاجي|مش جاي|مش هقدر)/i],
+  ['arrived', /(i'?m here|i am here|arrived|at the clinic|here now|وصلت|انا هنا|أنا هنا|انا ف[يى] العياد|انا تحت|موجود)/i],
+  ['pushBack', /(push( me)? back|later turn|أجل|اجل|أخر(ني| دوري)|اخر(ني| دوري)|بعد اللي بعدي)/i],
+  ['late', /(\blate\b|delay|stuck|traffic|متأخر|متاخر|هتأخر|هتاخر|زحمة|زحمه)/i],
+  ['coming', /(on my way|omw|coming|leaving now|في الطريق|ف[يى] السكة|جا[يى]|جايه|جاية|نازل)/i],
+  ['status', /(my turn|how many|how long|status|when|دوري|كام واحد|قبلي|فاضل|امتى|إمتى)/i],
+  ['book', /(book|appointment|reserve|احجز|حجز|ميعاد|موعد|كشف)/i],
+  ['greeting', /^(hi|hello|hey|salam|السلام|سلام|اهلا|أهلا|مرحبا|صباح|مساء)/i],
+];
+
+export const classify = (raw: string): Intent => {
+  const text = raw.trim();
+  if (!text) return 'unknown';
+  for (const [intent, re] of RULES) if (re.test(text)) return intent;
+  return 'unknown';
+};
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+export const toLatinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
+
+/** First number in a message (Arabic or Latin digits), e.g. "late 10 min" → 10. */
+export const firstNumber = (s: string): number | null => {
+  const m = toLatinDigits(s).match(/\d+/);
+  return m ? Number(m[0]) : null;
+};
+
+export const REASON_ORDER: Reason[] = ['new', 'followup', 'results', 'procedure'];
+
+export const reasonFromText = (raw: string): Reason | null => {
+  const t = toLatinDigits(raw.trim()).toLowerCase();
+  const n = Number(t);
+  if (Number.isInteger(n) && n >= 1 && n <= REASON_ORDER.length) return REASON_ORDER[n - 1] ?? null;
+  if (/(follow|متابع)/.test(t)) return 'followup';
+  if (/(result|lab|x-?ray|تحاليل|تحليل|اشعة|أشعة)/.test(t)) return 'results';
+  if (/(vaccin|procedure|dressing|تطعيم|إجراء|اجراء|غيار)/.test(t)) return 'procedure';
+  if (/(new|first|جديد|كشف)/.test(t)) return 'new';
+  return null;
+};

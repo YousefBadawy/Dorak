@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-demo
+apps/api/data
+*.db
+.env

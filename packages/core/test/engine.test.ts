@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import {
+  apply, availability, classify, createDemoState, waitFor, type ClinicState, type Command,
+} from '../src';
+
+const T0 = Date.UTC(2026, 10, 19, 16, 5); // 6:05 PM Cairo
+const MIN = 60_000;
+
+const run = (s: ClinicState, cmds: Command[], at = T0) =>
+  cmds.reduce((acc, cmd, i) => apply(acc.state, cmd, at + i * 1000), { state: s, notices: [], ok: true } as ReturnType<typeof apply>);
+
+const fresh = () => createDemoState(T0);
+const line = (s: ClinicState) => s.order.map((id) => s.entries[id]!.token);
+
+describe('booking', () => {
+  it('places bookings after earlier ranges and confirms with a live link', () => {
+    const r = apply(fresh(), { type: 'book', patientId: 'p-laila', forName: 'Omar Ahmed', rangeId: 'r1', reason: 'followup', note: 'cough', source: 'app' }, T0);
+    expect(r.ok).toBe(true);
+    const e = r.state.entries[r.entryId!]!;
+    expect(e.token).toBe(22);
+    expect(e.expectedMin).toBe(8);
+    expect(line(r.state)).toEqual([18, 19, 20, 22, 21]); // r1 booking goes before Mariam's r2 slot
+    expect(r.notices[0]!.text).toContain('dorak.app/l/');
+    expect(r.state.messages.some((m) => m.channel === 'app' && m.direction === 'in' && m.entryId === r.entryId)).toBe(true);
+  });
+
+  it('keeps the buffer free: a range is full before its full hour is sold', () => {
+    let s = fresh();
+    // r1 already holds 8 + 15 + 6 = 29 of 50 bookable minutes (60 minus a 10-minute buffer)
+    expect(availability(s, 'new', T0).find((a) => a.range.id === 'r1')!.freeMin).toBe(21);
+    s = apply(s, { type: 'book', name: 'A', phone: '1', rangeId: 'r1', reason: 'procedure', source: 'desk' }, T0).state; // 20
+    const r = apply(s, { type: 'book', name: 'B', phone: '2', rangeId: 'r1', reason: 'followup', source: 'desk' }, T0);
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe('range_full');
+    expect(r.state).toBe(s); // a failed command changes nothing
+  });
+});
+
+describe('check-in', () => {
+  it('secretary-only mode: "I\'m here" waits for the desk to confirm', () => {
+    let r = apply(fresh(), { type: 'claimHere', entryId: 'e20', via: 'whatsapp' }, T0);
+    expect(r.state.entries.e20!.status).toBe('here_claimed');
+    expect(r.state.alerts[0]!.kind).toBe('arrival');
+    r = apply(r.state, { type: 'checkIn', entryId: 'e20' }, T0 + MIN);
+    expect(r.state.entries.e20!.status).toBe('checked_in');
+    expect(r.state.alerts.find((a) => a.kind === 'arrival')!.open).toBe(false);
+  });
+
+  it('patients can check themselves in only when the clinic allows it', () => {
+    let s = apply(fresh(), { type: 'updateSettings', patch: { checkInBy: 'secretary_or_patient' } }, T0).state;
+    s = apply(s, { type: 'claimHere', entryId: 'e20', via: 'app' }, T0).state;
+    expect(s.entries.e20!.status).toBe('checked_in');
+  });
+});
+
+describe('queue rules', () => {
+  it('nothing moves until the doctor arrives', () => {
+    const r = apply(fresh(), { type: 'callNext', by: 'desk' }, T0);
+    expect(r.error).toBe('doctor_not_in');
+  });
+
+  it('late rule: a patient not checked in at their turn moves behind the one called, and the desk can call them', () => {
+    const r = run(fresh(), [
+      { type: 'doctorArrived' },
+      { type: 'callNext', by: 'doctor' }, // #18
+      { type: 'callNext', by: 'doctor' }, // #19
+      { type: 'walkIn', name: 'Walk In', reason: 'followup' }, // #22, checked in
+      { type: 'callNext', by: 'doctor' }, // #20 Hany not here → #22 called, Hany moved
+    ]);
+    const s = r.state;
+    expect(s.entries[s.nowId!]!.token).toBe(22);
+    expect(s.entries.e20!.lateMoves).toBe(1);
+    expect(line(s)[0]).toBe(20);
+    expect(s.alerts.some((a) => a.kind === 'late' && a.entryId === 'e20' && a.open)).toBe(true);
+    expect(s.messages.some((m) => m.entryId === 'e20' && m.buttons?.some((b) => b.id === 'push'))).toBe(true);
+  });
+
+  it('three late moves become a no-show', () => {
+    let s = run(fresh(), [{ type: 'doctorArrived' }]).state;
+    for (let i = 0; i < 3; i++) {
+      s = apply(s, { type: 'walkIn', name: `W${i}`, reason: 'followup' }, T0 + i * MIN).state;
+      // move the walk-in to just behind Hany so Hany is always skipped
+      s = run(s, [{ type: 'callNext', by: 'desk' }], T0 + i * MIN + 1).state;
+    }
+    // the two seeded check-ins get called first; keep calling until Hany has been skipped 3 times
+    for (let i = 0; i < 4 && s.entries.e20!.status !== 'no_show'; i++) {
+      s = apply(s, { type: 'walkIn', name: `X${i}`, reason: 'followup' }, T0 + 10 * MIN + i).state;
+      s = apply(s, { type: 'callNext', by: 'desk' }, T0 + 10 * MIN + i + 1).state;
+    }
+    expect(s.entries.e20!.status).toBe('no_show');
+    expect(s.order).not.toContain('e20');
+  });
+
+  it('push back swaps with the next patient, at most twice', () => {
+    let r = apply(fresh(), { type: 'pushBack', entryId: 'e19' }, T0);
+    expect(line(r.state)).toEqual([18, 20, 19, 21]);
+    r = apply(r.state, { type: 'pushBack', entryId: 'e19' }, T0);
+    expect(line(r.state)).toEqual([18, 20, 21, 19]);
+    r = apply(r.state, { type: 'pushBack', entryId: 'e19' }, T0);
+    expect(r.error).toBe('no_pushes_left');
+  });
+
+  it('urgent cases go to the front', () => {
+    const r = apply(fresh(), { type: 'urgent', name: 'Baby Salma', note: 'Breathing difficulty' }, T0);
+    expect(r.state.entries[r.state.order[0]!]!.urgent).toBe(true);
+    expect(r.state.alerts[0]!.kind).toBe('urgent');
+  });
+
+  it('the doctor can call the desk', () => {
+    const r = apply(fresh(), { type: 'callDesk' }, T0);
+    expect(r.state.alerts[0]).toMatchObject({ kind: 'doctor_call', open: true });
+  });
+});
+
+describe('estimates and timed checks', () => {
+  it('estimates add visit lengths by reason plus the buffer, and doctor delays', () => {
+    let s = apply(fresh(), { type: 'doctorArrived' }, T0).state;
+    const w = waitFor(s, 'e21', T0)!; // ahead: 8 + 15 + 6 = 29 min, +10% = 31.9
+    expect(w.ahead).toBe(3);
+    expect(w.minutes).toBe(32);
+    s = fresh();
+    s = apply(s, { type: 'doctorLate', minutes: 15 }, T0).state;
+    expect(waitFor(s, 'e21', T0)!.minutes).toBeGreaterThan(w.minutes + 14);
+  });
+
+  it('sends the 30-minute check once, with buttons', () => {
+    let s = apply(fresh(), { type: 'doctorArrived' }, T0).state; // Hany has 23 min ahead → inside 30
+    const checks = s.messages.filter((m) => m.entryId === 'e20' && m.text.includes('Will you make it'));
+    expect(checks).toHaveLength(1);
+    s = apply(s, { type: 'tick' }, T0 + MIN).state;
+    expect(s.messages.filter((m) => m.entryId === 'e20' && m.text.includes('Will you make it'))).toHaveLength(1);
+  });
+
+  it('warns the desk when the next patient is not checked in', () => {
+    const s = run(fresh(), [{ type: 'doctorArrived' }, { type: 'callNext', by: 'desk' }, { type: 'callNext', by: 'desk' }]).state;
+    // #19 with the doctor, #20 Hany is next and not here
+    expect(s.alerts.some((a) => a.kind === 'next_absent' && a.entryId === 'e20')).toBe(true);
+  });
+
+  it('learns real visit lengths', () => {
+    let s = run(fresh(), [{ type: 'doctorArrived' }, { type: 'callNext', by: 'desk' }]).state;
+    s = apply(s, { type: 'callNext', by: 'desk' }, T0 + 20 * MIN).state; // follow-up took ~20 min
+    expect(s.settings.avgByReason.followup).toBeCloseTo(0.8 * 8 + 0.2 * 20, 0);
+    expect(s.patients['p-youssef']!.visits[0]!.durationMin).toBe(20);
+  });
+});
+
+describe('WhatsApp assistant', () => {
+  it('understands Egyptian Arabic and English', () => {
+    expect(classify('وصلت')).toBe('arrived');
+    expect(classify('انا في الطريق')).toBe('coming');
+    expect(classify('هتأخر ١٠ دقايق')).toBe('late');
+    expect(classify('عايز احجز')).toBe('book');
+    expect(classify('how many before me?')).toBe('status');
+    expect(classify('الغي الحجز')).toBe('cancel');
+  });
+
+  it('books end to end over chat: name → reason → problem → range', () => {
+    const phone = '+201150009988'; // seeded mid-conversation at the "name" step
+    const s = run(fresh(), [
+      { type: 'inbound', phone, text: 'Ahmed Kamal' },
+      { type: 'inbound', phone, text: '', buttonId: 'reason:new' },
+      { type: 'inbound', phone, text: 'سخونية من امبارح' },
+      { type: 'inbound', phone, text: '', buttonId: 'range:r2' },
+    ]).state;
+    const e = Object.values(s.entries).find((x) => x.phone === phone)!;
+    expect(e).toMatchObject({ name: 'Ahmed Kamal', source: 'whatsapp', reason: 'new', note: 'سخونية من امبارح', rangeId: 'r2' });
+    expect(s.messages.at(-1)!.text).toContain(`Token #${e.token}`);
+  });
+
+  it('"وصلت" tells the desk, which confirms the check-in', () => {
+    const s = apply(fresh(), { type: 'inbound', phone: '+201234445556', text: 'وصلت' }, T0).state;
+    expect(s.entries.e20!.status).toBe('here_claimed');
+    expect(s.alerts[0]!.text).toContain('WhatsApp');
+  });
+
+  it('a short delay that still fits keeps the place; a long one pushes back', () => {
+    let s = apply(fresh(), { type: 'inbound', phone: '+201005557788', text: 'late 5 min' }, T0).state; // Mariam, far away
+    expect(s.entries.e21!.pushes).toBe(0);
+    s = apply(fresh(), { type: 'inbound', phone: '+201234445556', text: "I'm stuck in traffic, 45 min late" }, T0).state; // Hany, near
+    expect(s.entries.e20!.pushes).toBe(1);
+  });
+});

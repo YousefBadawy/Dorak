@@ -1,0 +1,237 @@
+// Shared domain types for every Dorak surface (patient app, WhatsApp, desk, doctor, live link).
+
+export type Reason = 'new' | 'followup' | 'results' | 'procedure' | 'urgent';
+
+export const REASONS: Record<Reason, { label: string; labelAr: string; hint: string; defaultMin: number }> = {
+  new: { label: 'New problem', labelAr: 'كشف جديد', hint: 'First visit for this problem', defaultMin: 15 },
+  followup: { label: 'Follow-up', labelAr: 'متابعة', hint: 'Checking on a known problem', defaultMin: 8 },
+  results: { label: 'Results review', labelAr: 'مراجعة تحاليل', hint: 'Lab results or X-ray to show', defaultMin: 6 },
+  procedure: { label: 'Procedure', labelAr: 'إجراء', hint: 'Vaccine, dressing, small procedure', defaultMin: 20 },
+  urgent: { label: 'Urgent', labelAr: 'حالة طارئة', hint: 'Needs to be seen first', defaultMin: 12 },
+};
+
+export type EntryStatus =
+  | 'booked' // has a booking, not heard from yet
+  | 'coming' // answered "on my way"
+  | 'here_claimed' // told us "I'm here" (app or WhatsApp); waiting for the secretary to confirm
+  | 'checked_in' // secretary confirmed they are in the waiting room
+  | 'with_doctor'
+  | 'done'
+  | 'no_show'
+  | 'cancelled';
+
+export type Source = 'app' | 'whatsapp' | 'walkin' | 'desk';
+export type Actor = 'patient' | 'whatsapp' | 'desk' | 'doctor' | 'system';
+
+export interface FamilyMember {
+  id: string;
+  name: string;
+  relation: string;
+  birthYear?: number;
+  allergies?: string[];
+  conditions?: string[];
+}
+
+export interface Paper {
+  id: string;
+  kind: 'prescription' | 'lab' | 'imaging' | 'report' | 'other';
+  title: string;
+  date: string; // ISO date
+  forName: string;
+}
+
+export interface VisitRecord {
+  id: string;
+  date: string;
+  doctor: string;
+  forName: string;
+  reason: Reason;
+  note?: string;
+  waitedMin?: number;
+  durationMin?: number;
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  phone: string;
+  birthYear?: number;
+  sex?: 'female' | 'male';
+  bloodType?: string;
+  allergies: string[];
+  conditions: string[];
+  medications: string[];
+  emergencyContact?: string;
+  family: FamilyMember[];
+  papers: Paper[];
+  visits: VisitRecord[];
+}
+
+export interface Entry {
+  id: string;
+  token: number;
+  patientId: string;
+  name: string; // person being seen (patient or family member)
+  phone: string;
+  source: Source;
+  rangeId: string;
+  reason: Reason;
+  note: string;
+  expectedMin: number;
+  status: EntryStatus;
+  pushes: number;
+  lateMoves: number;
+  urgent: boolean;
+  asked: { check?: boolean; next?: boolean };
+  liveCode: string;
+  times: { booked: number; checkedIn?: number; called?: number; finished?: number };
+}
+
+export interface Range {
+  id: string;
+  label: string;
+  start: number; // epoch ms
+  end: number;
+}
+
+export interface Settings {
+  lateRuleMin: number; // grace before the late rule applies
+  checkAheadMin: number; // when to send the "will you make it?" check
+  maxPushBacks: number;
+  bufferMinPerHour: number; // minutes per hour never sold, kept for lateness and urgent cases
+  bufferPct: number; // safety margin added to estimates
+  checkInBy: 'secretary' | 'secretary_or_patient';
+  learnDurations: boolean;
+  avgByReason: Record<Reason, number>;
+  timeZone: string;
+  room: string;
+}
+
+export interface Doctor {
+  id: string;
+  name: string;
+  specialty: string;
+  fee: number;
+  phone: string;
+  rating: number;
+  reviews: number;
+  years: number;
+  credentials: string;
+}
+
+export interface Clinic {
+  id: string;
+  name: string;
+  area: string;
+  address: string;
+  deskPhone: string;
+}
+
+export interface Button {
+  id: string;
+  title: string;
+}
+
+export interface Message {
+  id: string;
+  at: number;
+  phone: string;
+  name: string;
+  direction: 'in' | 'out';
+  channel: 'whatsapp' | 'app';
+  text: string;
+  buttons?: Button[];
+  entryId?: string;
+  by: 'patient' | 'assistant' | 'desk' | 'system';
+  read?: boolean;
+}
+
+export type AlertKind = 'doctor_call' | 'arrival' | 'late' | 'next_absent' | 'urgent' | 'info';
+
+export interface DeskAlert {
+  id: string;
+  at: number;
+  kind: AlertKind;
+  text: string;
+  entryId?: string;
+  open: boolean;
+}
+
+export interface Conversation {
+  step: 'idle' | 'name' | 'reason' | 'note' | 'range';
+  name?: string;
+  reason?: Reason;
+  note?: string;
+  updatedAt: number;
+}
+
+export interface DoctorStatus {
+  status: 'not_arrived' | 'late' | 'in' | 'done';
+  lateMin: number;
+  arrivedAt?: number;
+}
+
+export interface ClinicState {
+  version: number;
+  seq: number;
+  clinic: Clinic;
+  doctor: Doctor;
+  settings: Settings;
+  ranges: Range[];
+  doctorStatus: DoctorStatus;
+  entries: Record<string, Entry>;
+  order: string[]; // waiting line, front first
+  nowId: string | null;
+  nextToken: number;
+  seen: number;
+  patients: Record<string, Profile>;
+  messages: Message[];
+  alerts: DeskAlert[];
+  convos: Record<string, Conversation>;
+  log: { at: number; text: string }[];
+}
+
+export interface Notice {
+  phone: string;
+  name: string;
+  entryId?: string;
+  text: string;
+  buttons?: Button[];
+  channel: 'whatsapp' | 'app';
+}
+
+export type Command =
+  | { type: 'book'; patientId?: string; name?: string; phone?: string; forName?: string; rangeId: string; reason: Reason; note?: string; source: Source }
+  | { type: 'cancel'; entryId: string }
+  | { type: 'walkIn'; name: string; phone?: string; reason: Reason; note?: string }
+  | { type: 'urgent'; name: string; phone?: string; note?: string }
+  | { type: 'claimHere'; entryId: string; via: 'app' | 'whatsapp' }
+  | { type: 'checkIn'; entryId: string }
+  | { type: 'coming'; entryId: string }
+  | { type: 'pushBack'; entryId: string }
+  | { type: 'doctorArrived' }
+  | { type: 'doctorLate'; minutes: number }
+  | { type: 'callNext'; by: 'desk' | 'doctor' }
+  | { type: 'finishVisit'; by: 'desk' | 'doctor' }
+  | { type: 'callDesk'; text?: string }
+  | { type: 'resolveAlert'; alertId: string }
+  | { type: 'nudge'; entryId: string }
+  | { type: 'markNoShow'; entryId: string }
+  | { type: 'setReason'; entryId: string; reason: Reason; expectedMin?: number; note?: string }
+  | { type: 'updateProfile'; patientId: string; patch: Partial<Omit<Profile, 'id' | 'visits' | 'papers'>> }
+  | { type: 'addFamily'; patientId: string; member: Omit<FamilyMember, 'id'> }
+  | { type: 'inbound'; phone: string; text: string; buttonId?: string; name?: string; intent?: Intent }
+  | { type: 'deskReply'; phone: string; text: string }
+  | { type: 'markRead'; phone: string }
+  | { type: 'updateSettings'; patch: Partial<Settings> }
+  | { type: 'tick' };
+
+export type Intent = 'arrived' | 'coming' | 'late' | 'pushBack' | 'cancel' | 'status' | 'book' | 'greeting' | 'unknown';
+
+export interface Result {
+  state: ClinicState;
+  notices: Notice[];
+  ok: boolean;
+  error?: string;
+  entryId?: string;
+}

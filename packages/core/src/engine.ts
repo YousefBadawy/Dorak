@@ -1,0 +1,657 @@
+import type {
+  AlertKind, Button, ClinicState, Command, Entry, Notice, Profile, Reason, Result,
+} from './types';
+import { REASONS } from './types';
+import { availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, waitFor } from './estimate';
+import { classify, firstNumber, reasonFromText, REASON_ORDER } from './assistant';
+
+const MIN = 60_000;
+const MAX_MESSAGES = 400;
+const MAX_LATE_MOVES = 3;
+
+interface Ctx {
+  s: ClinicState;
+  now: number;
+  notices: Notice[];
+  error?: string;
+  entryId?: string;
+}
+
+// ---------------------------------------------------------------- helpers
+
+const nextId = (c: Ctx, prefix: string) => `${prefix}${++c.s.seq}`;
+const tz = (c: Ctx) => c.s.settings.timeZone;
+const log = (c: Ctx, text: string) => {
+  c.s.log.unshift({ at: c.now, text });
+  c.s.log.length = Math.min(c.s.log.length, 200);
+};
+const fail = (c: Ctx, error: string) => {
+  c.error = error;
+};
+
+const pushMessage = (c: Ctx, m: Omit<ClinicState['messages'][number], 'id' | 'at'>) => {
+  c.s.messages.push({ id: nextId(c, 'm'), at: c.now, ...m });
+  if (c.s.messages.length > MAX_MESSAGES) c.s.messages.splice(0, c.s.messages.length - MAX_MESSAGES);
+};
+
+/** Send a message to a phone (WhatsApp unless the patient booked in the app). */
+const tell = (
+  c: Ctx,
+  to: { phone: string; name: string; entryId?: string; channel?: 'whatsapp' | 'app' },
+  text: string,
+  buttons?: Button[],
+  by: 'assistant' | 'desk' | 'system' = 'system',
+) => {
+  if (!to.phone) return;
+  const channel = to.channel ?? 'whatsapp';
+  pushMessage(c, { phone: to.phone, name: to.name, direction: 'out', channel, text, buttons, entryId: to.entryId, by, read: true });
+  c.notices.push({ phone: to.phone, name: to.name, entryId: to.entryId, text, buttons, channel });
+};
+
+const tellEntry = (c: Ctx, e: Entry, text: string, buttons?: Button[], by: 'assistant' | 'desk' | 'system' = 'system') =>
+  tell(c, { phone: e.phone, name: e.name, entryId: e.id, channel: e.source === 'app' ? 'app' : 'whatsapp' }, text, buttons, by);
+
+const alertDesk = (c: Ctx, kind: AlertKind, text: string, entryId?: string) => {
+  // one open alert of a kind per entry is enough
+  const dup = c.s.alerts.find((a) => a.open && a.kind === kind && a.entryId === entryId && entryId);
+  if (dup) {
+    dup.at = c.now;
+    dup.text = text;
+    return;
+  }
+  c.s.alerts.unshift({ id: nextId(c, 'a'), at: c.now, kind, text, entryId, open: true });
+  c.s.alerts.length = Math.min(c.s.alerts.length, 100);
+};
+
+const closeAlerts = (c: Ctx, entryId: string, kinds: AlertKind[]) => {
+  for (const a of c.s.alerts) if (a.entryId === entryId && kinds.includes(a.kind)) a.open = false;
+};
+
+const entry = (c: Ctx, id: string): Entry | undefined => {
+  const e = c.s.entries[id];
+  if (!e) fail(c, 'not_found');
+  return e;
+};
+
+const removeFromLine = (c: Ctx, id: string) => {
+  c.s.order = c.s.order.filter((x) => x !== id);
+};
+
+const rangeOf = (c: Ctx, e: Entry) => c.s.ranges.find((r) => r.id === e.rangeId);
+
+const waitLine = (c: Ctx, e: Entry): string => {
+  const w = waitFor(c.s, e.id, c.now);
+  if (!w) return '';
+  if (w.ahead === 0) return 'You are next in the room.';
+  return `${w.ahead} ${w.ahead === 1 ? 'patient' : 'patients'} ahead of you · estimated turn ${fmtWait(w, tz(c))}.`;
+};
+
+const liveLink = (e: Entry) => `dorak.app/l/${e.liveCode}`;
+
+const findPatientByPhone = (s: ClinicState, phone: string): Profile | undefined =>
+  Object.values(s.patients).find((p) => p.phone === phone);
+
+const activeEntryForPhone = (s: ClinicState, phone: string): Entry | undefined =>
+  Object.values(s.entries)
+    .filter((e) => e.phone === phone && isActive(e))
+    .sort((a, b) => b.token - a.token)[0];
+
+const ensurePatient = (c: Ctx, name: string, phone: string): Profile => {
+  const found = phone ? findPatientByPhone(c.s, phone) : undefined;
+  if (found) return found;
+  const p: Profile = {
+    id: nextId(c, 'p'), name, phone, allergies: [], conditions: [], medications: [], family: [], papers: [], visits: [],
+  };
+  c.s.patients[p.id] = p;
+  return p;
+};
+
+/** Place a booking in the line: after everyone in the same or an earlier range. */
+const insertByRange = (c: Ctx, e: Entry) => {
+  const start = rangeOf(c, e)?.start ?? 0;
+  const idx = c.s.order.findIndex((id) => {
+    const other = c.s.entries[id];
+    if (!other || other.urgent) return false;
+    return (rangeOf(c, other)?.start ?? 0) > start;
+  });
+  if (idx < 0) c.s.order.push(e.id);
+  else c.s.order.splice(idx, 0, e.id);
+};
+
+const newEntry = (c: Ctx, p: Profile, fields: Pick<Entry, 'name' | 'phone' | 'source' | 'rangeId' | 'reason' | 'note'> & Partial<Entry>): Entry => {
+  const id = nextId(c, 'e');
+  const e: Entry = {
+    id,
+    token: c.s.nextToken++,
+    patientId: p.id,
+    expectedMin: expectedFor(c.s, fields.reason),
+    status: 'booked',
+    pushes: 0,
+    lateMoves: 0,
+    urgent: false,
+    asked: {},
+    liveCode: (c.s.seq * 7919 + 4099).toString(36).toUpperCase(),
+    times: { booked: c.now },
+    ...fields,
+  };
+  c.s.entries[id] = e;
+  return e;
+};
+
+const CHECK_BUTTONS: Button[] = [
+  { id: 'coming', title: 'On my way' },
+  { id: 'push', title: 'Push me back' },
+  { id: 'cancel', title: 'Cancel' },
+];
+
+// ---------------------------------------------------------------- after every change
+
+/** Timed rules: the 30-minute check and the "you're next" heads-up. */
+const runChecks = (c: Ctx) => {
+  const { settings, doctorStatus } = c.s;
+  for (const id of c.s.order) {
+    const e = c.s.entries[id];
+    if (!e) continue;
+    const w = waitFor(c.s, id, c.now);
+    if (!w) continue;
+    if (e.status === 'booked' && !e.asked.check && w.minutes <= settings.checkAheadMin) {
+      e.asked.check = true;
+      tellEntry(
+        c,
+        e,
+        `About ${Math.max(5, w.low)} min to ${e.name}'s turn (around ${fmtClock(w.etaLow, tz(c))}). Will you make it?`,
+        CHECK_BUTTONS,
+        'assistant',
+      );
+    }
+    const notHere = e.status === 'booked' || e.status === 'coming';
+    if (w.ahead === 1 && notHere && !e.asked.next && doctorStatus.status === 'in') {
+      e.asked.next = true;
+      tellEntry(c, e, `You're next after the patient in the room. Please come to the desk so the secretary can check you in.`, [
+        { id: 'here', title: "I'm at the clinic" },
+        { id: 'push', title: 'Push me back' },
+      ], 'assistant');
+      alertDesk(c, 'next_absent', `#${e.token} ${e.name} is next but not checked in.`, e.id);
+    }
+  }
+};
+
+// ---------------------------------------------------------------- commands
+
+const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
+  const p = cmd.patientId ? c.s.patients[cmd.patientId] : ensurePatient(c, cmd.name ?? 'Patient', cmd.phone ?? '');
+  if (!p) return fail(c, 'patient_not_found');
+  const avail = availability(c.s, cmd.reason, c.now).find((a) => a.range.id === cmd.rangeId);
+  if (!avail) return fail(c, 'range_not_found');
+  if (!avail.canFit) return fail(c, 'range_full');
+  const e = newEntry(c, p, {
+    name: cmd.forName || p.name, phone: p.phone, source: cmd.source, rangeId: cmd.rangeId, reason: cmd.reason, note: cmd.note ?? '',
+  });
+  insertByRange(c, e);
+  c.entryId = e.id;
+  const r = avail.range;
+  tellEntry(
+    c,
+    e,
+    `Booked: ${e.name} with ${c.s.doctor.name}, ${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label} (~${e.expectedMin} min). ` +
+      `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`,
+    undefined,
+    cmd.source === 'whatsapp' ? 'assistant' : 'system',
+  );
+  if (cmd.source === 'app') {
+    pushMessage(c, {
+      phone: p.phone, name: e.name, direction: 'in', channel: 'app', by: 'patient', entryId: e.id, read: false,
+      text: `Booked ${fmtRange(r, tz(c))} · ${REASONS[e.reason].label}${e.note ? ` · “${e.note}”` : ''}`,
+    });
+  }
+  log(c, `#${e.token} ${e.name} booked (${cmd.source}) ${fmtRange(r, tz(c))}`);
+};
+
+const cancel = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (!isActive(e) || e.status === 'with_doctor') return fail(c, 'cannot_cancel');
+  e.status = 'cancelled';
+  removeFromLine(c, id);
+  closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
+  tellEntry(c, e, `Cancelled ${e.name}'s visit. You can book again any time.`);
+  log(c, `#${e.token} ${e.name} cancelled`);
+};
+
+const walkIn = (c: Ctx, cmd: Extract<Command, { type: 'walkIn' }>) => {
+  const p = ensurePatient(c, cmd.name, cmd.phone ?? '');
+  const last = c.s.ranges.find((r) => r.end > c.now) ?? c.s.ranges[c.s.ranges.length - 1];
+  const e = newEntry(c, p, {
+    name: cmd.name, phone: cmd.phone ?? '', source: 'walkin', rangeId: last?.id ?? '', reason: cmd.reason, note: cmd.note ?? '',
+  });
+  e.status = 'checked_in';
+  e.times.checkedIn = c.now;
+  c.s.order.push(e.id);
+  c.entryId = e.id;
+  log(c, `Walk-in #${e.token} ${e.name}`);
+};
+
+const urgent = (c: Ctx, cmd: Extract<Command, { type: 'urgent' }>) => {
+  const p = ensurePatient(c, cmd.name, cmd.phone ?? '');
+  const e = newEntry(c, p, {
+    name: cmd.name, phone: cmd.phone ?? '', source: 'desk', rangeId: c.s.ranges[0]?.id ?? '', reason: 'urgent', note: cmd.note ?? '',
+  });
+  e.urgent = true;
+  e.status = 'checked_in';
+  e.times.checkedIn = c.now;
+  c.s.order.unshift(e.id);
+  c.entryId = e.id;
+  alertDesk(c, 'urgent', `Urgent case #${e.token} ${e.name} added to the front.`, e.id);
+  log(c, `Urgent #${e.token} ${e.name}`);
+  // everyone booked shifts by one visit: tell those within the check window
+  for (const id of c.s.order.slice(1, 4)) {
+    const o = c.s.entries[id];
+    if (o && (o.status === 'booked' || o.status === 'coming')) {
+      tellEntry(c, o, `An urgent case was added before you. ${waitLine(c, o)}`);
+    }
+  }
+};
+
+const claimHere = (c: Ctx, id: string, via: 'app' | 'whatsapp') => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (e.status === 'checked_in' || e.status === 'with_doctor') {
+    tellEntry(c, e, `You're already checked in. ${waitLine(c, e)}`, undefined, 'assistant');
+    return;
+  }
+  if (!isActive(e)) return fail(c, 'not_active');
+  if (c.s.settings.checkInBy === 'secretary_or_patient') {
+    e.status = 'checked_in';
+    e.times.checkedIn = c.now;
+    tellEntry(c, e, `Checked in. Have a seat, we'll call you. ${waitLine(c, e)}`, undefined, 'assistant');
+    log(c, `#${e.token} ${e.name} checked in (${via})`);
+    return;
+  }
+  e.status = 'here_claimed';
+  alertDesk(c, 'arrival', `#${e.token} ${e.name} says they've arrived (${via === 'app' ? 'app' : 'WhatsApp'}). Check them in.`, e.id);
+  tellEntry(c, e, `Welcome! Please say hello at the desk so the secretary can check you in. ${waitLine(c, e)}`, undefined, 'assistant');
+  log(c, `#${e.token} ${e.name} says they're here (${via})`);
+};
+
+const checkIn = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (!['booked', 'coming', 'here_claimed'].includes(e.status)) return fail(c, 'not_waiting');
+  e.status = 'checked_in';
+  e.times.checkedIn = c.now;
+  closeAlerts(c, id, ['arrival', 'next_absent', 'late']);
+  if (!c.s.order.includes(id)) c.s.order.push(id);
+  tellEntry(c, e, `You're checked in. Have a seat, we'll call you. ${waitLine(c, e)}`);
+  log(c, `#${e.token} ${e.name} checked in by the desk`);
+};
+
+const coming = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (e.status === 'booked') e.status = 'coming';
+  e.asked.check = true;
+  tellEntry(c, e, `Great, see you soon. ${waitLine(c, e)}`, undefined, 'assistant');
+  log(c, `#${e.token} ${e.name} is on the way`);
+};
+
+const pushBack = (c: Ctx, id: string, reasonText?: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (e.pushes >= c.s.settings.maxPushBacks) {
+    tellEntry(c, e, `You've used both push-backs for this visit. If you can't make it, reply "cancel" and book another time.`, undefined, 'assistant');
+    return fail(c, 'no_pushes_left');
+  }
+  const i = c.s.order.indexOf(id);
+  const behind = c.s.entries[c.s.order[i + 1] ?? ''];
+  if (i < 0 || !behind) {
+    tellEntry(c, e, `You're already last in line, so there's no one to swap with. Come when you can. ${waitLine(c, e)}`, undefined, 'assistant');
+    return fail(c, 'already_last');
+  }
+  c.s.order[i] = behind.id;
+  c.s.order[i + 1] = id;
+  e.pushes += 1;
+  e.asked.next = false;
+  if (e.status === 'booked') e.status = 'coming';
+  tellEntry(
+    c,
+    e,
+    `Done. You're now after #${behind.token}. ${waitLine(c, e)} Push-backs left: ${c.s.settings.maxPushBacks - e.pushes}.`,
+    undefined,
+    'assistant',
+  );
+  log(c, `#${e.token} ${e.name} pushed back behind #${behind.token}${reasonText ? ` (${reasonText})` : ''}`);
+};
+
+const doctorArrived = (c: Ctx) => {
+  c.s.doctorStatus = { status: 'in', lateMin: 0, arrivedAt: c.now };
+  log(c, `${c.s.doctor.name} arrived`);
+  for (const id of c.s.order) {
+    const e = c.s.entries[id];
+    if (e && (e.status === 'booked' || e.status === 'coming')) {
+      tellEntry(c, e, `${c.s.doctor.name} has arrived and the line is moving. ${waitLine(c, e)}`);
+    }
+  }
+};
+
+const doctorLate = (c: Ctx, minutes: number) => {
+  if (c.s.doctorStatus.status === 'in') return fail(c, 'doctor_already_in');
+  c.s.doctorStatus.status = 'late';
+  c.s.doctorStatus.lateMin += minutes;
+  log(c, `${c.s.doctor.name} running ${c.s.doctorStatus.lateMin} min late`);
+  for (const id of c.s.order) {
+    const e = c.s.entries[id];
+    if (e && (e.status === 'booked' || e.status === 'coming')) {
+      tellEntry(c, e, `${c.s.doctor.name} is running about ${c.s.doctorStatus.lateMin} min late. Stay comfortable: ${waitLine(c, e)}`);
+    }
+  }
+};
+
+const learn = (c: Ctx, reason: Reason, actualMin: number) => {
+  if (!c.s.settings.learnDurations || actualMin < 2 || actualMin > 90) return;
+  const old = c.s.settings.avgByReason[reason];
+  c.s.settings.avgByReason[reason] = Math.round((0.8 * old + 0.2 * actualMin) * 10) / 10;
+};
+
+const finishCurrent = (c: Ctx) => {
+  if (!c.s.nowId) return;
+  const e = c.s.entries[c.s.nowId];
+  c.s.nowId = null;
+  if (!e) return;
+  e.status = 'done';
+  e.times.finished = c.now;
+  c.s.seen += 1;
+  const duration = e.times.called ? (c.now - e.times.called) / MIN : undefined;
+  if (duration !== undefined) learn(c, e.reason, duration);
+  const p = c.s.patients[e.patientId];
+  if (p) {
+    p.visits.unshift({
+      id: nextId(c, 'v'),
+      date: new Date(c.now).toISOString().slice(0, 10),
+      doctor: c.s.doctor.name,
+      forName: e.name,
+      reason: e.reason,
+      note: e.note || undefined,
+      waitedMin: e.times.checkedIn && e.times.called ? Math.round((e.times.called - e.times.checkedIn) / MIN) : undefined,
+      durationMin: duration !== undefined ? Math.max(1, Math.round(duration)) : undefined,
+    });
+  }
+  tellEntry(c, e, `Visit complete. Feel better, ${e.name.split(' ')[0]}! How was your visit?`, [
+    { id: 'rate:5', title: '★★★★★' },
+    { id: 'rate:4', title: '★★★★' },
+    { id: 'rate:3', title: '★★★ or less' },
+  ]);
+  log(c, `#${e.token} ${e.name} finished`);
+};
+
+const callNext = (c: Ctx, by: 'desk' | 'doctor') => {
+  if (c.s.doctorStatus.status !== 'in') return fail(c, 'doctor_not_in');
+  finishCurrent(c);
+  const idx = c.s.order.findIndex((id) => c.s.entries[id]?.status === 'checked_in');
+  if (idx < 0) {
+    const first = c.s.entries[c.s.order[0] ?? ''];
+    if (first) alertDesk(c, 'next_absent', `Room is free but no one is checked in. #${first.token} ${first.name} is next.`, first.id);
+    return fail(c, 'nobody_checked_in');
+  }
+  const nextId_ = c.s.order[idx]!;
+  const skipped = c.s.order.slice(0, idx);
+  c.s.order.splice(idx, 1);
+  const called = c.s.entries[nextId_]!;
+  // Late rule: whoever was ahead but not here now waits behind the patient just called.
+  for (const id of skipped) {
+    const e = c.s.entries[id];
+    if (!e) continue;
+    e.lateMoves += 1;
+    e.asked.next = false;
+    if (e.lateMoves >= MAX_LATE_MOVES) {
+      e.status = 'no_show';
+      removeFromLine(c, id);
+      closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
+      tellEntry(c, e, `We called ${e.name} ${MAX_LATE_MOVES} times and couldn't find you, so the visit was marked as missed. Reply "book" to book again.`);
+      log(c, `#${e.token} ${e.name} marked no-show`);
+      continue;
+    }
+    alertDesk(c, 'late', `#${e.token} ${e.name} wasn't here at their turn, moved behind #${called.token}. Call them?`, e.id);
+    tellEntry(
+      c,
+      e,
+      `It was your turn and you weren't checked in, so you're now after #${called.token}. Are you coming?`,
+      CHECK_BUTTONS,
+      'assistant',
+    );
+  }
+  called.status = 'with_doctor';
+  called.times.called = c.now;
+  c.s.nowId = called.id;
+  closeAlerts(c, called.id, ['arrival', 'late', 'next_absent']);
+  tellEntry(c, called, `It's your turn! Please go to ${c.s.settings.room}.`);
+  log(c, `Called #${called.token} ${called.name} (${by})`);
+};
+
+const callDesk = (c: Ctx, text?: string) => {
+  alertDesk(c, 'doctor_call', text?.trim() || `${c.s.doctor.name} is calling the desk.`);
+  log(c, 'Doctor called the desk');
+};
+
+const nudge = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  tellEntry(c, e, `Hi from ${c.s.clinic.name}: are you on your way? ${waitLine(c, e)}`, CHECK_BUTTONS, 'desk');
+  log(c, `Desk nudged #${e.token} ${e.name}`);
+};
+
+const markNoShow = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  e.status = 'no_show';
+  removeFromLine(c, id);
+  closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
+  log(c, `#${e.token} ${e.name} marked no-show by the desk`);
+};
+
+// ---------------------------------------------------------------- WhatsApp assistant
+
+const REASON_BUTTONS: Button[] = REASON_ORDER.map((r) => ({ id: `reason:${r}`, title: REASONS[r].label }));
+
+const rangeButtons = (c: Ctx, reason: Reason): Button[] =>
+  availability(c.s, reason, c.now)
+    .filter((a) => a.range.end > c.now)
+    .map((a) => ({
+      id: a.canFit ? `range:${a.range.id}` : `full:${a.range.id}`,
+      title: `${fmtRange(a.range, tz(c))} · ${a.canFit ? `${a.spotsLeft} left` : 'full'}`,
+    }));
+
+const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
+  const { phone } = cmd;
+  const patient = findPatientByPhone(c.s, phone);
+  const name = patient?.name ?? cmd.name ?? phone;
+  pushMessage(c, { phone, name, direction: 'in', channel: 'whatsapp', text: cmd.text, by: 'patient', read: false });
+  const e = activeEntryForPhone(c.s, phone);
+  const convo = c.s.convos[phone] ?? { step: 'idle', updatedAt: c.now };
+  c.s.convos[phone] = convo;
+  convo.updatedAt = c.now;
+  const reply = (text: string, buttons?: Button[]) => tell(c, { phone, name, entryId: e?.id }, text, buttons, 'assistant');
+  const b = cmd.buttonId ?? '';
+
+  // Button replies first: they are unambiguous.
+  if (b === 'coming' && e) return coming(c, e.id);
+  if (b === 'push' && e) return pushBack(c, e.id);
+  if (b === 'cancel' && e) return cancel(c, e.id);
+  if (b === 'here' && e) return claimHere(c, e.id, 'whatsapp');
+  if (b === 'status' && e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`);
+  if (b.startsWith('rate:')) return reply('Thank you! Your rating helps other families choose.');
+  if (b.startsWith('full:')) return reply('That range is full. Please pick another one.', convo.reason ? rangeButtons(c, convo.reason) : undefined);
+
+  const intent = cmd.intent ?? (b === 'book' ? 'book' : classify(cmd.text));
+
+  // Mid-booking answers.
+  if ((convo.step !== 'idle' && intent !== 'cancel') || b.startsWith('reason:') || b.startsWith('range:') || b === 'skip') {
+    if (convo.step === 'name') {
+      convo.name = cmd.text.trim().slice(0, 60) || 'Patient';
+      convo.step = 'reason';
+      return reply(`Thanks, ${convo.name}. What is the visit for?`, REASON_BUTTONS);
+    }
+    if (convo.step === 'reason' || b.startsWith('reason:')) {
+      const r = (b.startsWith('reason:') ? (b.slice(7) as Reason) : reasonFromText(cmd.text)) ?? null;
+      if (!r) return reply('Please pick one so we can plan the doctor’s time:', REASON_BUTTONS);
+      convo.reason = r;
+      convo.step = 'note';
+      return reply(
+        `${REASONS[r].label}, usually about ${expectedFor(c.s, r)} min with the doctor. In a few words, what is the problem? (e.g. "fever for 3 days")`,
+        [{ id: 'skip', title: 'Skip' }],
+      );
+    }
+    if (convo.step === 'note') {
+      convo.note = b === 'skip' ? '' : cmd.text.trim().slice(0, 140);
+      convo.step = 'range';
+      const btns = rangeButtons(c, convo.reason ?? 'followup');
+      if (!btns.length) {
+        convo.step = 'idle';
+        return reply('Tonight is fully booked. Reply "book" tomorrow and we’ll find you a time.');
+      }
+      return reply('Which time range works for you?', btns);
+    }
+    if (convo.step === 'range' || b.startsWith('range:')) {
+      const avail = availability(c.s, convo.reason ?? 'followup', c.now).filter((a) => a.range.end > c.now);
+      const n = firstNumber(cmd.text);
+      const pick = b.startsWith('range:')
+        ? avail.find((a) => a.range.id === b.slice(6))
+        : n !== null
+          ? avail[n - 1]
+          : undefined;
+      if (!pick) return reply('Please choose a time range:', rangeButtons(c, convo.reason ?? 'followup'));
+      if (!pick.canFit) return reply('That range just filled up. Please pick another:', rangeButtons(c, convo.reason ?? 'followup'));
+      const who = convo.name ?? name;
+      c.s.convos[phone] = { step: 'idle', updatedAt: c.now };
+      book(c, {
+        type: 'book', patientId: patient?.id, name: who, phone, rangeId: pick.range.id, reason: convo.reason ?? 'followup', note: convo.note, source: 'whatsapp',
+      });
+      return;
+    }
+  }
+
+  switch (intent) {
+    case 'arrived':
+      if (e) return claimHere(c, e.id, 'whatsapp');
+      return reply("I can't find a booking for this number tonight. Would you like to book?", [{ id: 'book', title: 'Book a visit' }]);
+    case 'coming':
+      if (e) return coming(c, e.id);
+      break;
+    case 'late': {
+      if (!e) break;
+      const mins = firstNumber(cmd.text);
+      const w = waitFor(c.s, e.id, c.now);
+      if (mins !== null && w && mins + c.s.settings.lateRuleMin <= w.low) {
+        e.status = e.status === 'booked' ? 'coming' : e.status;
+        e.asked.check = true;
+        return reply(`No problem, ${mins} min is fine. ${waitLine(c, e)}`);
+      }
+      return pushBack(c, e.id, cmd.text);
+    }
+    case 'pushBack':
+      if (e) return pushBack(c, e.id);
+      break;
+    case 'cancel':
+      c.s.convos[phone] = { step: 'idle', updatedAt: c.now };
+      if (e) return cancel(c, e.id);
+      return reply('Okay, nothing booked. Reply "book" any time.');
+    case 'status':
+      if (e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`, [
+        { id: 'coming', title: 'On my way' },
+        { id: 'push', title: 'Push me back' },
+      ]);
+      break;
+    case 'book':
+      if (e) return reply(`You already have #${e.token} tonight. ${waitLine(c, e)}`);
+      convo.step = patient ? 'reason' : 'name';
+      if (patient) return reply(`Hi ${patient.name.split(' ')[0]}! What is the visit for?`, REASON_BUTTONS);
+      return reply(`Welcome to ${c.s.doctor.name}'s clinic. I'm the booking assistant. What is the patient's full name?`);
+    default:
+      break;
+  }
+
+  if (e) {
+    // Free text we don't understand while a booking is active: the desk sees it in the inbox.
+    alertDesk(c, 'info', `New WhatsApp message from #${e.token} ${e.name}.`, e.id);
+    return reply(`Thanks, the clinic will reply here shortly. ${waitLine(c, e)}`, [
+      { id: 'status', title: 'My place in line' },
+      { id: 'coming', title: 'On my way' },
+      { id: 'here', title: "I'm at the clinic" },
+    ]);
+  }
+  return reply(`Hello! I'm ${c.s.doctor.name}'s booking assistant. I can book a visit and keep you posted on your turn.`, [
+    { id: 'book', title: 'Book a visit' },
+  ]);
+};
+
+// ---------------------------------------------------------------- dispatcher
+
+const run = (c: Ctx, cmd: Command) => {
+  switch (cmd.type) {
+    case 'book': return book(c, cmd);
+    case 'cancel': return cancel(c, cmd.entryId);
+    case 'walkIn': return walkIn(c, cmd);
+    case 'urgent': return urgent(c, cmd);
+    case 'claimHere': return claimHere(c, cmd.entryId, cmd.via);
+    case 'checkIn': return checkIn(c, cmd.entryId);
+    case 'coming': return coming(c, cmd.entryId);
+    case 'pushBack': return pushBack(c, cmd.entryId);
+    case 'doctorArrived': return doctorArrived(c);
+    case 'doctorLate': return doctorLate(c, cmd.minutes);
+    case 'callNext': return callNext(c, cmd.by);
+    case 'finishVisit': return finishCurrent(c);
+    case 'callDesk': return callDesk(c, cmd.text);
+    case 'resolveAlert': {
+      const a = c.s.alerts.find((x) => x.id === cmd.alertId);
+      if (a) a.open = false;
+      return;
+    }
+    case 'nudge': return nudge(c, cmd.entryId);
+    case 'markNoShow': return markNoShow(c, cmd.entryId);
+    case 'setReason': {
+      const e = entry(c, cmd.entryId);
+      if (!e) return;
+      e.reason = cmd.reason;
+      e.expectedMin = cmd.expectedMin ?? expectedFor(c.s, cmd.reason);
+      if (cmd.note !== undefined) e.note = cmd.note;
+      return;
+    }
+    case 'updateProfile': {
+      const p = c.s.patients[cmd.patientId];
+      if (!p) return fail(c, 'patient_not_found');
+      Object.assign(p, cmd.patch);
+      return;
+    }
+    case 'addFamily': {
+      const p = c.s.patients[cmd.patientId];
+      if (!p) return fail(c, 'patient_not_found');
+      p.family.push({ id: nextId(c, 'f'), ...cmd.member });
+      return;
+    }
+    case 'inbound': return inbound(c, cmd);
+    case 'deskReply':
+      tell(c, { phone: cmd.phone, name: findPatientByPhone(c.s, cmd.phone)?.name ?? cmd.phone }, cmd.text, undefined, 'desk');
+      for (const m of c.s.messages) if (m.phone === cmd.phone) m.read = true;
+      return;
+    case 'markRead':
+      for (const m of c.s.messages) if (m.phone === cmd.phone) m.read = true;
+      return;
+    case 'updateSettings':
+      Object.assign(c.s.settings, cmd.patch);
+      return;
+    case 'tick':
+      return;
+  }
+};
+
+/** Apply one command. Pure: returns a new state plus the messages to deliver. */
+export const apply = (state: ClinicState, cmd: Command, now: number): Result => {
+  const c: Ctx = { s: structuredClone(state), now, notices: [] };
+  run(c, cmd);
+  if (!c.error || cmd.type === 'callNext') runChecks(c);
+  if (c.error && cmd.type !== 'callNext' && cmd.type !== 'pushBack') {
+    // failed commands change nothing (pushBack failures still send their explanation)
+    return { state, notices: [], ok: false, error: c.error };
+  }
+  c.s.version += 1;
+  return { state: c.s, notices: c.notices, ok: !c.error, error: c.error, entryId: c.entryId };
+};
