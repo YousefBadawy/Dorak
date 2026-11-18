@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { createBackend } from './lib/backend';
@@ -29,17 +29,26 @@ const Loading = () => (
 const Router = () => {
   const route = useHash();
   const s = useClinic();
-  const [name, arg] = route.split('/');
-  if (name === 'live' && arg) return <LivePage code={arg} />;
+  // routes: #patient, #desk, #doctor, #whatsapp, #live-CODE (also #/patient, #/live/CODE)
+  const [name = '', arg] = route.split(/[/-]/);
+  if (name === 'live' && arg) return <WithBack><LivePage code={arg} /></WithBack>;
   if (!s) return <Loading />;
   switch (name) {
-    case 'patient': return <PatientApp fullscreen />;
-    case 'desk': return <DeskApp fullscreen />;
-    case 'doctor': return <DoctorApp fullscreen />;
-    case 'whatsapp': return <WhatsAppSim fullscreen />;
+    case 'patient': return <WithBack><PatientApp fullscreen /></WithBack>;
+    case 'desk': return <WithBack><DeskApp fullscreen /></WithBack>;
+    case 'doctor': return <WithBack><DoctorApp fullscreen /></WithBack>;
+    case 'whatsapp': return <WithBack><WhatsAppSim fullscreen /></WithBack>;
     default: return <Studio />;
   }
 };
+
+/** A small way back to the studio from any single screen. */
+const WithBack = ({ children }: { children: ReactNode }) => (
+  <>
+    {children}
+    <a href="#" className="pill pill-ink" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 100, textDecoration: 'none', boxShadow: 'var(--shadow-2)' }}>← All screens</a>
+  </>
+);
 
 const App = () => {
   const backend = useMemo(createBackend, []);

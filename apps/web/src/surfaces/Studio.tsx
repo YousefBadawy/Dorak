@@ -23,7 +23,7 @@ const Panel = ({ title, sub, href, children }: { title: string; sub: string; hre
         <div className="display" style={{ fontWeight: 800, fontSize: 17 }}>{title}</div>
         <div className="muted" style={{ fontSize: 12.5 }}>{sub}</div>
       </div>
-      <a className="btn btn-ghost btn-sm" href={href} target="_blank" rel="noreferrer">Open alone</a>
+      <a className="btn btn-ghost btn-sm" href={href}>Full screen</a>
     </div>
     {children}
   </section>
@@ -41,7 +41,7 @@ export const Studio = () => {
           <Logo light size={26} />
           <span className="pill" style={{ background: 'rgba(25,227,166,0.14)', color: 'var(--mint)' }}><span className="live-dot" />Live clinic</span>
           <span className="grow" />
-          {lailaLive && <a className="btn btn-ghost-dark btn-sm" href={`#/live/${lailaLive.liveCode}`} target="_blank" rel="noreferrer"><Icon name="link" size={15} />Laila’s live link</a>}
+          {lailaLive && <a className="btn btn-ghost-dark btn-sm" href={`#live-${lailaLive.liveCode}`}><Icon name="link" size={15} />Laila’s live link</a>}
           <button className="btn btn-ghost-dark btn-sm" onClick={() => void backend.reset()}><Icon name="refresh" size={15} />Reset evening</button>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr)', gap: 32, padding: '26px 0 20px', alignItems: 'end' }}>
@@ -68,13 +68,13 @@ export const Studio = () => {
       </header>
 
       <main style={{ padding: '28px 32px 60px', display: 'flex', flexDirection: 'column', gap: 36 }}>
-        <Panel title="Secretary desk" sub="Tablet at reception · WhatsApp and app in one inbox" href="#/desk">
+        <Panel title="Secretary desk" sub="Tablet at reception · WhatsApp and app in one inbox" href="#desk">
           <div style={{ width: '100%' }}><DeskApp /></div>
         </Panel>
         <div style={{ display: 'flex', gap: 40, flexWrap: 'wrap', justifyContent: 'space-between' }}>
-          <Panel title="Patient app" sub="Laila books for her son Omar" href="#/patient"><PatientApp /></Panel>
-          <Panel title="Patient on WhatsApp" sub="AI booking assistant · no app needed" href="#/whatsapp"><WhatsAppSim /></Panel>
-          <Panel title="Doctor app" sub="Dr. Mona runs the evening" href="#/doctor"><DoctorApp /></Panel>
+          <Panel title="Patient app" sub="Laila books for her son Omar" href="#patient"><PatientApp /></Panel>
+          <Panel title="Patient on WhatsApp" sub="AI booking assistant · no app needed" href="#whatsapp"><WhatsAppSim /></Panel>
+          <Panel title="Doctor app" sub="Dr. Mona runs the evening" href="#doctor"><DoctorApp /></Panel>
         </div>
       </main>
     </div>
