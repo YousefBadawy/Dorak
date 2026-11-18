@@ -10,6 +10,9 @@ import { openStore } from './store';
 import { cloudTransport, mockTransport, parseWebhook, type Transport } from './whatsapp';
 import { understand } from './ai';
 
+// Load apps/api/.env when present (Node 22+).
+const envFile = resolve(fileURLToPath(new URL('.', import.meta.url)), '../.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 const env = process.env;
 const PORT = Number(env.PORT ?? 8787);
 const here = fileURLToPath(new URL('.', import.meta.url));
