@@ -2,16 +2,23 @@
   "name": "dorak",
   "private": true,
   "version": "0.1.0",
-  "description": "Dorak — live clinic queue for Egypt: patient app, WhatsApp assistant, secretary desk, doctor app.",
-  "workspaces": ["packages/*", "apps/*"],
+  "description": "Dorak \u2014 live clinic queue for Egypt: patient app, WhatsApp assistant, secretary desk, doctor app.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "npm run dev --workspace @dorak/api & npm run dev --workspace @dorak/web",
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "npm run dev --workspace @dorak/api",
     "dev:web": "npm run dev --workspace @dorak/web",
     "test": "npm test --workspace @dorak/core",
     "typecheck": "tsc -p packages/core && tsc -p apps/api && tsc -p apps/web",
     "build": "npm run build --workspace @dorak/web",
     "build:demo": "npm run build:demo --workspace @dorak/web",
-    "start": "npm run start --workspace @dorak/api"
+    "start": "npm run start --workspace @dorak/api",
+    "dev:offline": "npm run dev --workspace @dorak/web -- --mode offline"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
   }
 }

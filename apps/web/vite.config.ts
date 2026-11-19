@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => ({
   build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
   server: {
     port: 5173,
+    host: true, // also reachable from a phone on the same Wi-Fi
     proxy: { '/api': 'http://localhost:8787', '/dev': 'http://localhost:8787', '/socket.io': { target: 'ws://localhost:8787', ws: true } },
   },
 }));

@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Dorak: start (API + web)",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": {
+          "regexp": "^x{0}$"
+        },
+        "background": {
+          "activeBegins": ".*",
+          "beginsPattern": ".*",
+          "endsPattern": "Local:.*5173"
+        }
+      },
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "Dorak: start offline (no API)",
+      "type": "npm",
+      "script": "dev:offline",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": {
+          "regexp": "^x{0}$"
+        },
+        "background": {
+          "activeBegins": ".*",
+          "beginsPattern": ".*",
+          "endsPattern": "Local:.*5173"
+        }
+      },
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Dorak: run tests",
+      "type": "npm",
+      "script": "test",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

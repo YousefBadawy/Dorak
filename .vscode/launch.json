@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Phone preview window (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173/#preview",
+      "webRoot": "${workspaceFolder}/apps/web",
+      "runtimeArgs": ["--window-size=470,980", "--app=http://localhost:5173/#preview"],
+      "preLaunchTask": "Dorak: start (API + web)"
+    },
+    {
+      "name": "All screens (studio)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173/",
+      "webRoot": "${workspaceFolder}/apps/web",
+      "preLaunchTask": "Dorak: start (API + web)"
+    },
+    {
+      "name": "Debug API",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/apps/api",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "src/server.ts"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

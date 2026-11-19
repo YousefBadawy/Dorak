@@ -15,11 +15,12 @@ Needs Node 22+.
 ```bash
 npm install
 npm test                 # 18 engine tests
-npm run dev:api          # API on :8787 (WhatsApp in simulator mode)
-npm run dev:web          # web on :5173 → open http://localhost:5173
+npm run dev              # API on :8787 + web on :5173 → open http://localhost:5173
 ```
 
-Routes: `#/` studio (all screens side by side) · `#/patient` · `#/desk` · `#/doctor` · `#/whatsapp` · `#/live/<code>`.
+**VS Code with a live phone preview beside your code:** see [VSCODE.md](VSCODE.md) (Ctrl + Shift + B, then Simple Browser → `http://localhost:5173/#preview`).
+
+Routes: `#/` studio · `#preview` phone preview for working (all screens side by side) · `#/patient` · `#/desk` · `#/doctor` · `#/whatsapp` · `#/live/<code>`.
 Each surface works on its own device; open the desk on a tablet and the doctor app on a phone.
 
 **No server at all:** `npm run build:demo` writes `apps/web/dist-demo/index.html`, a single file that runs the whole clinic in the browser (tabs stay in sync).

@@ -7,6 +7,7 @@ import { DeskApp } from './surfaces/Desk';
 import { DoctorApp } from './surfaces/Doctor';
 import { LivePage } from './surfaces/Live';
 import { PatientApp } from './surfaces/Patient';
+import { Preview } from './surfaces/Preview';
 import { Studio } from './surfaces/Studio';
 import { WhatsAppSim } from './surfaces/WhatsApp';
 
@@ -38,6 +39,7 @@ const Router = () => {
     case 'desk': return <WithBack><DeskApp fullscreen /></WithBack>;
     case 'doctor': return <WithBack><DoctorApp fullscreen /></WithBack>;
     case 'whatsapp': return <WithBack><WhatsAppSim fullscreen /></WithBack>;
+    case 'preview': return <Preview />;
     default: return <Studio />;
   }
 };
