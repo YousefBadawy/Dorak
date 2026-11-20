@@ -11,7 +11,7 @@
     "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "npm run dev --workspace @dorak/api",
     "dev:web": "npm run dev --workspace @dorak/web",
-    "test": "npm test --workspace @dorak/core",
+    "test": "npm test --workspace @dorak/core && npm test --workspace @dorak/api",
     "typecheck": "tsc -p packages/core && tsc -p apps/api && tsc -p apps/web",
     "build": "npm run build --workspace @dorak/web",
     "build:demo": "npm run build:demo --workspace @dorak/web",

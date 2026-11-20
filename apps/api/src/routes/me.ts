@@ -1,0 +1,158 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { makeRepos } from '../db/repos';
+import { HttpError, parse, requireUser, type AppCtx } from '../http';
+
+const str = (max: number) => z.string().trim().max(max);
+const list = z.array(str(80).min(1)).max(50);
+const year = z.number().int().min(1900).max(2100);
+
+const profilePatch = z
+  .object({
+    name: str(80).min(1),
+    birthYear: year.nullable(),
+    sex: z.enum(['female', 'male']).nullable(),
+    bloodType: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']).nullable(),
+    allergies: list,
+    conditions: list,
+    medications: list,
+    emergencyContact: str(120).nullable(),
+  })
+  .partial()
+  .strict();
+
+const familyMember = z.object({
+  name: str(80).min(1),
+  relation: str(40),
+  birthYear: year.optional(),
+  allergies: list.optional(),
+  conditions: list.optional(),
+});
+
+const paper = z.object({
+  kind: z.enum(['prescription', 'lab', 'imaging', 'report', 'other']),
+  title: str(200).min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  forName: str(80),
+});
+
+const idParam = z.object({ id: z.string().uuid() });
+
+/** CONSENT_KINDS: what the app asks for at sign-up (Law 151/2020 and both stores). */
+export const CONSENT_KINDS = ['terms', 'privacy', 'health_data', 'whatsapp_updates', 'push'] as const;
+
+export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
+  const { repos } = ctx;
+
+  app.get('/api/me', async (req) => {
+    const user = await requireUser(ctx, req);
+    const [profile, roles, consents] = await Promise.all([
+      repos.profiles.load(user.id),
+      repos.clinics.rolesOf(user.id),
+      repos.consents.current(user.id),
+    ]);
+    return {
+      ok: true,
+      user: { id: user.id, name: user.name, phone: user.phone, isAdmin: user.isAdmin },
+      profile,
+      roles: roles.map((r) => ({ clinicId: r.clinic_id, role: r.role })),
+      consents,
+    };
+  });
+
+  app.patch('/api/me', async (req) => {
+    const user = await requireUser(ctx, req);
+    const patch = parse(profilePatch, req.body);
+    // nulls clear a field; the repository treats undefined as "clear" for present keys
+    const clean = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? undefined]));
+    await repos.profiles.patch(user.id, clean);
+    return { ok: true, profile: await repos.profiles.load(user.id) };
+  });
+
+  /** Account deletion (required by Google Play and the App Store). Irreversible. */
+  app.delete('/api/me', async (req) => {
+    const user = await requireUser(ctx, req);
+    parse(z.object({ confirm: z.literal('DELETE') }), req.body ?? {});
+    await ctx.evenings.forgetPatient(user.id, user.phone);
+    await ctx.db.tx((q) => makeRepos(q).users.scrub(user.id));
+    return { ok: true };
+  });
+
+  // ---- family
+  app.post('/api/me/family', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, member: await repos.profiles.addFamily(user.id, parse(familyMember, req.body)) };
+  });
+  app.put('/api/me/family/:id', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(idParam, req.params);
+    const member = await repos.profiles.updateFamily(user.id, id, parse(familyMember, req.body));
+    if (!member) throw new HttpError('not_found', 404);
+    return { ok: true, member };
+  });
+  app.delete('/api/me/family/:id', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(idParam, req.params);
+    if (!(await repos.profiles.removeFamily(user.id, id))) throw new HttpError('not_found', 404);
+    return { ok: true };
+  });
+
+  // ---- papers (metadata; file storage is a later step)
+  app.get('/api/me/papers', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, papers: (await repos.profiles.load(user.id))?.papers ?? [] };
+  });
+  app.post('/api/me/papers', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, paper: await repos.profiles.addPaper(user.id, parse(paper, req.body)) };
+  });
+  app.delete('/api/me/papers/:id', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(idParam, req.params);
+    if (!(await repos.profiles.removePaper(user.id, id))) throw new HttpError('not_found', 404);
+    return { ok: true };
+  });
+
+  // ---- visits and bookings
+  app.get('/api/me/visits', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, visits: await repos.profiles.visits(user.id) };
+  });
+  app.get('/api/me/bookings', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { from } = parse(z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), req.query);
+    const since = from ?? new Date(ctx.now() - 86_400_000).toISOString().slice(0, 10);
+    return { ok: true, bookings: await repos.bookings.forUser(user.id, since) };
+  });
+
+  // ---- push tokens
+  app.post('/api/me/push-tokens', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({ token: z.string().min(10).max(4096), platform: z.enum(['android', 'ios', 'web']) }), req.body);
+    await repos.push.register(user.id, b.token, b.platform);
+    return { ok: true };
+  });
+  app.delete('/api/me/push-tokens', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({ token: z.string().min(10).max(4096) }), req.body);
+    await repos.push.remove(user.id, b.token);
+    return { ok: true };
+  });
+
+  // ---- consents
+  app.get('/api/me/consents', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, consents: await repos.consents.current(user.id) };
+  });
+  app.post('/api/me/consents', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(
+      z.object({
+        consents: z.array(z.object({ kind: z.enum(CONSENT_KINDS), version: z.string().min(1).max(20), granted: z.boolean() })).min(1).max(10),
+      }),
+      req.body,
+    );
+    for (const c of b.consents) await repos.consents.record(user.id, c);
+    return { ok: true, consents: await repos.consents.current(user.id) };
+  });
+};

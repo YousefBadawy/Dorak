@@ -1,0 +1,72 @@
+import type { ClinicState, Notice } from '@dorak/core';
+import type { Db } from '../db/client';
+import { makeRepos, type ClinicRecord } from '../db/repos';
+import type { Push } from './push';
+import type { WhatsApp } from './whatsapp';
+
+/**
+ * Deliver the engine's notices. App bookings get a push notification when the person has the
+ * app installed; everything else, and any push that can't be delivered, goes by WhatsApp from
+ * the clinic's own number. Every attempt is written to delivery_log.
+ */
+export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; log: (msg: string) => void }) => {
+  const repos = makeRepos(deps.db);
+
+  const lastInbound = (state: ClinicState, phone: string) =>
+    [...state.messages].reverse().find((m) => m.phone === phone && m.direction === 'in' && m.channel === 'whatsapp')?.at;
+
+  const viaPush = async (clinic: ClinicRecord, n: Notice): Promise<boolean> => {
+    if (!deps.push) return false;
+    const tokens = await repos.push.forPhone(n.phone);
+    let delivered = false;
+    for (const token of tokens) {
+      try {
+        const r = await deps.push.send(token, {
+          title: clinic.clinic.name,
+          body: n.text,
+          data: { clinicId: clinic.clinic.id, ...(n.entryId ? { entryId: n.entryId } : {}) },
+        });
+        if (r === 'invalid') await repos.push.drop(token);
+        else delivered = true;
+      } catch (err) {
+        deps.log(`[push] failed: ${(err as Error).message}`);
+      }
+    }
+    return delivered;
+  };
+
+  const one = async (clinic: ClinicRecord, n: Notice, state: ClinicState) => {
+    const base = { clinicId: clinic.clinic.id, phone: n.phone, text: n.text };
+    if (n.channel === 'app' && (await viaPush(clinic, n))) {
+      await repos.logs.delivery({ ...base, channel: 'push', status: 'sent' });
+      return;
+    }
+    try {
+      await deps.whatsapp.send(n, { lastInboundAt: lastInbound(state, n.phone), from: clinic.waPhoneNumberId });
+      await repos.logs.delivery({ ...base, channel: 'whatsapp', status: 'sent' });
+    } catch (err) {
+      deps.log(`[whatsapp] send failed: ${(err as Error).message}`);
+      await repos.logs.delivery({ ...base, channel: 'whatsapp', status: 'failed', error: (err as Error).message.slice(0, 500) });
+    }
+  };
+
+  const pending = new Set<Promise<void>>();
+  return {
+    /** Fire and forget: delivery never blocks or fails the command that caused it. */
+    deliver: (clinic: ClinicRecord, _day: string, notices: Notice[], state: ClinicState) => {
+      const p = (async () => {
+        for (const n of notices) {
+          if (!n.phone) continue;
+          await one(clinic, n, state).catch((err: Error) => deps.log(`[notify] ${err.message}`));
+        }
+      })();
+      pending.add(p);
+      void p.finally(() => pending.delete(p));
+    },
+    /** Resolves when every delivery started so far has finished (shutdown and tests). */
+    idle: async () => {
+      while (pending.size) await Promise.all([...pending]);
+    },
+  };
+};
+export type Notifier = ReturnType<typeof notifier>;

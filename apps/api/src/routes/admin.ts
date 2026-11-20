@@ -1,0 +1,171 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { defaultSettings, REASONS, type Reason } from '@dorak/core';
+import { normalizePhone } from '../auth/phone';
+import { makeRepos } from '../db/repos';
+import { HttpError, parse, requireAdmin, requireClinicManager, type AppCtx } from '../http';
+
+const str = (max: number) => z.string().trim().max(max);
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const phone = z.string().max(32).transform((v, ctx) => {
+  const p = normalizePhone(v);
+  if (!p) {
+    ctx.addIssue({ code: 'custom', message: 'invalid_phone' });
+    return z.NEVER;
+  }
+  return p;
+});
+
+const sessions = z.array(z.object({ weekday: z.number().int().min(0).max(6), start: hhmm, end: hhmm })).max(28);
+const clinicFields = z.object({ name: str(120).min(1), area: str(80), address: str(200), deskPhone: str(32) });
+const doctorFields = z.object({
+  name: str(120).min(1),
+  specialty: str(80),
+  fee: z.number().int().min(0).max(100_000),
+  phone: str(32).default(''),
+  rating: z.number().min(0).max(5).default(0),
+  reviews: z.number().int().min(0).default(0),
+  years: z.number().int().min(0).max(80).default(0),
+  credentials: str(300).default(''),
+});
+const settingsFields = z
+  .object({
+    lateRuleMin: z.number().int().min(0).max(120),
+    checkAheadMin: z.number().int().min(5).max(180),
+    maxPushBacks: z.number().int().min(0).max(5),
+    bufferMinPerHour: z.number().int().min(0).max(45),
+    bufferPct: z.number().min(0).max(1),
+    checkInBy: z.enum(['secretary', 'secretary_or_patient']),
+    learnDurations: z.boolean(),
+    avgByReason: z.record(z.enum(Object.keys(REASONS) as [Reason, ...Reason[]]), z.number().min(1).max(180)),
+    timeZone: str(64),
+    room: str(40),
+  })
+  .partial();
+
+const timeZoneOk = (tz: string) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const idParams = z.object({ id: z.string().min(1).max(64) });
+const staffBody = z.object({ phone, name: str(80).default(''), role: z.enum(['owner', 'secretary', 'doctor']) });
+
+/**
+ * Setting up clinics. Admins (ADMIN_PHONES) create clinics and doctors; an admin or the clinic's
+ * owner manages its schedule and staff. Staff are added by phone number: they sign in with the
+ * same phone and get their role.
+ */
+export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
+  const { repos } = ctx;
+
+  app.get('/api/admin/clinics', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, clinics: await repos.clinics.list({ includeInactive: true }) };
+  });
+
+  app.get('/api/admin/clinics/:id', async (req) => {
+    const { id } = parse(idParams, req.params);
+    await requireClinicManager(ctx, req, id);
+    const c = await repos.clinics.byId(id);
+    if (!c) throw new HttpError('clinic_not_found', 404);
+    const staff = await repos.clinics.staff(id);
+    return { ok: true, clinic: c, staff: staff.map((s) => ({ userId: s.user_id, role: s.role, name: s.name, phone: s.phone })) };
+  });
+
+  app.post('/api/admin/clinics', async (req) => {
+    await requireAdmin(ctx, req);
+    const b = parse(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]{3,40}$/).optional(),
+        clinic: clinicFields,
+        doctor: doctorFields,
+        settings: settingsFields.optional(),
+        sessions: sessions.default([]),
+        rangeMinutes: z.number().int().min(15).max(240).default(60),
+        waPhoneNumberId: str(40).nullable().optional(),
+      }),
+      req.body,
+    );
+    const base = defaultSettings(b.settings?.timeZone ?? 'Africa/Cairo');
+    const settings = { ...base, ...b.settings, avgByReason: { ...base.avgByReason, ...b.settings?.avgByReason } };
+    if (!timeZoneOk(settings.timeZone)) throw new HttpError('bad_time_zone');
+    try {
+      const id = await ctx.db.tx((q) =>
+        makeRepos(q).clinics.create({ id: b.id, clinic: b.clinic, doctor: b.doctor, settings, sessions: b.sessions, rangeMinutes: b.rangeMinutes, waPhoneNumberId: b.waPhoneNumberId }),
+      );
+      return { ok: true, clinic: await repos.clinics.byId(id) };
+    } catch (err) {
+      if ((err as { code?: string }).code === '23505') throw new HttpError('already_exists', 409);
+      throw err;
+    }
+  });
+
+  app.patch('/api/admin/clinics/:id', async (req) => {
+    await requireAdmin(ctx, req);
+    const { id } = parse(idParams, req.params);
+    const b = parse(
+      z.object({
+        clinic: clinicFields.optional(),
+        doctor: doctorFields.optional(),
+        settings: settingsFields.optional(),
+        waPhoneNumberId: str(40).nullable().optional(),
+        active: z.boolean().optional(),
+      }),
+      req.body,
+    );
+    const cur = await repos.clinics.byId(id);
+    if (!cur) throw new HttpError('clinic_not_found', 404);
+    const settings = b.settings
+      ? { ...cur.settings, ...b.settings, avgByReason: { ...cur.settings.avgByReason, ...b.settings.avgByReason } }
+      : undefined;
+    if (settings && !timeZoneOk(settings.timeZone)) throw new HttpError('bad_time_zone');
+    await ctx.db.tx(async (q) => {
+      const r = makeRepos(q);
+      await r.clinics.update(id, { clinic: b.clinic, settings, waPhoneNumberId: b.waPhoneNumberId, active: b.active });
+      if (b.doctor) await r.clinics.updateDoctor(id, b.doctor);
+    });
+    return { ok: true, clinic: await repos.clinics.byId(id) };
+  });
+
+  /** Opening hours. Future evenings with no bookings yet are rebuilt from the new hours. */
+  app.put('/api/admin/clinics/:id/schedule', async (req) => {
+    const { id } = parse(idParams, req.params);
+    await requireClinicManager(ctx, req, id);
+    const b = parse(z.object({ sessions, rangeMinutes: z.number().int().min(15).max(240).optional() }), req.body);
+    const cur = await repos.clinics.byId(id);
+    if (!cur) throw new HttpError('clinic_not_found', 404);
+    await repos.clinics.update(id, { sessions: b.sessions, rangeMinutes: b.rangeMinutes });
+    await repos.evenings.dropEmptyAfter(id, ctx.evenings.currentDay(cur, ctx.now()));
+    return { ok: true, clinic: await repos.clinics.byId(id) };
+  });
+
+  app.post('/api/admin/clinics/:id/staff', async (req) => {
+    const { id } = parse(idParams, req.params);
+    const manager = await requireClinicManager(ctx, req, id);
+    const b = parse(staffBody, req.body);
+    // Only admins can make owners.
+    if (b.role === 'owner' && !manager.isAdmin) throw new HttpError('forbidden', 403);
+    if (!(await repos.clinics.byId(id))) throw new HttpError('clinic_not_found', 404);
+    const user = await ctx.db.tx(async (q) => {
+      const r = makeRepos(q);
+      const u = await r.users.upsertByPhone(b.phone, b.name);
+      await r.clinics.addStaff(id, u.id, b.role);
+      if (b.role === 'doctor') await q.query('UPDATE doctors SET user_id = $2 WHERE clinic_id = $1', [id, u.id]);
+      return u;
+    });
+    return { ok: true, staff: { userId: user.id, name: user.name, phone: user.phone, role: b.role } };
+  });
+
+  app.delete('/api/admin/clinics/:id/staff/:userId/:role', async (req) => {
+    const p = parse(z.object({ id: z.string().min(1).max(64), userId: z.string().uuid(), role: z.enum(['owner', 'secretary', 'doctor']) }), req.params);
+    const manager = await requireClinicManager(ctx, req, p.id);
+    if (p.role === 'owner' && !manager.isAdmin) throw new HttpError('forbidden', 403);
+    if (!(await repos.clinics.removeStaff(p.id, p.userId, p.role))) throw new HttpError('not_found', 404);
+    return { ok: true };
+  });
+};

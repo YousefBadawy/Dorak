@@ -1,0 +1,109 @@
+import { normalizePhone } from './auth/phone';
+
+/**
+ * Every setting the API reads, in one place. In production, missing secrets stop the server at
+ * startup instead of failing later (or worse, running with a development default).
+ */
+export interface Config {
+  isProd: boolean;
+  port: number;
+  logLevel: string;
+  databaseUrl?: string;
+  pgliteDir?: string;
+  jwtSecret: string;
+  otpPepper: string;
+  accessTtlSec: number;
+  refreshTtlDays: number;
+  adminPhones: Set<string>;
+  corsOrigins: string[];
+  tickMs: number;
+  bookingDaysAhead: number;
+  /** Requests per minute per IP across the API, and per 10 minutes on the login endpoints. */
+  rateLimit: { global: number; auth: number };
+  /** OTP limits: codes per phone per 10 minutes and per day, codes per IP per hour, guesses per code. */
+  otp: { perPhone10m: number; perPhoneDay: number; perIpHour: number; maxAttempts: number; ttlSec: number };
+  wa: {
+    token?: string;
+    phoneNumberId?: string;
+    appSecret?: string;
+    verifyToken?: string;
+    template?: string;
+    templateLang: string;
+    authTemplate?: string;
+    authTemplateLang: string;
+    graphVersion: string;
+  };
+  sms: { provider: 'none' | 'console' | 'twilio'; twilioSid?: string; twilioToken?: string; twilioFrom?: string };
+  fcmServiceAccount?: string;
+  serveWeb: boolean;
+}
+
+const DEV_SECRET = 'dev-only-secret-do-not-use-in-production-0123456789';
+
+const list = (v?: string) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
+const str = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+
+export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
+  const isProd = env.NODE_ENV === 'production';
+  const problems: string[] = [];
+  const secret = (name: string) => {
+    const v = str(env[name]);
+    if (v && v.length >= 32) return v;
+    if (isProd) problems.push(`${name} must be set to a random string of at least 32 characters`);
+    return DEV_SECRET;
+  };
+  const cfg: Config = {
+    isProd,
+    port: num(env.PORT, 8787),
+    logLevel: env.LOG_LEVEL ?? 'info',
+    databaseUrl: str(env.DATABASE_URL),
+    pgliteDir: str(env.PGLITE_DIR),
+    jwtSecret: secret('JWT_SECRET'),
+    otpPepper: secret('OTP_PEPPER'),
+    accessTtlSec: num(env.ACCESS_TTL_SEC, 15 * 60),
+    refreshTtlDays: num(env.REFRESH_TTL_DAYS, 60),
+    adminPhones: new Set(list(env.ADMIN_PHONES).map((p) => normalizePhone(p)).filter((p): p is string => Boolean(p))),
+    corsOrigins: list(env.CORS_ORIGINS),
+    tickMs: num(env.TICK_MS, 20_000),
+    bookingDaysAhead: num(env.BOOKING_DAYS_AHEAD, 14),
+    rateLimit: { global: num(env.RATE_LIMIT_PER_MIN, 300), auth: num(env.AUTH_RATE_LIMIT_PER_10MIN, 20) },
+    otp: {
+      perPhone10m: num(env.OTP_PER_PHONE_10MIN, 3),
+      perPhoneDay: num(env.OTP_PER_PHONE_DAY, 10),
+      perIpHour: num(env.OTP_PER_IP_HOUR, 30),
+      maxAttempts: 5,
+      ttlSec: 5 * 60,
+    },
+    wa: {
+      token: str(env.WA_TOKEN),
+      phoneNumberId: str(env.WA_PHONE_NUMBER_ID),
+      appSecret: str(env.WA_APP_SECRET),
+      verifyToken: str(env.WA_VERIFY_TOKEN),
+      template: str(env.WA_TEMPLATE),
+      templateLang: env.WA_TEMPLATE_LANG ?? 'en',
+      authTemplate: str(env.WA_AUTH_TEMPLATE),
+      authTemplateLang: env.WA_AUTH_TEMPLATE_LANG ?? 'en',
+      graphVersion: env.WA_GRAPH_VERSION ?? 'v21.0',
+    },
+    sms: {
+      provider: env.SMS_PROVIDER === 'twilio' ? 'twilio' : env.SMS_PROVIDER === 'console' || !isProd ? 'console' : 'none',
+      twilioSid: str(env.TWILIO_ACCOUNT_SID),
+      twilioToken: str(env.TWILIO_AUTH_TOKEN),
+      twilioFrom: str(env.TWILIO_FROM),
+    },
+    fcmServiceAccount: str(env.FCM_SERVICE_ACCOUNT_JSON),
+    serveWeb: env.SERVE_WEB !== 'false',
+  };
+  if (isProd) {
+    if (!cfg.databaseUrl) problems.push('DATABASE_URL must point at PostgreSQL in production');
+    if (cfg.wa.token && !cfg.wa.appSecret) problems.push('WA_APP_SECRET is required with WA_TOKEN (webhook signatures)');
+    if (cfg.sms.provider === 'console') problems.push('SMS_PROVIDER=console is for development only');
+    if (cfg.sms.provider === 'twilio' && !(cfg.sms.twilioSid && cfg.sms.twilioToken && cfg.sms.twilioFrom)) {
+      problems.push('SMS_PROVIDER=twilio needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM');
+    }
+    if (!cfg.corsOrigins.length) problems.push('CORS_ORIGINS must list the web origins allowed to call the API');
+  }
+  if (problems.length) throw new Error(`Invalid configuration:\n - ${problems.join('\n - ')}`);
+  return cfg;
+};

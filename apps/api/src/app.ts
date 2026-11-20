@@ -1,0 +1,168 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { Server as IOServer } from 'socket.io';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { viewFor, type ClinicState, type Role } from '@dorak/core';
+import type { Config } from './config';
+import type { Db } from './db/client';
+import { makeRepos, type User } from './db/repos';
+import { authService } from './auth/service';
+import { eveningService } from './evenings';
+import { errorHandler, roleAt, userFromToken, type AppCtx } from './http';
+import { notifier } from './messaging/notify';
+import type { Push } from './messaging/push';
+import type { Sms } from './messaging/sms';
+import type { WhatsApp } from './messaging/whatsapp';
+import { adminRoutes } from './routes/admin';
+import { authRoutes } from './routes/auth';
+import { clinicRoutes } from './routes/clinics';
+import { devRoutes } from './routes/dev';
+import { meRoutes } from './routes/me';
+import { webhookRoutes } from './routes/webhook';
+
+/** Origins of the native apps (Capacitor): Android serves from https://localhost, iOS from capacitor://localhost. */
+const NATIVE_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+
+export interface AppDeps {
+  config: Config;
+  db: Db;
+  whatsapp: WhatsApp;
+  sms: Sms | null;
+  push: Push | null;
+  now?: () => number;
+}
+
+interface SocketData {
+  user: User | null;
+  role?: Role;
+  room?: string;
+}
+
+/** Build the whole API without listening, so tests can drive it with app.inject(). */
+export const buildApp = async (deps: AppDeps) => {
+  const { config, db } = deps;
+  const now = deps.now ?? Date.now;
+  const log = (msg: string) => app.log.warn(msg);
+
+  const app: FastifyInstance = Fastify({
+    logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.body.code', 'req.body.refreshToken'] },
+    trustProxy: config.isProd,
+    bodyLimit: 1024 * 1024,
+  });
+
+  // Keep the raw body: the WhatsApp webhook signature is computed over the exact bytes.
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, body: Buffer, done) => {
+    req.rawBody = body;
+    if (!body.length) return done(null, undefined);
+    try {
+      done(null, JSON.parse(body.toString('utf8')));
+    } catch {
+      const err = Object.assign(new Error('invalid_json'), { statusCode: 400, code: 'invalid_json' });
+      done(err, undefined);
+    }
+  });
+
+  const allowOrigin = (origin?: string) =>
+    !origin || (!config.isProd && !config.corsOrigins.length) || config.corsOrigins.includes(origin) || NATIVE_ORIGINS.includes(origin);
+
+  await app.register(helmet, { crossOriginEmbedderPolicy: false });
+  await app.register(cors, { origin: (origin, cb) => cb(null, allowOrigin(origin)), credentials: false });
+  await app.register(rateLimit, { global: true, max: config.rateLimit.global, timeWindow: '1 minute' });
+  app.setErrorHandler(errorHandler);
+
+  // ---- live updates: one Socket.IO room per clinic-day
+  const io = new IOServer(app.server, {
+    cors: { origin: (origin, cb) => cb(null, allowOrigin(origin)) },
+    serveClient: false,
+  });
+  const room = (clinicId: string, day: string) => `ev:${clinicId}:${day}`;
+  const broadcast = (clinicId: string, day: string, state: ClinicState) => {
+    void io.in(room(clinicId, day)).fetchSockets().then((sockets) => {
+      for (const s of sockets) {
+        const d = s.data as SocketData;
+        s.emit('evening', { clinicId, day, role: d.role, state: viewFor(state, d.role ?? 'patient', d.user?.id) });
+      }
+    });
+  };
+
+  const notify = notifier({ db, whatsapp: deps.whatsapp, push: deps.push, log });
+  const evenings = eveningService({ db, now, onChange: broadcast, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
+  const ctx: AppCtx = {
+    config, db, repos: makeRepos(db), evenings, now, notify, whatsapp: deps.whatsapp,
+    auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
+  };
+
+  io.use((socket, next) => {
+    const token = (socket.handshake.auth as { token?: string } | undefined)?.token;
+    userFromToken(ctx, token).then(
+      (user) => {
+        if (token && !user) return next(new Error('unauthorized'));
+        (socket.data as SocketData) = { user };
+        next();
+      },
+      () => next(new Error('server_error')),
+    );
+  });
+  io.on('connection', (socket) => {
+    const data = socket.data as SocketData;
+    const subscribe = async (arg: { clinicId?: unknown; day?: unknown }) => {
+      const clinicId = typeof arg?.clinicId === 'string' ? arg.clinicId : '';
+      let day = typeof arg?.day === 'string' ? arg.day : 'current';
+      const clinic = await ctx.repos.clinics.byId(clinicId);
+      if (!clinic || !clinic.active) return { ok: false, error: 'clinic_not_found' };
+      if (day === 'current') day = evenings.currentDay(clinic, now());
+      const role = await roleAt(ctx.repos, data.user, clinicId);
+      const state = await evenings.get(clinicId, day, { allowPast: role !== 'patient' });
+      if (data.room) await socket.leave(data.room);
+      data.role = role;
+      data.room = room(clinicId, day);
+      await socket.join(data.room);
+      socket.emit('evening', { clinicId, day, role, state: viewFor(state, role, data.user?.id) });
+      return { ok: true, clinicId, day, role };
+    };
+    socket.on('subscribe', (arg, ack?: (r: unknown) => void) => {
+      subscribe(arg).then(
+        (r) => ack?.(r),
+        (err: { code?: string }) => ack?.({ ok: false, error: err.code ?? 'server_error' }),
+      );
+    });
+  });
+
+  // ---- routes
+  app.get('/api/health', async () => {
+    await db.query('SELECT 1');
+    return { ok: true, db: db.kind, whatsapp: deps.whatsapp.name, push: deps.push?.name ?? 'off', sms: deps.sms?.name ?? 'off' };
+  });
+  await app.register(async (a) => authRoutes(a, ctx));
+  await app.register(async (a) => meRoutes(a, ctx));
+  await app.register(async (a) => clinicRoutes(a, ctx));
+  await app.register(async (a) => adminRoutes(a, ctx));
+  await app.register(async (a) => webhookRoutes(a, ctx));
+  await app.register(async (a) => devRoutes(a, ctx));
+
+  // Serve the built web app when present (npm run build), so one server can host everything.
+  const webDist = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../web/dist');
+  if (config.serveWeb && existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
+
+  app.addHook('onClose', async () => {
+    io.close();
+    await notify.idle();
+  });
+
+  /** Timed rules (30-minute check, "you're next") for every clinic's current evening. */
+  const tick = async () => {
+    for (const c of await ctx.repos.clinics.list()) {
+      const day = evenings.currentDay(c, now());
+      if (!(await ctx.repos.evenings.get(c.clinic.id, day))) continue;
+      await evenings.dispatch(c.clinic.id, day, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
+    }
+  };
+
+  return { app, io, ctx, tick };
+};

@@ -318,6 +318,9 @@ const evenings = (db: Db) => ({
        ON CONFLICT (clinic_id, day) DO UPDATE SET state = EXCLUDED.state, version = EXCLUDED.version, updated_at = now()`,
       [clinicId, day, json(state), state.version],
     ),
+  /** After a schedule change: forget future evenings nobody has booked, so they are rebuilt. */
+  dropEmptyAfter: (clinicId: string, day: string) =>
+    db.query(`DELETE FROM evenings WHERE clinic_id = $1 AND day > $2 AND state->'entries' = '{}'::jsonb`, [clinicId, day]),
   daysWithEvenings: (day: string) =>
     db.query<{ clinic_id: string; day: string }>('SELECT clinic_id, day FROM evenings WHERE day = $1', [day]),
 });
@@ -363,6 +366,8 @@ const bookings = (db: Db) => ({
       );
     }
   },
+  /** Forget the projection of one evening (dev reset only). */
+  clear: (clinicId: string, day: string) => db.query('DELETE FROM bookings WHERE clinic_id = $1 AND day = $2', [clinicId, day]),
   byLiveCode: async (code: string) => {
     const r = await db.one<BookingDbRow>('SELECT * FROM bookings WHERE live_code = $1', [code]);
     return r && toBooking(r);
