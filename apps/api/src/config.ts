@@ -23,6 +23,8 @@ export interface Config {
   /** OTP limits: codes per phone per 10 minutes and per day, codes per IP per hour, guesses per code. */
   otp: { perPhone10m: number; perPhoneDay: number; perIpHour: number; maxAttempts: number; ttlSec: number };
   wa: {
+    /** mock = log only; cloud = Meta's official API; openwa = trial-only unofficial gateway. */
+    provider: 'mock' | 'cloud' | 'openwa';
     token?: string;
     phoneNumberId?: string;
     appSecret?: string;
@@ -33,6 +35,8 @@ export interface Config {
     authTemplateLang: string;
     graphVersion: string;
   };
+  /** Trial only (WA_PROVIDER=openwa): a self-hosted OpenWA gateway. */
+  openwa?: { url: string; apiKey: string; sessionId: string; webhookSecret?: string; minGapMs: number };
   sms: { provider: 'none' | 'console' | 'twilio'; twilioSid?: string; twilioToken?: string; twilioFrom?: string };
   fcmServiceAccount?: string;
   serveWeb: boolean;
@@ -78,6 +82,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
       ttlSec: 5 * 60,
     },
     wa: {
+      provider: 'mock',
       token: str(env.WA_TOKEN),
       phoneNumberId: str(env.WA_PHONE_NUMBER_ID),
       appSecret: str(env.WA_APP_SECRET),
@@ -97,6 +102,31 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     fcmServiceAccount: str(env.FCM_SERVICE_ACCOUNT_JSON),
     serveWeb: env.SERVE_WEB !== 'false',
   };
+  // WhatsApp provider: WA_PROVIDER wins; otherwise Meta's API when WA_TOKEN is set, else the log-only mock.
+  const provider = str(env.WA_PROVIDER) ?? (cfg.wa.token ? 'cloud' : 'mock');
+  if (provider === 'cloud') {
+    cfg.wa.provider = 'cloud';
+    if (!cfg.wa.token) problems.push('WA_PROVIDER=cloud needs WA_TOKEN');
+  } else if (provider === 'openwa') {
+    cfg.wa.provider = 'openwa';
+    const url = str(env.OPENWA_URL);
+    const apiKey = str(env.OPENWA_API_KEY);
+    const sessionId = str(env.OPENWA_SESSION_ID);
+    const webhookSecret = str(env.OPENWA_WEBHOOK_SECRET);
+    if (!url || !/^https?:\/\//.test(url)) problems.push('WA_PROVIDER=openwa needs OPENWA_URL (http://… or https://…)');
+    if (!apiKey) problems.push('WA_PROVIDER=openwa needs OPENWA_API_KEY');
+    if (!sessionId) problems.push('WA_PROVIDER=openwa needs OPENWA_SESSION_ID');
+    if (webhookSecret && webhookSecret.length < 16) problems.push('OPENWA_WEBHOOK_SECRET must be at least 16 characters (OpenWA refuses shorter ones)');
+    if (isProd) {
+      if (!webhookSecret) problems.push('OPENWA_WEBHOOK_SECRET is required in production (webhook signatures)');
+      if (env.ALLOW_UNOFFICIAL_WHATSAPP !== 'true') {
+        problems.push('WA_PROVIDER=openwa is an unofficial gateway (ban risk); set ALLOW_UNOFFICIAL_WHATSAPP=true to run a trial with it');
+      }
+    }
+    if (url && apiKey && sessionId) cfg.openwa = { url, apiKey, sessionId, webhookSecret, minGapMs: num(env.OPENWA_MIN_GAP_MS, 1500) };
+  } else if (provider !== 'mock') {
+    problems.push('WA_PROVIDER must be cloud, openwa or mock');
+  }
   const reviewPhone = normalizePhone(env.REVIEW_PHONE);
   if (reviewPhone && /^\d{6}$/.test(env.REVIEW_CODE ?? '')) cfg.review = { phone: reviewPhone, code: env.REVIEW_CODE! };
   else if (str(env.REVIEW_PHONE)) problems.push('REVIEW_PHONE needs a valid phone and REVIEW_CODE exactly 6 digits');

@@ -87,7 +87,7 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
         settings: settingsFields.optional(),
         sessions: sessions.default([]),
         rangeMinutes: z.number().int().min(15).max(240).default(60),
-        waPhoneNumberId: str(40).nullable().optional(),
+        waPhoneNumberId: str(64).nullable().optional(),
       }),
       req.body,
     );
@@ -113,7 +113,7 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
         clinic: clinicFields.optional(),
         doctor: doctorFields.optional(),
         settings: settingsFields.optional(),
-        waPhoneNumberId: str(40).nullable().optional(),
+        waPhoneNumberId: str(64).nullable().optional(),
         active: z.boolean().optional(),
       }),
       req.body,

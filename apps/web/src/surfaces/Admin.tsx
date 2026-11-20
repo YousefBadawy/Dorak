@@ -126,7 +126,7 @@ const NewClinic = ({ onDone }: { onDone: (id?: string) => void }) => {
         {field('specialty', 'Specialty')}
         {field('fee', 'Fee (EGP)', { inputMode: 'numeric' })}
         {field('id', 'Short id (optional, e.g. dr-mona-zamalek)')}
-        {field('waPhoneNumberId', 'WhatsApp phone number ID (optional)')}
+        {field('waPhoneNumberId', 'WhatsApp phone number ID, or OpenWA session ID on a trial (optional)')}
       </div>
       <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Starts open Sat–Thu 6–10 PM. Change the hours after creating it.</p>
       {error && <p style={{ margin: 0, color: 'var(--coral-ink)' }}>{error}</p>}

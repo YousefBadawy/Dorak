@@ -1,16 +1,38 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyBaseLogger } from 'fastify';
 import { understand } from '../ai';
 import { maskPhone } from '../auth/phone';
 import { HttpError, type AppCtx } from '../http';
-import { parseWebhook, verifySignature } from '../messaging/whatsapp';
+import { parseOpenWaWebhook } from '../messaging/openwa';
+import { parseWebhook, verifySignature, type InboundMessage } from '../messaging/whatsapp';
 
 /**
- * WhatsApp Cloud API webhook. Meta signs every POST with the app secret (X-Hub-Signature-256);
- * unsigned or wrongly signed calls are refused. Each message is routed to the clinic that owns
- * the receiving number (metadata.phone_number_id → clinics.wa_phone_number_id).
+ * WhatsApp webhooks. Every delivery must be signed (HMAC-SHA256 of the raw body); unsigned or
+ * wrongly signed calls are refused. Each message is routed to the clinic that owns the receiving
+ * number: Meta's metadata.phone_number_id, or OpenWA's sessionId, → clinics.wa_phone_number_id.
+ *
+ *   /webhooks/whatsapp   Meta's Cloud API (the official one, X-Hub-Signature-256)
+ *   /webhooks/openwa     the trial-only OpenWA gateway (X-OpenWA-Signature), when WA_PROVIDER=openwa
  */
 export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   const { config, repos, evenings } = ctx;
+
+  const handle = async (m: InboundMessage, log: FastifyBaseLogger) => {
+    if (m.id && !(await repos.webhooks.firstSeen(m.id))) return; // a retried delivery
+    const clinic = await repos.clinics.byWaPhoneNumberId(m.phoneNumberId);
+    if (!clinic) {
+      log.warn(`[webhook] message from ${maskPhone(m.phone)} to unknown number ${m.phoneNumberId}`);
+      return;
+    }
+    // Text-only channels send numbered menus; "1" picks the first option of the last one.
+    const buttonId = m.buttonId ?? ctx.whatsapp.buttonFor?.(m.phone, m.text);
+    const intent = buttonId ? undefined : await understand(m.text);
+    const day = evenings.currentDay(clinic, ctx.now());
+    await evenings.dispatch(
+      clinic.clinic.id, day,
+      { type: 'inbound', phone: m.phone, name: m.name, text: m.text.slice(0, 2000), buttonId, intent },
+      { kind: 'whatsapp' },
+    );
+  };
 
   app.get('/webhooks/whatsapp', async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
@@ -28,21 +50,24 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     } else if (!verifySignature(req.rawBody, req.headers['x-hub-signature-256'] as string | undefined, secret)) {
       throw new HttpError('bad_signature', 401);
     }
-    for (const m of parseWebhook(req.body)) {
-      if (m.id && !(await repos.webhooks.firstSeen(m.id))) continue; // Meta retried a delivery
-      const clinic = await repos.clinics.byWaPhoneNumberId(m.phoneNumberId);
-      if (!clinic) {
-        req.log.warn(`[webhook] message from ${maskPhone(m.phone)} to unknown number ${m.phoneNumberId}`);
-        continue;
-      }
-      const intent = m.buttonId ? undefined : await understand(m.text);
-      const day = evenings.currentDay(clinic, ctx.now());
-      await evenings.dispatch(
-        clinic.clinic.id, day,
-        { type: 'inbound', phone: m.phone, name: m.name, text: m.text.slice(0, 2000), buttonId: m.buttonId, intent },
-        { kind: 'whatsapp' },
-      );
+    for (const m of parseWebhook(req.body)) await handle(m, req.log);
+    return { ok: true };
+  });
+
+  app.post('/webhooks/openwa', { config: { rateLimit: false } }, async (req) => {
+    if (config.wa.provider !== 'openwa') throw new HttpError('not_found', 404);
+    const secret = config.openwa?.webhookSecret;
+    if (!secret) {
+      if (config.isProd) throw new HttpError('webhook_not_configured', 503);
+    } else if (!verifySignature(req.rawBody, req.headers['x-openwa-signature'] as string | undefined, secret)) {
+      throw new HttpError('bad_signature', 401);
     }
+    const { messages, unresolved } = parseOpenWaWebhook(req.body);
+    if (unresolved) {
+      // WhatsApp hid the sender behind an @lid privacy id and OpenWA could not map it to a phone.
+      req.log.warn('[webhook:openwa] a message from a hidden (@lid) sender was skipped; set RESOLVE_LID_TO_PHONE=true in OpenWA');
+    }
+    for (const m of messages) await handle(m, req.log);
     return { ok: true };
   });
 };

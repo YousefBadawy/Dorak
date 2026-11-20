@@ -67,6 +67,11 @@ before choosing a region.
 
 Webhook calls without a valid `X-Hub-Signature-256` are refused, and Meta's retries of the same message are ignored.
 
+Waiting on Meta's verification? A small pilot can run on a spare SIM through a self-hosted OpenWA
+gateway (`WA_PROVIDER=openwa`). It is unofficial and the number can be banned: see
+[WHATSAPP-TRIAL.md](WHATSAPP-TRIAL.md). Check `/api/health` before launch: `"whatsapp"` must say
+`cloud` (or `openwa` during a trial). `mock` means messages are only logged, and the API warns about it at startup.
+
 ## 4. First admin and the first clinic
 
 1. Put your number in `ADMIN_PHONES` and restart.

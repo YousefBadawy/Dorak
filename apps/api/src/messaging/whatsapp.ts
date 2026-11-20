@@ -6,11 +6,14 @@ import type { Notice } from '@dorak/core';
  * Dorak's own number (WA_PHONE_NUMBER_ID) sends login codes and is the fallback sender.
  */
 export interface WhatsApp {
-  name: 'mock' | 'cloud';
-  /** Send a clinic notice. `from` is the clinic's phone_number_id. */
+  /** openwa is the trial-only unofficial gateway (messaging/openwa.ts). */
+  name: 'mock' | 'cloud' | 'openwa';
+  /** Send a clinic notice. `from` is the clinic's phone_number_id (or OpenWA session id). */
   send: (n: Notice, opts: { lastInboundAt?: number; from?: string | null }) => Promise<void>;
   /** Send a login code with the approved authentication template. False when not configured. */
   sendAuthCode: (phone: string, code: string) => Promise<boolean>;
+  /** Text-only channels: map a typed reply ("1", "١") to the button it picks from the last menu. */
+  buttonFor?: (phone: string, text: string) => string | undefined;
 }
 
 /** Development: messages only appear in the server log and the in-app simulator. */

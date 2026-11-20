@@ -12,7 +12,9 @@ export const ADMIN = '+201000000001';
  * A whole API on an in-memory PGlite database. WhatsApp and push are captured instead of sent.
  * Pass the same `db` to a second call to simulate a server restart.
  */
-export const makeApp = async (opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number; sms?: Sms } = {}) => {
+export const makeApp = async (
+  opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number; sms?: Sms; whatsapp?: WhatsApp } = {},
+) => {
   const db = opts.db ?? (await openDb());
   const config: Config = {
     ...loadConfig({ NODE_ENV: 'test', ADMIN_PHONES: ADMIN, ...opts.env }),
@@ -22,12 +24,16 @@ export const makeApp = async (opts: { db?: Db; config?: Partial<Config>; env?: R
   };
   const whatsappSent: Notice[] = [];
   const pushSent: { token: string; body: string }[] = [];
+  // A given adapter (e.g. the real OpenWA one on a fake network) still records every notice here.
+  const inner = opts.whatsapp;
   const whatsapp: WhatsApp = {
-    name: 'mock',
-    send: async (n) => {
+    name: inner?.name ?? 'mock',
+    send: async (n, o) => {
       whatsappSent.push(n);
+      await inner?.send(n, o);
     },
-    sendAuthCode: async () => false,
+    sendAuthCode: async (phone, code) => (inner ? inner.sendAuthCode(phone, code) : false),
+    buttonFor: inner?.buttonFor,
   };
   const push: Push = {
     name: 'test',

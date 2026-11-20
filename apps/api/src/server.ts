@@ -9,6 +9,7 @@ import { makeRepos } from './db/repos';
 import { DEMO_CLINIC_ID, seedDevClinic } from './db/seed';
 import { fcmPush, mockPush } from './messaging/push';
 import { consoleSms, twilioSms } from './messaging/sms';
+import { openwaWhatsApp } from './messaging/openwa';
 import { cloudWhatsApp, mockWhatsApp } from './messaging/whatsapp';
 
 // Load apps/api/.env when present (Node 22+).
@@ -19,12 +20,15 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 const config = loadConfig();
 const db = await openDb({ url: config.databaseUrl, dir: config.databaseUrl ? undefined : (config.pgliteDir ?? resolve(here, '../data/pg')) });
 
-const whatsapp = config.wa.token
-  ? cloudWhatsApp({
-      token: config.wa.token, phoneNumberId: config.wa.phoneNumberId, template: config.wa.template, templateLang: config.wa.templateLang,
-      authTemplate: config.wa.authTemplate, authTemplateLang: config.wa.authTemplateLang, graphVersion: config.wa.graphVersion,
-    })
-  : mockWhatsApp();
+const whatsapp =
+  config.wa.provider === 'cloud' && config.wa.token
+    ? cloudWhatsApp({
+        token: config.wa.token, phoneNumberId: config.wa.phoneNumberId, template: config.wa.template, templateLang: config.wa.templateLang,
+        authTemplate: config.wa.authTemplate, authTemplateLang: config.wa.authTemplateLang, graphVersion: config.wa.graphVersion,
+      })
+    : config.wa.provider === 'openwa' && config.openwa
+      ? openwaWhatsApp(config.openwa)
+      : mockWhatsApp();
 const sms =
   config.sms.provider === 'twilio'
     ? twilioSms({ sid: config.sms.twilioSid!, token: config.sms.twilioToken!, from: config.sms.twilioFrom! })
@@ -60,3 +64,9 @@ await app.listen({ port: config.port, host: '0.0.0.0' });
 app.log.info(
   `Dorak API on :${config.port} · db: ${db.kind} · WhatsApp: ${whatsapp.name} · SMS: ${sms?.name ?? 'off'} · push: ${push?.name ?? 'off'} · AI intents: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'rules only'}`,
 );
+if (config.isProd && whatsapp.name === 'mock') {
+  app.log.warn('WhatsApp is not configured: patient messages are only logged, not sent. Set WA_PROVIDER (see .env.example).');
+}
+if (whatsapp.name === 'openwa') {
+  app.log.warn('WhatsApp goes through OpenWA, an unofficial gateway: trial use only, the number can be banned. Webhook: POST /webhooks/openwa');
+}
