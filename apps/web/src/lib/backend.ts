@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { apply, classify, createDemoState, type ClinicState, type Command } from '@dorak/core';
+import { api, ApiError, API_URL } from './api';
 
 export type SendResult = { ok: boolean; error?: string; entryId?: string };
 
@@ -76,42 +77,66 @@ export const localBackend = (): Backend => {
   };
 };
 
-// ---------------------------------------------------------------- server (pilot / production)
+// ---------------------------------------------------------------- server (production)
 
-export const remoteBackend = (opts: { url?: string; token?: string; patientId?: string } = {}): Backend => {
+export interface RemoteOpts {
+  clinicId: string;
+  /** 'current' follows the clinic's current evening; or a YYYY-MM-DD day. */
+  day?: string;
+}
+
+/**
+ * One clinic evening on the server. Live updates come over Socket.IO (a room per clinic-day,
+ * authenticated with the access token); commands go over HTTP.
+ */
+export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string | null; close: () => void } => {
   let state: ClinicState | null = null;
+  let day: string | null = opts.day && opts.day !== 'current' ? opts.day : null;
   const subs = new Set<() => void>();
-  const base = opts.url ?? '';
-  const socket: Socket = io(base || undefined, { auth: { token: opts.token, patientId: opts.patientId } });
-  socket.on('state', (s: ClinicState) => {
-    state = s;
+  const socket: Socket = io(API_URL || undefined, {
+    auth: (cb) => void api.accessToken().then((token) => cb(token ? { token } : {})),
+    transports: ['websocket', 'polling'],
+  });
+  const subscribe = () => socket.emit('subscribe', { clinicId: opts.clinicId, day: day ?? opts.day ?? 'current' });
+  socket.on('connect', subscribe);
+  socket.on('connect_error', (err) => {
+    // An expired token: refresh it and reconnect.
+    if (err.message === 'unauthorized') void api.accessToken().then(() => socket.connect());
+  });
+  socket.on('evening', (msg: { clinicId: string; day: string; state: ClinicState }) => {
+    if (msg.clinicId !== opts.clinicId) return;
+    day = msg.day;
+    state = msg.state;
     subs.forEach((fn) => fn());
   });
   const post = async (path: string, body: unknown): Promise<SendResult> => {
-    const res = await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) },
-      body: JSON.stringify(body),
-    });
-    return (await res.json().catch(() => ({ ok: false, error: `http_${res.status}` }))) as SendResult;
+    try {
+      return await api.request<SendResult>('POST', path, body);
+    } catch (err) {
+      return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+    }
   };
   return {
     kind: 'remote',
     get: () => state,
+    day: () => day,
     subscribe: (fn) => {
       subs.add(fn);
       return () => subs.delete(fn);
     },
-    send: (command) => post('/api/commands', { command, patientId: opts.patientId }),
-    whatsapp: (phone, text, buttonId) => post('/dev/whatsapp/inbound', { phone, text, buttonId }),
+    send: (command) => post(`/api/clinics/${encodeURIComponent(opts.clinicId)}/evenings/${day ?? 'current'}/commands`, { command }),
+    // Development only (the server has no /dev routes in production, and builds drop this code).
+    whatsapp: (phone, text, buttonId) =>
+      import.meta.env.DEV ? post('/dev/whatsapp/inbound', { phone, text, buttonId, clinicId: opts.clinicId }) : Promise.resolve({ ok: false, error: 'dev_only' }),
     reset: async () => {
-      await post('/dev/reset', {});
+      if (import.meta.env.DEV) await post('/dev/reset', { clinicId: opts.clinicId });
+    },
+    close: () => {
+      socket.close();
+      subs.clear();
     },
   };
 };
 
-
-export const createBackend = (): Backend =>
-  __DEMO__ || import.meta.env.VITE_BACKEND === 'local'
-    ? localBackend()
-    : remoteBackend({ url: import.meta.env.VITE_API_URL, token: import.meta.env.VITE_STAFF_TOKEN });
+/** Offline demo (`npm run dev:offline`, `npm run build:demo`): the clinic runs in the page. */
+export const isLocalMode = __DEMO__ || import.meta.env.VITE_BACKEND === 'local';

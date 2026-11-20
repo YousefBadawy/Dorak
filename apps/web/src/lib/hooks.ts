@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import type { ClinicState, Command } from '@dorak/core';
+import type { ClinicState, Command, FamilyMember, Profile } from '@dorak/core';
 import type { Backend, SendResult } from './backend';
 
 export const BackendContext = createContext<Backend | null>(null);
@@ -16,6 +16,14 @@ export const useClinic = (): ClinicState | null => {
   return useSyncExternalStore(b.subscribe, b.get, b.get);
 };
 
+const noSub = () => () => {};
+const noState = () => null;
+/** Like useClinic, but returns null instead of failing when there is no clinic backend (public pages). */
+export const useOptionalClinic = (): ClinicState | null => {
+  const b = useContext(BackendContext);
+  return useSyncExternalStore(b?.subscribe ?? noSub, b?.get ?? noState, b?.get ?? noState);
+};
+
 /** A clock that ticks so estimates and timers stay fresh. */
 export const useNow = (everyMs = 10_000): number => {
   const [now, setNow] = useState(Date.now());
@@ -24,6 +32,24 @@ export const useNow = (everyMs = 10_000): number => {
     return () => clearInterval(t);
   }, [everyMs]);
   return now;
+};
+
+/**
+ * The signed-in patient's own profile and how to change it. In the offline demo it is a patient
+ * in the clinic state changed by engine commands; with a server it comes from /api/me.
+ */
+export interface MeApi {
+  me: Profile | null;
+  update: (patch: Partial<Omit<Profile, 'id' | 'phone' | 'family' | 'papers' | 'visits'>>) => Promise<SendResult>;
+  addFamily: (member: Omit<FamilyMember, 'id'>) => Promise<SendResult>;
+  /** Account screens (sign out, delete) exist only with a server. */
+  account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult> };
+}
+export const MeContext = createContext<MeApi | null>(null);
+export const useMe = (): MeApi => {
+  const m = useContext(MeContext);
+  if (!m) throw new Error('MeContext missing');
+  return m;
 };
 
 const ERRORS: Record<string, string> = {
@@ -35,6 +61,19 @@ const ERRORS: Record<string, string> = {
   doctor_already_in: 'The doctor is already in.',
   cannot_cancel: 'This visit can’t be cancelled now.',
   forbidden: 'You don’t have access to do that.',
+  network: 'No connection. Check your internet and try again.',
+  unauthorized: 'Please sign in again.',
+  day_closed: 'That day is over.',
+  day_out_of_range: 'Bookings open up to two weeks ahead.',
+  busy_try_again: 'The clinic is busy. Please try again.',
+  invalid: 'Please check what you entered.',
+  invalid_phone: 'Please enter a valid mobile number.',
+  wrong_code: 'That code isn’t right. Please try again.',
+  code_expired: 'That code has expired. Ask for a new one.',
+  too_many_attempts: 'Too many tries. Ask for a new code.',
+  too_many_codes: 'Too many codes requested. Please wait a few minutes.',
+  rate_limited: 'Too many requests. Please wait a moment.',
+  otp_unavailable: 'We can’t send codes right now. Please try again later.',
 };
 export const errorText = (code?: string) => (code ? ERRORS[code] ?? 'Something went wrong. Please try again.' : '');
 

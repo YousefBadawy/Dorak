@@ -1,3 +1,10 @@
 /// <reference types="vite/client" />
 declare const __DEMO__: boolean;
-interface ImportMetaEnv { readonly VITE_BACKEND?: string; readonly VITE_API_URL?: string; readonly VITE_STAFF_TOKEN?: string }
+interface ImportMetaEnv {
+  /** 'local' runs the clinic in the page (offline demo). */
+  readonly VITE_BACKEND?: string;
+  /** The API origin for production builds, e.g. https://api.dorak.app. Empty = same origin. */
+  readonly VITE_API_URL?: string;
+  /** 'on' registers for push notifications in the native apps (needs Firebase config in the shells). */
+  readonly VITE_PUSH?: string;
+}

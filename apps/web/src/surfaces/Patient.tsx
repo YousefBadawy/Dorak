@@ -3,33 +3,40 @@ import {
   availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, REASONS, startDelayMin, waitFor,
   type ClinicState, type Entry, type Profile, type Reason,
 } from '@dorak/core';
-import { useClinic, useCommand, useNow } from '../lib/hooks';
+import { useClinic, useCommand, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { Avatar, Device, Ecg, Icon, Logo, ReasonChip, Toast, type IconName } from '../lib/ui';
 
-const ME = 'p-laila';
 type Tab = 'home' | 'book' | 'visit' | 'updates' | 'profile';
 
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
-export const PatientApp = ({ fullscreen = false }: { fullscreen?: boolean }) => {
+export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?: boolean; onChangeClinic?: () => void }) => {
   const s = useClinic();
   const now = useNow(10_000);
   const { send, flash, setFlash } = useCommand();
+  const meApi = useMe();
   const [tab, setTab] = useState<Tab>('home');
   if (!s) return <Device><div className="screen-scroll" /></Device>;
-  const me = s.patients[ME];
+  const me = meApi.me;
   if (!me) return <Device><p style={{ padding: 40 }}>Profile not found.</p></Device>;
-  const entry = latestEntry(s, ME);
+  const entry = latestEntry(s, me.id);
+  /** Save a profile change and say how it went. */
+  const saveProfile: Save = async (run, okText) => {
+    const r = await run(meApi);
+    if (!r.ok) setFlash({ text: errorText(r.error), tone: 'warn' });
+    else if (okText) setFlash({ text: okText, tone: 'ok' });
+    return r;
+  };
   const active = entry && isActive(entry) ? entry : undefined;
   const unread = s.messages.filter((m) => m.phone === me.phone && m.direction === 'out' && m.at > now - 6 * 3_600_000).length;
 
   const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} />,
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} onChangeClinic={onChangeClinic} />,
     book: <Book s={s} me={me} now={now} back={() => setTab('home')} onBooked={() => { setTab('visit'); setFlash({ text: 'Booked. We’ll message you before your turn.', tone: 'ok' }); }} send={send} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     updates: <Updates s={s} me={me} entry={active} now={now} send={send} />,
-    profile: <ProfileScreen s={s} me={me} send={send} />,
+    profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
   }[tab];
 
   return (
@@ -74,7 +81,7 @@ const TabBar = ({ tab, go, live, unread }: { tab: Tab; go: (t: Tab) => void; liv
 const lineMinutes = (s: ClinicState, now: number) =>
   Math.round((startDelayMin(s, now) + s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0)) * (1 + s.settings.bufferPct));
 
-const Home = ({ s, me, entry, now, go }: { s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void }) => {
+const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; onChangeClinic?: () => void }) => {
   const w = entry ? waitFor(s, entry.id, now) : null;
   const wait = lineMinutes(s, now);
   return (
@@ -114,7 +121,10 @@ const Home = ({ s, me, entry, now, go }: { s: ClinicState; me: Profile; entry?: 
 
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 className="display" style={{ margin: 0, fontSize: 18 }}>Your clinic</h2>
-        <span className="row muted" style={{ gap: 4, fontSize: 12, fontWeight: 700 }}><Icon name="pin" size={14} />{s.clinic.area}</span>
+        <span className="row muted" style={{ gap: 4, fontSize: 12, fontWeight: 700 }}>
+          <Icon name="pin" size={14} />{s.clinic.area}
+          {onChangeClinic && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 6 }} onClick={onChangeClinic}>Change</button>}
+        </span>
       </div>
       <article className="card" style={{ padding: 16 }}>
         <div className="row" style={{ gap: 12 }}>
@@ -491,7 +501,9 @@ const ChipEditor = ({ label, items, tone, onChange }: { label: string; items: st
   );
 };
 
-const ProfileScreen = ({ s, me, send }: { s: ClinicState; me: Profile; send: Send }) => {
+type Save = (run: (m: MeApi) => Promise<{ ok: boolean; error?: string }>, okText?: string) => Promise<{ ok: boolean; error?: string }>;
+
+const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Save; account?: MeApi['account'] }) => {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ birthYear: String(me.birthYear ?? ''), bloodType: me.bloodType ?? '', emergencyContact: me.emergencyContact ?? '' });
   const [adding, setAdding] = useState(false);
@@ -499,8 +511,8 @@ const ProfileScreen = ({ s, me, send }: { s: ClinicState; me: Profile; send: Sen
   const age = me.birthYear ? new Date().getFullYear() - me.birthYear : undefined;
 
   const save = async () => {
-    await send({ type: 'updateProfile', patientId: me.id, patch: { birthYear: form.birthYear ? Number(form.birthYear) : undefined, bloodType: form.bloodType || undefined, emergencyContact: form.emergencyContact || undefined } }, 'Profile saved');
-    setEditing(false);
+    const r = await saveWith((m) => m.update({ birthYear: form.birthYear ? Number(form.birthYear) : undefined, bloodType: form.bloodType || undefined, emergencyContact: form.emergencyContact.trim() || undefined }), 'Profile saved');
+    if (r.ok) setEditing(false);
   };
 
   return (
@@ -550,9 +562,9 @@ const ProfileScreen = ({ s, me, send }: { s: ClinicState; me: Profile; send: Sen
 
         <section className="card col" style={{ padding: 16, gap: 14 }}>
           <div className="label">Health · seen by your doctor</div>
-          <ChipEditor label="Allergies" items={me.allergies} tone="pill-coral" onChange={(allergies) => send({ type: 'updateProfile', patientId: me.id, patch: { allergies } })} />
-          <ChipEditor label="Conditions" items={me.conditions} tone="pill-amber" onChange={(conditions) => send({ type: 'updateProfile', patientId: me.id, patch: { conditions } })} />
-          <ChipEditor label="Medications" items={me.medications} tone="pill-blue" onChange={(medications) => send({ type: 'updateProfile', patientId: me.id, patch: { medications } })} />
+          <ChipEditor label="Allergies" items={me.allergies} tone="pill-coral" onChange={(allergies) => void saveWith((m) => m.update({ allergies }))} />
+          <ChipEditor label="Conditions" items={me.conditions} tone="pill-amber" onChange={(conditions) => void saveWith((m) => m.update({ conditions }))} />
+          <ChipEditor label="Medications" items={me.medications} tone="pill-blue" onChange={(medications) => void saveWith((m) => m.update({ medications }))} />
         </section>
 
         <section className="card" style={{ padding: 16 }}>
@@ -576,7 +588,8 @@ const ProfileScreen = ({ s, me, send }: { s: ClinicState; me: Profile; send: Sen
             <form className="col" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }} onSubmit={async (e) => {
               e.preventDefault();
               if (!member.name.trim()) return;
-              await send({ type: 'addFamily', patientId: me.id, member: { name: member.name.trim(), relation: member.relation, birthYear: member.birthYear ? Number(member.birthYear) : undefined } }, 'Family member added');
+              const r = await saveWith((m) => m.addFamily({ name: member.name.trim(), relation: member.relation, birthYear: member.birthYear ? Number(member.birthYear) : undefined }), 'Family member added');
+              if (!r.ok) return;
               setMember({ name: '', relation: 'Son', birthYear: '' });
               setAdding(false);
             }}>
@@ -621,9 +634,51 @@ const ProfileScreen = ({ s, me, send }: { s: ClinicState; me: Profile; send: Sen
           ))}
           <p className="faint" style={{ fontSize: 11.5, margin: '8px 0 0' }}>Digital prescriptions from your doctor will appear here automatically.</p>
         </section>
+        {account && <AccountSection account={account} />}
         <span style={{ height: 6 }} />
       </div>
     </div>
+  );
+};
+
+// ---------------------------------------------------------------- account
+
+const AccountSection = ({ account }: { account: NonNullable<MeApi['account']> }) => {
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="card col" style={{ padding: 16, gap: 10 }}>
+      <div className="label">Account</div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <a className="btn btn-ghost btn-sm" href="#privacy">Privacy policy</a>
+        <a className="btn btn-ghost btn-sm" href="#terms">Terms</a>
+        <button className="btn btn-ghost btn-sm" onClick={() => void account.logout()}>Sign out</button>
+      </div>
+      {!confirming ? (
+        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--coral-ink)', alignSelf: 'flex-start' }} onClick={() => setConfirming(true)}>Delete my account</button>
+      ) : (
+        <form className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }} onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          const r = await account.deleteAccount();
+          setBusy(false);
+          if (!r.ok) setError(errorText(r.error));
+        }}>
+          <p style={{ margin: 0, fontSize: 13.5 }}>
+            This deletes your profile, family members, papers and visit history, and cancels your upcoming visits. It can’t be undone.
+            Type <strong>DELETE</strong> to confirm.
+          </p>
+          <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" autoCapitalize="characters" />
+          {error && <p style={{ margin: 0, color: 'var(--coral-ink)', fontSize: 13 }}>{error}</p>}
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setConfirming(false); setTyped(''); }}>Keep my account</button>
+            <button className="btn btn-sm" type="submit" disabled={typed.trim() !== 'DELETE' || busy} style={{ background: 'var(--coral)', color: '#fff' }}>{busy ? 'Deleting…' : 'Delete forever'}</button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 };
 

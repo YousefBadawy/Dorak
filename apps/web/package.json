@@ -8,11 +8,12 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "preview": "vite preview",
-    "cap:sync": "vite build --mode offline && cap sync",
+    "cap:sync": "vite build --mode native && cap sync",
     "cap:android": "vite build --mode offline && cap run android --live-reload --host localhost --port 5173 --forwardPorts 5173:5173",
     "cap:ios": "vite build --mode offline && cap run ios --live-reload --host localhost --port 5173",
     "cap:open:android": "cap open android",
-    "cap:open:ios": "cap open ios"
+    "cap:open:ios": "cap open ios",
+    "cap:sync:demo": "vite build --mode offline && cap sync"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import { liveStatus } from '@dorak/core';
-import { useClinic, useNow } from '../lib/hooks';
+import { apiUrl } from '../lib/api';
+import { useOptionalClinic, useNow } from '../lib/hooks';
 import { Ecg, Icon, Logo } from '../lib/ui';
 
 type Live = NonNullable<ReturnType<typeof liveStatus>>;
 
 /** The page a patient opens from the WhatsApp link: no app, no login, no other names. */
 export const LivePage = ({ code }: { code: string }) => {
-  const s = useClinic();
+  const s = useOptionalClinic();
   const now = useNow(10_000);
   const [remote, setRemote] = useState<Live | null>(null);
   const local = s ? liveStatus(s, code, now) : null;
   useEffect(() => {
     if (s) return;
-    const load = () => fetch(`/api/live/${code}`).then((r) => (r.ok ? r.json() : null)).then(setRemote).catch(() => setRemote(null));
+    const load = () => fetch(apiUrl(`/api/live/${encodeURIComponent(code)}`)).then((r) => (r.ok ? r.json() : null)).then(setRemote).catch(() => setRemote(null));
     load();
     const t = setInterval(load, 15_000);
     return () => clearInterval(t);

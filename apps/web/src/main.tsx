@@ -1,15 +1,19 @@
 import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { createBackend } from './lib/backend';
-import { BackendContext, useClinic } from './lib/hooks';
+import { isLocalMode, localBackend, type Backend } from './lib/backend';
+import { BackendContext, MeContext, useBackend, useClinic, type MeApi } from './lib/hooks';
+import { needsConsent, SessionProvider, useSession } from './lib/session';
 import { DeskApp } from './surfaces/Desk';
 import { DoctorApp } from './surfaces/Doctor';
+import { DeleteAccountPage, PrivacyPage, TermsPage } from './surfaces/Legal';
 import { LivePage } from './surfaces/Live';
+import { Login, Onboarding } from './surfaces/Login';
 import { PatientApp } from './surfaces/Patient';
 import { Preview } from './surfaces/Preview';
 import { Studio } from './surfaces/Studio';
 import { WhatsAppSim } from './surfaces/WhatsApp';
+import { Workspace } from './surfaces/Workspace';
 
 const useHash = () => {
   const [hash, setHash] = useState(location.hash);
@@ -21,22 +25,68 @@ const useHash = () => {
   return hash.replace(/^#\/?/, '');
 };
 
-const Loading = () => (
-  <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--ink)', color: '#fff' }}>
-    Connecting to the clinic…
+const Loading = ({ text = 'Connecting to the clinic…' }: { text?: string }) => (
+  <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--ink)', color: '#fff', padding: 24, textAlign: 'center' }}>
+    {text}
   </div>
 );
 
 const isNative = () => Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
 
-const Router = () => {
+/** Public pages that work signed in or not (store listings and WhatsApp messages link here). */
+const publicPage = (route: string): ReactNode | null => {
+  const [name = '', arg] = route.split(/[/-](.*)/);
+  if (name === 'live' && arg) return <LivePage code={arg} />;
+  if (route === 'privacy') return <PrivacyPage />;
+  if (route === 'terms') return <TermsPage />;
+  if (route === 'delete-account') return <DeleteAccountPage />;
+  return null;
+};
+
+// ---------------------------------------------------------------- the real app (server, sign-in, roles)
+
+const RealApp = () => {
+  const route = useHash();
+  const { status, me, reload } = useSession();
+  const page = publicPage(route);
+  if (page) return <>{page}</>;
+  if (status === 'loading') return <Loading text="Loading…" />;
+  if (status === 'offline') {
+    return (
+      <div onClick={() => void reload()} role="button" tabIndex={0}>
+        <Loading text="Can’t reach dorak. Check your connection, then tap to try again." />
+      </div>
+    );
+  }
+  if (status === 'signedOut' || !me) return <Login />;
+  if (needsConsent(me) || !me.user.name.trim()) return <Onboarding me={me} />;
+  return <Workspace me={me} />;
+};
+
+// ---------------------------------------------------------------- offline demo (dev tool, never in store builds)
+
+const DEMO_PATIENT = 'p-laila';
+
+/** In the offline demo the "signed-in" patient is Laila from the demo evening. */
+const DemoMe = ({ children }: { children: ReactNode }) => {
+  const s = useClinic();
+  const backend = useBackend();
+  const value: MeApi = {
+    me: s?.patients[DEMO_PATIENT] ?? null,
+    update: (patch) => backend.send({ type: 'updateProfile', patientId: DEMO_PATIENT, patch }),
+    addFamily: (member) => backend.send({ type: 'addFamily', patientId: DEMO_PATIENT, member }),
+  };
+  return <MeContext.Provider value={value}>{children}</MeContext.Provider>;
+};
+
+const DemoRouter = () => {
   const hash = useHash();
-  // In the phone app (emulator or real device) open straight into the patient app.
+  // In the phone app (emulator) open straight into the patient app.
   const route = hash || (isNative() ? 'patient' : '');
   const s = useClinic();
-  // routes: #patient, #desk, #doctor, #whatsapp, #live-CODE (also #/patient, #/live/CODE)
-  const [name = '', arg] = route.split(/[/-]/);
-  if (name === 'live' && arg) return <WithBack><LivePage code={arg} /></WithBack>;
+  const page = publicPage(route);
+  if (page) return <WithBack>{page}</WithBack>;
+  const [name = ''] = route.split(/[/-]/);
   if (!s) return <Loading />;
   switch (name) {
     case 'patient': return <WithBack><PatientApp fullscreen /></WithBack>;
@@ -48,16 +98,14 @@ const Router = () => {
   }
 };
 
-/** A small way back to the studio from any single screen. */
+/** A small way back to the studio from any single screen (demo only). */
 const WithBack = ({ children }: { children: ReactNode }) => {
   const native = isNative();
-  // In the native app during development, a small switcher jumps between the phone apps.
-  if (native && !import.meta.env.DEV) return <>{children}</>;
   return (
     <>
       {children}
       {native ? (
-        <nav className="row" style={{ position: 'fixed', left: 8, bottom: 96, zIndex: 100, gap: 4, padding: 4, borderRadius: 999, background: 'rgba(6,26,46,0.85)' }} aria-label="Dev: switch app">
+        <nav className="row" style={{ position: 'fixed', left: 8, bottom: 96, zIndex: 100, gap: 4, padding: 4, borderRadius: 999, background: 'rgba(6,26,46,0.85)' }} aria-label="Demo: switch app">
           {[['patient', 'Patient'], ['doctor', 'Doctor'], ['whatsapp', 'WA'], ['desk', 'Desk']].map(([id, label]) => (
             <a key={id} href={`#${id}`} className="pill" style={{ color: '#fff', textDecoration: 'none', fontSize: 11 }}>{label}</a>
           ))}
@@ -69,17 +117,25 @@ const WithBack = ({ children }: { children: ReactNode }) => {
   );
 };
 
-const App = () => {
-  const backend = useMemo(createBackend, []);
+const DemoApp = () => {
+  const backend: Backend = useMemo(localBackend, []);
   return (
     <BackendContext.Provider value={backend}>
-      <Router />
+      <DemoMe>
+        <DemoRouter />
+      </DemoMe>
     </BackendContext.Provider>
   );
 };
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isLocalMode ? (
+      <DemoApp />
+    ) : (
+      <SessionProvider>
+        <RealApp />
+      </SessionProvider>
+    )}
   </StrictMode>,
 );

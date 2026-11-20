@@ -2,6 +2,11 @@ import { createDemoState, type Session } from '@dorak/core';
 import type { Repos } from './repos';
 
 export const DEMO_CLINIC_ID = 'c-zamalek';
+/** Development sign-ins for the demo clinic (codes are shown on screen outside production). */
+export const DEV_STAFF = [
+  { phone: '+201000000010', name: 'Salma (secretary)', role: 'secretary' },
+  { phone: '+201000000020', name: 'Dr. Mona Hassan', role: 'doctor' },
+] as const;
 
 /**
  * Development only: when the database has no clinics, add the demo clinic so `npm run dev`
@@ -20,5 +25,9 @@ export const seedDevClinic = async (repos: Repos): Promise<boolean> => {
     sessions,
     rangeMinutes: 60,
   });
+  for (const s of DEV_STAFF) {
+    const u = await repos.users.upsertByPhone(s.phone, s.name);
+    await repos.clinics.addStaff(DEMO_CLINIC_ID, u.id, s.role);
+  }
   return true;
 };

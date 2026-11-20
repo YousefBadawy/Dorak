@@ -1,0 +1,185 @@
+import type { FamilyMember, Paper, Profile, Session as ClinicSession, VisitRecord } from '@dorak/core';
+
+/**
+ * The API client: base URL, tokens and automatic refresh.
+ * VITE_API_URL is the API's origin in production (e.g. https://api.dorak.app); empty means
+ * "same origin" (the Vite dev server proxies /api to :8787).
+ */
+export const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+export const apiUrl = (path: string) => `${API_URL}${path}`;
+
+export class ApiError extends Error {
+  constructor(public code: string, public status: number, public body?: unknown) {
+    super(code);
+  }
+}
+
+export type StaffRole = 'owner' | 'secretary' | 'doctor';
+export interface SessionUser {
+  id: string;
+  name: string;
+  phone: string;
+  isAdmin: boolean;
+}
+export interface Me {
+  user: SessionUser;
+  profile: Profile;
+  roles: { clinicId: string; role: StaffRole }[];
+  consents: { kind: string; version: string; granted: boolean; at: string }[];
+}
+export interface PublicClinic {
+  id: string;
+  name: string;
+  area: string;
+  address: string;
+  deskPhone: string;
+  doctor: { id: string; name: string; specialty: string; fee: number; rating: number; reviews: number; years: number; credentials: string };
+  timeZone: string;
+  rangeMinutes: number;
+  sessions: ClinicSession[];
+  currentDay: string;
+  openDays: string[];
+}
+export interface Booking {
+  clinicId: string;
+  day: string;
+  entryId: string;
+  liveCode: string;
+  token: number;
+  name: string;
+  status: string;
+  rangeStart: number | null;
+}
+
+interface Tokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}
+
+const KEY = 'dorak-session-v1';
+const load = (): Tokens | null => {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Tokens) : null;
+  } catch {
+    return null;
+  }
+};
+let tokens: Tokens | null = load();
+const listeners = new Set<() => void>();
+const save = (t: Tokens | null) => {
+  tokens = t;
+  try {
+    if (t) localStorage.setItem(KEY, JSON.stringify(t));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* storage blocked: keep the session in memory */
+  }
+  listeners.forEach((fn) => fn());
+};
+
+const raw = async (method: string, path: string, body?: unknown, token?: string | null) => {
+  const res = await fetch(apiUrl(path), {
+    method,
+    headers: {
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok) throw new ApiError(data.error ?? `http_${res.status}`, res.status, data);
+  return data;
+};
+
+let refreshing: Promise<boolean> | null = null;
+/** Swap the refresh token for a new pair; one refresh at a time. False means signed out. */
+const refresh = (): Promise<boolean> => {
+  if (!tokens) return Promise.resolve(false);
+  refreshing ??= (async () => {
+    try {
+      const r = (await raw('POST', '/api/auth/refresh', { refreshToken: tokens!.refreshToken })) as unknown as SessionResponse;
+      save({ accessToken: r.accessToken, refreshToken: r.refreshToken, expiresAt: Date.now() + r.expiresIn * 1000 });
+      return true;
+    } catch (err) {
+      // Network trouble keeps the session; a refused token ends it.
+      if (err instanceof ApiError && err.status === 401) save(null);
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+};
+
+interface SessionResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: SessionUser;
+  roles: Me['roles'];
+}
+
+export const api = {
+  signedIn: () => tokens !== null,
+  onChange: (fn: () => void) => {
+    listeners.add(fn);
+    return () => {
+      listeners.delete(fn);
+    };
+  },
+
+  /** A fresh access token (refreshed a minute before it expires), or null when signed out. */
+  accessToken: async (): Promise<string | null> => {
+    if (!tokens) return null;
+    if (tokens.expiresAt - Date.now() < 60_000) await refresh();
+    return tokens?.accessToken ?? null;
+  },
+
+  /** Call the API as the signed-in user; retries once after refreshing an expired token. */
+  request: async <T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T> => {
+    const token = await api.accessToken();
+    try {
+      return (await raw(method, path, body, token)) as T;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && token && (await refresh())) {
+        return (await raw(method, path, body, tokens?.accessToken)) as T;
+      }
+      throw err;
+    }
+  },
+
+  requestCode: (phone: string) =>
+    raw('POST', '/api/auth/otp/request', { phone }) as Promise<{ phone: string; channel: string; expiresIn: number; devCode?: string }>,
+
+  verifyCode: async (phone: string, code: string) => {
+    const r = (await raw('POST', '/api/auth/otp/verify', { phone, code })) as unknown as SessionResponse;
+    save({ accessToken: r.accessToken, refreshToken: r.refreshToken, expiresAt: Date.now() + r.expiresIn * 1000 });
+    return r;
+  },
+
+  logout: async () => {
+    const t = tokens;
+    save(null);
+    if (t) await raw('POST', '/api/auth/logout', { refreshToken: t.refreshToken }).catch(() => {});
+  },
+
+  /** Forget the session locally (after account deletion). */
+  forget: () => save(null),
+
+  // ---- convenience wrappers
+  me: () => api.request<Me & { ok: boolean }>('GET', '/api/me'),
+  updateMe: (patch: Partial<Pick<Profile, 'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact'>>) =>
+    api.request<{ profile: Profile }>('PATCH', '/api/me', patch),
+  addFamily: (m: Omit<FamilyMember, 'id'>) => api.request<{ member: FamilyMember }>('POST', '/api/me/family', m),
+  removeFamily: (id: string) => api.request('DELETE', `/api/me/family/${id}`),
+  addPaper: (p: Omit<Paper, 'id'>) => api.request<{ paper: Paper }>('POST', '/api/me/papers', p),
+  visits: () => api.request<{ visits: VisitRecord[] }>('GET', '/api/me/visits'),
+  bookings: () => api.request<{ bookings: Booking[] }>('GET', '/api/me/bookings'),
+  consent: (consents: { kind: string; version: string; granted: boolean }[]) => api.request('POST', '/api/me/consents', { consents }),
+  deleteAccount: () => api.request('DELETE', '/api/me', { confirm: 'DELETE' }),
+  registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
+  clinics: () => raw('GET', '/api/clinics') as Promise<{ clinics: PublicClinic[] }>,
+  clinic: (id: string) => raw('GET', `/api/clinics/${id}`) as Promise<{ clinic: PublicClinic }>,
+};

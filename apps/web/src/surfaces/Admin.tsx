@@ -1,0 +1,254 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Clinic, Doctor, Session, Settings } from '@dorak/core';
+import { api, ApiError } from '../lib/api';
+import { errorText } from '../lib/hooks';
+import { useSession } from '../lib/session';
+import { Icon, Logo } from '../lib/ui';
+
+interface ClinicRecord {
+  clinic: Clinic;
+  doctor: Doctor;
+  settings: Settings;
+  sessions: Session[];
+  rangeMinutes: number;
+  waPhoneNumberId: string | null;
+  active: boolean;
+}
+interface StaffRow {
+  userId: string;
+  role: 'owner' | 'secretary' | 'doctor';
+  name: string;
+  phone: string | null;
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const msg = (err: unknown) => errorText(err instanceof ApiError ? err.code : 'network');
+
+/**
+ * Admin console: create clinics and doctors, set opening hours, add staff by phone number.
+ * Clinic owners see only their own clinics and can manage hours and staff (not owners).
+ */
+export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?: () => void }) => {
+  const { me, logout } = useSession();
+  const isAdmin = Boolean(me?.user.isAdmin);
+  const [clinics, setClinics] = useState<ClinicRecord[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      if (isAdmin) setClinics((await api.request<{ clinics: ClinicRecord[] }>('GET', '/api/admin/clinics')).clinics);
+      else {
+        const list = await Promise.all((clinicIds ?? []).map((id) => api.request<{ clinic: ClinicRecord }>('GET', `/api/admin/clinics/${id}`)));
+        setClinics(list.map((r) => r.clinic));
+      }
+    } catch (err) {
+      setError(msg(err));
+    }
+  }, [isAdmin, clinicIds]);
+  useEffect(() => void load(), [load]);
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'env(safe-area-inset-top)' }}>
+      <header className="row" style={{ padding: '14px 20px', background: 'var(--ink)', color: '#fff', justifyContent: 'space-between' }}>
+        <div className="row" style={{ gap: 12 }}>
+          <Logo light />
+          <span className="pill" style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}>{isAdmin ? 'Admin' : 'Clinic owner'}</span>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          {onExit && <button className="btn btn-ghost-dark btn-sm" onClick={onExit}>Switch</button>}
+          <button className="btn btn-ghost-dark btn-sm" onClick={() => void logout()}>Sign out</button>
+        </div>
+      </header>
+      <main className="col" style={{ maxWidth: 980, margin: '0 auto', padding: 20, gap: 16 }}>
+        {error && <p className="card" style={{ padding: 12, color: 'var(--coral-ink)', margin: 0 }}>{error}</p>}
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Clinics</h1>
+          {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => { setCreating(true); setSelected(null); }}><Icon name="plus" size={15} />New clinic</button>}
+        </div>
+        {creating && <NewClinic onDone={async (id) => { setCreating(false); await load(); if (id) setSelected(id); }} />}
+        <div className="col" style={{ gap: 10 }}>
+          {clinics.map((c) => (
+            <section key={c.clinic.id} className="card" style={{ padding: 16 }}>
+              <button onClick={() => setSelected(selected === c.clinic.id ? null : c.clinic.id)} className="row"
+                style={{ width: '100%', border: 'none', background: 'none', padding: 0, textAlign: 'left', justifyContent: 'space-between' }}>
+                <span>
+                  <strong className="display" style={{ fontSize: 17 }}>{c.clinic.name}</strong>
+                  <span className="muted" style={{ display: 'block', fontSize: 13 }}>{c.doctor.name} · {c.clinic.area} · <code>{c.clinic.id}</code></span>
+                </span>
+                <span className={`pill ${c.active ? 'pill-mint' : 'pill-grey'}`}>{c.active ? 'Live' : 'Hidden'}</span>
+              </button>
+              {selected === c.clinic.id && <ClinicEditor record={c} isAdmin={isAdmin} onSaved={load} />}
+            </section>
+          ))}
+          {!clinics.length && !creating && <p className="muted">No clinics yet.</p>}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------- create
+
+const NewClinic = ({ onDone }: { onDone: (id?: string) => void }) => {
+  const [f, setF] = useState({ id: '', name: '', area: '', address: '', deskPhone: '', doctor: '', specialty: '', fee: '300', waPhoneNumberId: '' });
+  const [error, setError] = useState('');
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    setError('');
+    try {
+      const r = await api.request<{ clinic: ClinicRecord }>('POST', '/api/admin/clinics', {
+        ...(f.id.trim() ? { id: f.id.trim() } : {}),
+        clinic: { name: f.name, area: f.area, address: f.address, deskPhone: f.deskPhone },
+        doctor: { name: f.doctor, specialty: f.specialty, fee: Number(f.fee) || 0 },
+        sessions: [0, 1, 2, 3, 4, 6].map((weekday) => ({ weekday, start: '18:00', end: '22:00' })),
+        rangeMinutes: 60,
+        waPhoneNumberId: f.waPhoneNumberId.trim() || null,
+      });
+      onDone(r.clinic.clinic.id);
+    } catch (err) {
+      setError(msg(err));
+    }
+  };
+  const field = (k: keyof typeof f, label: string, extra: Record<string, unknown> = {}) => (
+    <label className="field"><span>{label}</span><input className="input" value={f[k]} onChange={set(k)} {...extra} /></label>
+  );
+  return (
+    <form className="card col" style={{ padding: 16, gap: 10 }} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="label">New clinic</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+        {field('name', 'Clinic name')}
+        {field('area', 'Area (e.g. Zamalek)')}
+        {field('address', 'Address')}
+        {field('deskPhone', 'Desk phone', { type: 'tel' })}
+        {field('doctor', 'Doctor’s name')}
+        {field('specialty', 'Specialty')}
+        {field('fee', 'Fee (EGP)', { inputMode: 'numeric' })}
+        {field('id', 'Short id (optional, e.g. dr-mona-zamalek)')}
+        {field('waPhoneNumberId', 'WhatsApp phone number ID (optional)')}
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Starts open Sat–Thu 6–10 PM. Change the hours after creating it.</p>
+      {error && <p style={{ margin: 0, color: 'var(--coral-ink)' }}>{error}</p>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={() => onDone()}>Cancel</button>
+        <button className="btn btn-primary btn-sm" disabled={!f.name.trim() || !f.doctor.trim()}>Create clinic</button>
+      </div>
+    </form>
+  );
+};
+
+// ---------------------------------------------------------------- edit
+
+const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAdmin: boolean; onSaved: () => Promise<void> }) => {
+  const id = record.clinic.id;
+  const [sessions, setSessions] = useState<Session[]>(record.sessions);
+  const [rangeMinutes, setRangeMinutes] = useState(record.rangeMinutes);
+  const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [add, setAdd] = useState({ phone: '', name: '', role: 'secretary' as StaffRow['role'] });
+  const [wa, setWa] = useState(record.waPhoneNumberId ?? '');
+  const [note, setNote] = useState('');
+
+  const loadStaff = useCallback(async () => {
+    const r = await api.request<{ staff: StaffRow[] }>('GET', `/api/admin/clinics/${id}`);
+    setStaff(r.staff);
+  }, [id]);
+  useEffect(() => void loadStaff().catch((err) => setNote(msg(err))), [loadStaff]);
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setNote('');
+    try {
+      await fn();
+      setNote(ok);
+      await onSaved();
+    } catch (err) {
+      setNote(msg(err));
+    }
+  };
+
+  const toggleDay = (weekday: number) =>
+    setSessions(sessions.some((s) => s.weekday === weekday) ? sessions.filter((s) => s.weekday !== weekday) : [...sessions, { weekday, start: '18:00', end: '22:00' }]);
+  const setTime = (weekday: number, key: 'start' | 'end', v: string) =>
+    setSessions(sessions.map((s) => (s.weekday === weekday ? { ...s, [key]: v } : s)));
+
+  return (
+    <div className="col" style={{ gap: 16, marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+      <section className="col" style={{ gap: 8 }}>
+        <div className="label">Opening hours ({record.settings.timeZone})</div>
+        {DAYS.map((d, weekday) => {
+          const s = sessions.find((x) => x.weekday === weekday);
+          return (
+            <div key={d} className="row" style={{ gap: 8 }}>
+              <label className="row" style={{ width: 80, gap: 6 }}>
+                <input type="checkbox" checked={Boolean(s)} onChange={() => toggleDay(weekday)} /> {d}
+              </label>
+              {s ? (
+                <>
+                  <input className="input num" type="time" style={{ width: 130, minHeight: 38 }} value={s.start} onChange={(e) => setTime(weekday, 'start', e.target.value)} />
+                  <span className="muted">to</span>
+                  <input className="input num" type="time" style={{ width: 130, minHeight: 38 }} value={s.end} onChange={(e) => setTime(weekday, 'end', e.target.value)} />
+                </>
+              ) : <span className="faint">Closed</span>}
+            </div>
+          );
+        })}
+        <label className="row" style={{ gap: 8 }}>
+          <span>Each booking range is</span>
+          <select className="select" style={{ width: 120, minHeight: 38 }} value={rangeMinutes} onChange={(e) => setRangeMinutes(Number(e.target.value))}>
+            {[30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m} min</option>)}
+          </select>
+        </label>
+        <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }}
+          onClick={() => void run(() => api.request('PUT', `/api/admin/clinics/${id}/schedule`, { sessions, rangeMinutes }), 'Hours saved.')}>
+          Save hours
+        </button>
+      </section>
+
+      <section className="col" style={{ gap: 8 }}>
+        <div className="label">Staff</div>
+        {staff.map((s) => (
+          <div key={`${s.userId}-${s.role}`} className="row" style={{ justifyContent: 'space-between' }}>
+            <span><strong>{s.name || 'No name yet'}</strong> <span className="muted num">{s.phone}</span> <span className="pill pill-blue">{s.role}</span></span>
+            {(isAdmin || s.role !== 'owner') && (
+              <button className="btn btn-ghost btn-sm" onClick={() => void run(async () => {
+                await api.request('DELETE', `/api/admin/clinics/${id}/staff/${s.userId}/${s.role}`);
+                await loadStaff();
+              }, 'Removed.')}>Remove</button>
+            )}
+          </div>
+        ))}
+        <form className="row" style={{ gap: 8, flexWrap: 'wrap' }} onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await api.request('POST', `/api/admin/clinics/${id}/staff`, add);
+            setAdd({ phone: '', name: '', role: add.role });
+            await loadStaff();
+          }, 'Added. They sign in with that number.');
+        }}>
+          <input className="input num" style={{ width: 160, minHeight: 38 }} type="tel" placeholder="Mobile" value={add.phone} onChange={(e) => setAdd({ ...add, phone: e.target.value })} />
+          <input className="input" style={{ width: 160, minHeight: 38 }} placeholder="Name" value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} />
+          <select className="select" style={{ width: 130, minHeight: 38 }} value={add.role} onChange={(e) => setAdd({ ...add, role: e.target.value as StaffRow['role'] })}>
+            <option value="secretary">Secretary</option>
+            <option value="doctor">Doctor</option>
+            {isAdmin && <option value="owner">Owner</option>}
+          </select>
+          <button className="btn btn-primary btn-sm" disabled={!add.phone.trim()}>Add staff</button>
+        </form>
+      </section>
+
+      {isAdmin && (
+        <section className="col" style={{ gap: 8 }}>
+          <div className="label">WhatsApp and visibility</div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <input className="input num" style={{ width: 240, minHeight: 38 }} placeholder="WhatsApp phone number ID" value={wa} onChange={(e) => setWa(e.target.value)} />
+            <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { waPhoneNumberId: wa.trim() || null }), 'WhatsApp number saved.')}>Save</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { active: !record.active }), record.active ? 'Hidden from patients.' : 'Live for patients.')}>
+              {record.active ? 'Hide from patients' : 'Make live'}
+            </button>
+          </div>
+        </section>
+      )}
+      {note && <p className="muted" style={{ margin: 0 }}>{note}</p>}
+    </div>
+  );
+};

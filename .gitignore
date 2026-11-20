@@ -4,3 +4,5 @@ dist-demo
 apps/api/data
 *.db
 .env
+.env.native
+.env.*.local
