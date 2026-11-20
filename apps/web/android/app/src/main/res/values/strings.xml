@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">dorak</string>
+    <string name="title_activity_main">dorak</string>
+    <string name="package_name">app.dorak.clinic</string>
+    <string name="custom_url_scheme">app.dorak.clinic</string>
+</resources>

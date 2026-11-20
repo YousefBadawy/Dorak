@@ -158,3 +158,6 @@ button { cursor: pointer; }
 a.btn, a.icon-btn { text-decoration: none; }
 
 .fullscreen .toast { top: 12px; }
+
+/* real phones: keep content clear of the status bar and home indicator */
+.fullscreen .device-screen { padding-top: max(0px, calc(env(safe-area-inset-top) - 30px)); padding-bottom: env(safe-area-inset-bottom); }

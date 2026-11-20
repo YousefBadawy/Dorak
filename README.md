@@ -6,6 +6,7 @@ Live clinic queue for Egypt. Patients book a **time range** (app or WhatsApp), w
 packages/core   the clinic engine: queue rules, estimates, buffer, WhatsApp assistant (pure TypeScript, tested)
 apps/api        server: REST + live updates (Socket.IO), SQLite, WhatsApp Cloud API webhook, timed checks
 apps/web        one web app, five surfaces: patient app, secretary desk, doctor app, WhatsApp simulator, live link
+                + android/ and ios/ native shells (Capacitor) for the patient and doctor apps
 ```
 
 ## Run it
@@ -18,7 +19,7 @@ npm test                 # 18 engine tests
 npm run dev              # API on :8787 + web on :5173 → open http://localhost:5173
 ```
 
-**VS Code with a live phone preview beside your code:** see [VSCODE.md](VSCODE.md) (Ctrl + Shift + B, then Simple Browser → `http://localhost:5173/#preview`).
+**VS Code + live phone emulator:** see [VSCODE.md](VSCODE.md). `npm run emulator:android` (Android Emulator, Windows/Mac) or `npm run emulator:ios` (iOS Simulator, Mac) runs the native app with live reload: save a file and the phone updates.
 
 Routes: `#/` studio · `#preview` phone preview for working (all screens side by side) · `#/patient` · `#/desk` · `#/doctor` · `#/whatsapp` · `#/live/<code>`.
 Each surface works on its own device; open the desk on a tablet and the doctor app on a phone.

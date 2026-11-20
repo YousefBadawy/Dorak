@@ -2,6 +2,48 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Dorak: live app in iOS Simulator (Mac)",
+      "type": "npm",
+      "script": "emulator:ios",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "cap",
+        "pattern": {
+          "regexp": "^x{0}$"
+        },
+        "background": {
+          "activeBegins": ".*",
+          "beginsPattern": ".*",
+          "endsPattern": "Local:.*5173"
+        }
+      },
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Dorak: live app in Android Emulator",
+      "type": "npm",
+      "script": "emulator:android",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "cap",
+        "pattern": {
+          "regexp": "^x{0}$"
+        },
+        "background": {
+          "activeBegins": ".*",
+          "beginsPattern": ".*",
+          "endsPattern": "Local:.*5173"
+        }
+      },
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
       "label": "Dorak: start (API + web)",
       "type": "npm",
       "script": "dev",

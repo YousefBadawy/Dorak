@@ -1,3 +1,8 @@
 {
-  "recommendations": ["vitest.explorer", "esbenp.prettier-vscode", "dbaeumer.vscode-eslint"]
+  "recommendations": [
+    "ionic.ionic",
+    "vitest.explorer",
+    "esbenp.prettier-vscode",
+    "dbaeumer.vscode-eslint"
+  ]
 }

@@ -27,8 +27,12 @@ const Loading = () => (
   </div>
 );
 
+const isNative = () => Boolean((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+
 const Router = () => {
-  const route = useHash();
+  const hash = useHash();
+  // In the phone app (emulator or real device) open straight into the patient app.
+  const route = hash || (isNative() ? 'patient' : '');
   const s = useClinic();
   // routes: #patient, #desk, #doctor, #whatsapp, #live-CODE (also #/patient, #/live/CODE)
   const [name = '', arg] = route.split(/[/-]/);
@@ -45,12 +49,25 @@ const Router = () => {
 };
 
 /** A small way back to the studio from any single screen. */
-const WithBack = ({ children }: { children: ReactNode }) => (
-  <>
-    {children}
-    <a href="#" className="pill pill-ink" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 100, textDecoration: 'none', boxShadow: 'var(--shadow-2)' }}>← All screens</a>
-  </>
-);
+const WithBack = ({ children }: { children: ReactNode }) => {
+  const native = isNative();
+  // In the native app during development, a small switcher jumps between the phone apps.
+  if (native && !import.meta.env.DEV) return <>{children}</>;
+  return (
+    <>
+      {children}
+      {native ? (
+        <nav className="row" style={{ position: 'fixed', left: 8, bottom: 96, zIndex: 100, gap: 4, padding: 4, borderRadius: 999, background: 'rgba(6,26,46,0.85)' }} aria-label="Dev: switch app">
+          {[['patient', 'Patient'], ['doctor', 'Doctor'], ['whatsapp', 'WA'], ['desk', 'Desk']].map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="pill" style={{ color: '#fff', textDecoration: 'none', fontSize: 11 }}>{label}</a>
+          ))}
+        </nav>
+      ) : (
+        <a href="#" className="pill pill-ink" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 100, textDecoration: 'none', boxShadow: 'var(--shadow-2)' }}>← All screens</a>
+      )}
+    </>
+  );
+};
 
 const App = () => {
   const backend = useMemo(createBackend, []);

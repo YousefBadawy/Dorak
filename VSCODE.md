@@ -10,7 +10,55 @@
    npm install
    ```
 
-## Every time you work
+## Live phone emulator while you edit
+
+The app runs as a real native app (Capacitor) inside a phone emulator. Every time you save a
+file in VS Code, the emulator updates within a second. No rebuild.
+
+### Android Emulator (Windows or Mac)
+
+One-time:
+1. Install **Android Studio** from https://developer.android.com/studio (accept the default SDK).
+2. Android Studio → **More Actions → Virtual Device Manager → Create device** → pick **Pixel 8**
+   → download the suggested system image → **Finish**. Press **▶** to start it once.
+3. Tell your computer where Java and the Android SDK are (then restart VS Code):
+   - **Windows** (PowerShell):
+     ```powershell
+     setx JAVA_HOME "C:\Program Files\Android\Android Studio\jbr"
+     setx ANDROID_HOME "$env:LOCALAPPDATA\Android\Sdk"
+     ```
+   - **Mac** (add to `~/.zshrc`):
+     ```bash
+     export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+     export ANDROID_HOME="$HOME/Library/Android/sdk"
+     export PATH="$PATH:$ANDROID_HOME/platform-tools"
+     ```
+
+Every time:
+1. Start the emulator (Android Studio → Virtual Device Manager → ▶), and put its window next to VS Code.
+2. VS Code → **Terminal → Run Task… → Dorak: live app in Android Emulator**
+   (or in the terminal: `npm run emulator:android`).
+   The first build takes 2–5 minutes; after that it's seconds. Pick the emulator if asked.
+3. The patient app opens on the phone. Edit `apps/web/src/surfaces/Patient.tsx`, save, watch it change.
+   The small bar at the bottom of the phone switches to **Doctor**, **WA** (WhatsApp) or **Desk**.
+
+### iOS Simulator (Mac only)
+
+1. Install **Xcode** from the App Store, open it once and accept the extra components.
+2. VS Code → **Run Task… → Dorak: live app in iOS Simulator** (or `npm run emulator:ios`).
+
+### Inside VS Code instead (Ionic extension)
+
+The recommended **Ionic** extension adds a sidebar with **Run On Android / iOS** (live reload) and
+**Preview**, which shows the app in a phone frame inside VS Code and refreshes as you save.
+
+### Your real phone
+
+Plug in an Android phone with USB debugging on, run the same task and choose the phone instead
+of the emulator. Or, without installing anything: open the `Network:` address the terminal shows
+on your phone's browser (same Wi-Fi) and add `#patient`.
+
+## Quick preview in the browser (no emulator)
 
 1. **Start the app:** press **Ctrl + Shift + B** (Mac: **Cmd + Shift + B**).
    This runs the task "Dorak: start (API + web)": the API on port 8787 and the web app on 5173.
