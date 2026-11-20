@@ -235,7 +235,7 @@ export const eveningService = (deps: {
      * stripped from the stored state.
      */
     forgetPatient: async (userId: string, phone: string | null) => {
-      const bookings = await repos.bookings.forUser(userId, '0000-01-01');
+      const bookings = await repos.bookings.forUser(userId, '1970-01-01');
       const keys = new Map(bookings.map((b) => [`${b.clinicId}:${b.day}`, { clinicId: b.clinicId, day: b.day }]));
       // Today's evenings may hold WhatsApp conversations without a booking.
       for (const c of await repos.clinics.list()) {

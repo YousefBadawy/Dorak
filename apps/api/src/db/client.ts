@@ -61,23 +61,26 @@ const openPostgres = async (url: string): Promise<Db> => {
 const openPglite = async (dir?: string): Promise<Db> => {
   const { PGlite } = await import('@electric-sql/pglite');
   if (dir) mkdirSync(dir, { recursive: true });
-  const lite = new PGlite(dir, {
-    parsers: { 20: (v: string) => Number(v), 1700: (v: string) => Number(v), 1082: (v: string) => v },
-  });
+  const lite = new PGlite(dir);
   await lite.waitReady;
+  // Same value types as the pg driver above. PGlite 0.5 ignores constructor-level parsers, so they
+  // go with every query.
+  const parsers = { 20: (v: string) => Number(v), 1700: (v: string) => Number(v), 1082: (v: string) => v };
+  type Queryable = { query: (sql: string, params?: unknown[], opts?: { parsers: typeof parsers }) => Promise<{ rows: unknown[] }> };
+  const typed = (q: Queryable): Raw => ({ query: (sql, params) => q.query(sql, params, { parsers }) });
   // PGlite is a single connection: serialise transactions so they never interleave.
   let chain: Promise<unknown> = Promise.resolve();
   const tx: Db['tx'] = (fn) => {
     const run = chain.then(() =>
       lite.transaction(async (t) => {
-        const inner = wrap(t as unknown as Raw, 'pglite', (f) => f(inner), async () => {});
+        const inner = wrap(typed(t as unknown as Queryable), 'pglite', (f) => f(inner), async () => {});
         return fn(inner);
       }),
     );
     chain = run.catch(() => {});
     return run;
   };
-  return wrap(lite as unknown as Raw, 'pglite', tx, () => lite.close());
+  return wrap(typed(lite as unknown as Queryable), 'pglite', tx, () => lite.close());
 };
 
 /** DATABASE_URL=postgres://… for production; otherwise PGlite in PGLITE_DIR (or memory when empty). */

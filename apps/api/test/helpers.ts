@@ -4,6 +4,7 @@ import { loadConfig, type Config } from '../src/config';
 import { openDb, type Db } from '../src/db/client';
 import type { WhatsApp } from '../src/messaging/whatsapp';
 import type { Push } from '../src/messaging/push';
+import type { Sms } from '../src/messaging/sms';
 
 export const ADMIN = '+201000000001';
 
@@ -11,7 +12,7 @@ export const ADMIN = '+201000000001';
  * A whole API on an in-memory PGlite database. WhatsApp and push are captured instead of sent.
  * Pass the same `db` to a second call to simulate a server restart.
  */
-export const makeApp = async (opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number } = {}) => {
+export const makeApp = async (opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number; sms?: Sms } = {}) => {
   const db = opts.db ?? (await openDb());
   const config: Config = {
     ...loadConfig({ NODE_ENV: 'test', ADMIN_PHONES: ADMIN, ...opts.env }),
@@ -35,7 +36,7 @@ export const makeApp = async (opts: { db?: Db; config?: Partial<Config>; env?: R
       return token.startsWith('dead') ? 'invalid' : 'ok';
     },
   };
-  const built = await buildApp({ config, db, whatsapp, sms: null, push, now: opts.now });
+  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, now: opts.now });
   await built.app.ready();
   const { app } = built;
 

@@ -1,0 +1,15 @@
+**/node_modules
+.git
+.vscode
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/data
+apps/web/dist
+apps/web/dist-demo
+apps/web/android
+apps/web/ios
+apps/web/store
+docs
+**/*.jks
+**/keystore.properties

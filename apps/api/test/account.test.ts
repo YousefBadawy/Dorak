@@ -1,0 +1,127 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ADMIN, makeApp } from './helpers';
+
+let t: Awaited<ReturnType<typeof makeApp>>;
+let admin: Awaited<ReturnType<typeof t.login>>;
+let day: string;
+beforeAll(async () => {
+  t = await makeApp();
+  admin = await t.login(ADMIN, 'Admin');
+  await t.createClinic(admin.accessToken);
+  day = t.tomorrow();
+});
+afterAll(() => t.close());
+
+const cmd = (token: string, command: unknown) => t.call('POST', `/api/clinics/c-test/evenings/${day}/commands`, { command }, token);
+
+describe('profile', () => {
+  it('edits the profile, family, papers and consents, with validation', async () => {
+    const p = await t.login('+201008880001', 'Nadia Samir');
+    const tok = p.accessToken;
+    expect((await t.call('PATCH', '/api/me', { bloodType: 'O+', medications: ['Metformin'] }, tok)).body.profile).toMatchObject({ bloodType: 'O+', medications: ['Metformin'] });
+    expect((await t.call('PATCH', '/api/me', { bloodType: 'Z+' }, tok)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/me', { isAdmin: true }, tok)).status).toBe(400); // unknown keys are refused
+    const fam = await t.call('POST', '/api/me/family', { name: 'Adam Samir', relation: 'Son', birthYear: 2020, allergies: ['Ibuprofen'] }, tok);
+    expect(fam.body.member.id).toMatch(/[0-9a-f-]{36}/);
+    const paper = await t.call('POST', '/api/me/papers', { kind: 'lab', title: 'CBC', date: '2026-11-02', forName: 'Adam Samir' }, tok);
+    expect(paper.status).toBe(200);
+    const me = await t.call('GET', '/api/me', undefined, tok);
+    expect(me.body.profile.family[0]).toMatchObject({ name: 'Adam Samir', allergies: ['Ibuprofen'] });
+    expect(me.body.profile.papers).toHaveLength(1);
+    // someone else can't delete my family member
+    const other = await t.login('+201008880002');
+    expect((await t.call('DELETE', `/api/me/family/${fam.body.member.id}`, undefined, other.accessToken)).status).toBe(404);
+    expect((await t.call('DELETE', `/api/me/family/${fam.body.member.id}`, undefined, tok)).status).toBe(200);
+    const c = await t.call('POST', '/api/me/consents', { consents: [{ kind: 'terms', version: '2026-11', granted: true }, { kind: 'push', version: '2026-11', granted: false }] }, tok);
+    expect(c.body.consents.map((x: any) => `${x.kind}:${x.granted}`).sort()).toEqual(['push:false', 'terms:true']);
+  });
+});
+
+describe('push notifications', () => {
+  it('app bookings are told by push; dead tokens are dropped; no token falls back to WhatsApp', async () => {
+    const p = await t.login('+201008880003', 'Hany Push');
+    await t.call('POST', '/api/me/push-tokens', { token: 'good-token-123456', platform: 'android' }, p.accessToken);
+    await t.call('POST', '/api/me/push-tokens', { token: 'dead-token-123456', platform: 'android' }, p.accessToken);
+    const r = await cmd(p.accessToken, { type: 'book', rangeId: 'r18', reason: 'followup', source: 'app' });
+    expect(r.body.ok).toBe(true);
+    await t.ctx.notify.idle();
+    expect(t.pushSent.some((x) => x.token === 'good-token-123456' && x.body.startsWith('Booked'))).toBe(true);
+    expect(t.whatsappSent.some((n) => n.phone === '+201008880003')).toBe(false);
+    const left = await t.db.query('SELECT token FROM push_tokens WHERE user_id = $1', [p.user.id]);
+    expect(left.map((x: any) => x.token)).toEqual(['good-token-123456']);
+
+    const q = await t.login('+201008880004', 'No Push');
+    await cmd(q.accessToken, { type: 'book', rangeId: 'r18', reason: 'followup', source: 'app' });
+    await t.ctx.notify.idle();
+    expect(t.whatsappSent.some((n) => n.phone === '+201008880004' && n.text.startsWith('Booked'))).toBe(true);
+    const log = await t.db.query<{ channel: string }>('SELECT channel FROM delivery_log WHERE phone = $1', ['+201008880004']);
+    expect(log.map((x) => x.channel)).toContain('whatsapp');
+  });
+});
+
+describe('account deletion', () => {
+  it('deletes the profile, cancels upcoming visits, anonymises the evening and ends every session', async () => {
+    const p = await t.login('+201008880005', 'Delete Me');
+    await t.call('PATCH', '/api/me', { allergies: ['Latex'] }, p.accessToken);
+    await t.call('POST', '/api/me/family', { name: 'Kid', relation: 'Son' }, p.accessToken);
+    const booked = await cmd(p.accessToken, { type: 'book', rangeId: 'r19', reason: 'new', note: 'private note', source: 'app' });
+    expect(booked.body.ok).toBe(true);
+
+    expect((await t.call('DELETE', '/api/me', {}, p.accessToken)).status).toBe(400); // needs { confirm: 'DELETE' }
+    const del = await t.call('DELETE', '/api/me', { confirm: 'DELETE' }, p.accessToken);
+    expect(del.status).toBe(200);
+
+    expect((await t.call('GET', '/api/me', undefined, p.accessToken)).status).toBe(401);
+    expect((await t.call('POST', '/api/auth/refresh', { refreshToken: p.refreshToken })).status).toBe(401);
+    const s = await t.call('GET', `/api/clinics/c-test/evenings/${day}`, undefined, admin.accessToken);
+    const e = s.body.state.entries[booked.body.entryId];
+    expect(e).toMatchObject({ status: 'cancelled', name: 'Deleted', phone: '', note: '', patientId: '' });
+    expect(s.body.state.patients[p.user.id]).toBeUndefined();
+    expect(JSON.stringify(s.body.state)).not.toContain('+201008880005');
+    expect(JSON.stringify(s.body.state)).not.toContain('Latex');
+    for (const table of ['patient_profiles', 'family_members', 'papers', 'visits', 'push_tokens']) {
+      expect(await t.db.query(`SELECT 1 FROM ${table} WHERE user_id = $1`, [p.user.id])).toHaveLength(0);
+    }
+
+    // The number is free again: signing in makes a fresh, empty account.
+    const again = await t.login('+201008880005');
+    expect(again.user.id).not.toBe(p.user.id);
+    const me = await t.call('GET', '/api/me', undefined, again.accessToken);
+    expect(me.body.profile.allergies).toEqual([]);
+    expect(me.body.profile.family).toEqual([]);
+  });
+});
+
+describe('admin and owners', () => {
+  it('owners manage hours and staff of their own clinic only, and cannot make owners', async () => {
+    await t.createClinic(admin.accessToken, 'c-other');
+    await t.call('POST', '/api/admin/clinics/c-test/staff', { phone: '+201009990001', name: 'Owner', role: 'owner' }, admin.accessToken);
+    const owner = await t.login('+201009990001');
+    expect((await t.call('POST', '/api/admin/clinics/c-test/staff', { phone: '+201009990002', role: 'secretary' }, owner.accessToken)).status).toBe(200);
+    expect((await t.call('POST', '/api/admin/clinics/c-test/staff', { phone: '+201009990003', role: 'owner' }, owner.accessToken)).status).toBe(403);
+    expect((await t.call('POST', '/api/admin/clinics/c-other/staff', { phone: '+201009990004', role: 'secretary' }, owner.accessToken)).status).toBe(403);
+    expect((await t.call('POST', '/api/admin/clinics', { clinic: { name: 'X', area: '', address: '', deskPhone: '' }, doctor: { name: 'D', specialty: '', fee: 0 } }, owner.accessToken)).status).toBe(403);
+    const sec = await t.login('+201009990002');
+    expect((await t.call('PUT', '/api/admin/clinics/c-test/schedule', { sessions: [] }, sec.accessToken)).status).toBe(403);
+  });
+
+  it('a new schedule rebuilds future evenings that nobody booked yet', async () => {
+    const empty = (await t.call('GET', '/api/clinics/c-other')).body.clinic.openDays.at(-1);
+    const before = await t.call('GET', `/api/clinics/c-other/evenings/${empty}`);
+    expect(before.body.state.ranges.length).toBe(23);
+    await t.call('PUT', '/api/admin/clinics/c-other/schedule', {
+      sessions: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: '18:00', end: '20:00' })), rangeMinutes: 60,
+    }, admin.accessToken);
+    const after = await t.call('GET', `/api/clinics/c-other/evenings/${empty}`);
+    expect(after.body.state.ranges.length).toBe(2);
+  });
+
+  it('hidden clinics disappear from the directory and refuse bookings', async () => {
+    await t.call('PATCH', '/api/admin/clinics/c-other', { active: false }, admin.accessToken);
+    const list = await t.call('GET', '/api/clinics');
+    expect(list.body.clinics.some((c: any) => c.id === 'c-other')).toBe(false);
+    const p = await t.login('+201008880009');
+    const r = await t.call('POST', `/api/clinics/c-other/evenings/${day}/commands`, { command: { type: 'book', rangeId: 'r1', reason: 'new', source: 'app' } }, p.accessToken);
+    expect(r.status).toBe(404);
+  });
+});

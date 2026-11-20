@@ -1,0 +1,40 @@
+# Postgres + the Dorak API (which also serves the web app) on one machine.
+#
+#   1. Copy .env.docker.example to .env (next to this file) and fill it in.
+#   2. docker compose up -d --build
+#   3. Open http://localhost:8787 (put a TLS proxy such as Caddy or a cloud load balancer in front for production).
+#
+# Data lives in the "pgdata" volume. Back it up: docker compose exec db pg_dump -U dorak dorak > backup.sql
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dorak
+      POSTGRES_USER: dorak
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dorak -d dorak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    image: dorak-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ${DORAK_ENV_FILE:-.env}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://dorak:${POSTGRES_PASSWORD}@db:5432/dorak
+    ports:
+      - "${API_PORT:-8787}:8787"
+
+volumes:
+  pgdata:
