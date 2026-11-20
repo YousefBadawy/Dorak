@@ -14,7 +14,11 @@ Owner: Joe. He wants the **real product** (real database, real login, store-read
   - `evening.ts` (new): build one day's evening from clinic config, with time-zone and DST-safe ranges.
   - `seed.ts`: demo data only.
   - Tests are in `packages/core/test` and run with `npm test`.
-- `apps/api`: Fastify + Socket.IO. **This is being moved from node:sqlite to PostgreSQL.**
+- `apps/api`: Fastify + Socket.IO on PostgreSQL (`pg` with `DATABASE_URL`, PGlite otherwise).
+  - `db/schema.ts` (migrations, append only), `db/repos.ts` (all SQL), `db/client.ts`.
+  - `evenings.ts`: the evening service (per clinic-day mutex, optimistic save, patient preload and adoption, projections).
+  - `auth/` (OTP, JWT, refresh rotation), `messaging/` (WhatsApp, SMS, FCM, notify), `routes/`, `commands.ts` (zod and role rules).
+  - `app.ts` exports `buildApp()`; `server.ts` only wires adapters and listens. Tests are in `apps/api/test` and use `fastify.inject` with PGlite.
 - `apps/web`: React 18 + Vite with Capacitor 8 native shells in `android/` and `ios/` (targetSdk 36). Demo mode (`__DEMO__`, `#whatsapp`, `#preview`, Studio) is a dev tool only and must not appear in store builds.
 
 ## Product rules that must not be lost
@@ -27,44 +31,16 @@ Owner: Joe. He wants the **real product** (real database, real login, store-read
 - Patients have a personal profile with family, allergies, papers and visit history.
 - Future features: video visits, prescriptions, daily medication reminders.
 
-## Current work: production backend (in order)
-1. **Database (in progress).**
-   - `apps/api/src/db/client.ts` is written. It runs `pg` when `DATABASE_URL` is set and PGlite otherwise, and includes the migration runner.
-   - **Next:** write `apps/api/src/db/schema.ts`, exporting `MIGRATIONS: {id, name, sql}[]` with these tables:
-     - users (uuid, phone E.164 unique, name, is_admin, deleted_at)
-     - patient_profiles
-     - family_members, papers, visits (unique by entry id)
-     - clinics (settings jsonb, sessions jsonb, range_minutes, wa_phone_number_id)
-     - doctors
-     - staff (clinic_id, user_id, role: owner | secretary | doctor)
-     - evenings (clinic_id, day, state jsonb, version; primary key on clinic_id + day; save with `UPDATE … WHERE version = $old`)
-     - bookings projection (entry id, user_id, clinic, day, status, live_code)
-     - otp_codes (hashed), refresh_tokens (hashed, family id for reuse detection)
-     - push_tokens, consents, command_log, delivery_log
-   - Then add repositories and replace `store.ts`.
-2. **Auth and API.**
-   - Phone OTP: 6 digits, sha256 + pepper, 5-minute expiry, attempt limit and rate limits. Send it with a WhatsApp authentication template, falling back to an SMS adapter. In dev the code is returned in the response.
-   - JWT access token (15 min) plus rotating refresh tokens.
-   - `ADMIN_PHONES` env marks admins when they log in.
-   - Evening service: a per-clinic, per-day mutex. When a command touches a phone, load the patient's DB profile into `state.patients` first, and use user ids as patient ids. Project visits and bookings after each command.
-   - Endpoints: clinic directory, `/me` profile, family, papers, visits, push tokens, consents, and `DELETE /me` (account deletion, required by both stores).
-   - Admin: create a clinic, doctor, schedule and staff.
-   - WhatsApp webhook: check the signature (`X-Hub-Signature-256` with `WA_APP_SECRET`) and route by `phone_number_id`.
-   - FCM push adapter. Security: zod, @fastify/helmet, @fastify/rate-limit, a CORS allowlist.
-   - Socket.IO rooms per clinic-day, authenticated with the JWT.
-3. **Client.**
-   - Login screen (phone, then OTP), then route by role (patient, secretary, doctor, admin).
-   - Patient flow: clinic picker, booking, and profile from the API. Add an admin console.
-   - Add privacy, terms and delete-account screens. Set `VITE_API_URL` for production.
-4. **Store prep.**
-   - Icons and splash screens; release signing through `keystore.properties`; versionCode.
-   - iOS: PrivacyInfo.xcprivacy and `ITSAppUsesNonExemptEncryption=false`.
-   - Store listings in English and Arabic; Play data safety and health-apps declaration; Apple App Privacy answers; edge-to-edge insets.
-5. **Tests.** API integration tests with PGlite and `fastify.inject` covering auth, roles, booking persistence, reload after restart, the webhook and deletion. Add a Dockerfile and docker-compose (Postgres + API).
-6. **Release guide** and an accounts checklist: Meta/WhatsApp Business, Google Play ($25), Apple Developer ($99/yr), domain, SMS provider, hosting.
+## Status
+The production backend plan (database, auth and API, client, store prep, tests and Docker, release guide) is done.
+See `docs/RELEASE.md` for how to ship and its "Known gaps" list for the next work, and `docs/ACCOUNTS.md` for the
+accounts Joe still has to create. Store answers live in `docs/store/` and must change together with
+`ios/App/App/PrivacyInfo.xcprivacy` when data handling changes.
 
 ## Conventions
 - TypeScript strict with `noUncheckedIndexedAccess`. The engine stays pure: no IO in `packages/core`.
 - After a change, run `npm run typecheck` and `npm test`.
+- Schema changes: add a new migration to `MIGRATIONS`; never edit one that has shipped.
+- Dev sign-in: any phone; the code is shown on screen outside production. Demo clinic staff: 01000000010 (desk), 01000000020 (doctor).
 - Dev: `npm run dev` (web on :5173, API on :8787). Open :5173, not :8787.
 - Joe is on Windows. Give PowerShell-friendly commands.

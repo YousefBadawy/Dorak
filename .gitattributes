@@ -1,0 +1,3 @@
+# Keep LF endings where Linux tools read the file (Docker builds on Linux)
+Dockerfile text eol=lf
+*.sh text eol=lf

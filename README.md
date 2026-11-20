@@ -4,29 +4,44 @@ Live clinic queue for Egypt. Patients book a **time range** (app or WhatsApp), w
 
 ```
 packages/core   the clinic engine: queue rules, estimates, buffer, WhatsApp assistant (pure TypeScript, tested)
-apps/api        server: REST + live updates (Socket.IO), SQLite, WhatsApp Cloud API webhook, timed checks
-apps/web        one web app, five surfaces: patient app, secretary desk, doctor app, WhatsApp simulator, live link
-                + android/ and ios/ native shells (Capacitor) for the patient and doctor apps
+apps/api        server: Fastify + Socket.IO, PostgreSQL, phone login, WhatsApp webhook, push, admin (tested)
+apps/web        one React app: patient, secretary desk, doctor, admin console, live link
+                + android/ and ios/ native shells (Capacitor) for the store apps
+docs/           RELEASE.md (how to ship), ACCOUNTS.md (what to sign up for), store/ (listings and privacy answers)
 ```
 
 ## Run it
 
 Needs Node 22+.
 
-```bash
+```powershell
 npm install
-npm test                 # 18 engine tests
+npm test                 # engine + API tests (the API tests use an in-memory Postgres)
 npm run dev              # API on :8787 + web on :5173 → open http://localhost:5173
 ```
 
-**VS Code + live phone emulator:** see [VSCODE.md](VSCODE.md). `npm run emulator:android` (Android Emulator, Windows/Mac) or `npm run emulator:ios` (iOS Simulator, Mac) runs the native app with live reload: save a file and the phone updates.
+In development the API uses PGlite (Postgres in a folder, `apps/api/data/pg`), so there's nothing to install. Set
+`DATABASE_URL` to use a real PostgreSQL. Copy `apps/api/.env.example` to `apps/api/.env` to change settings.
 
-Routes: `#/` studio · `#preview` phone preview for working (all screens side by side) · `#/patient` · `#/desk` · `#/doctor` · `#/whatsapp` · `#/live/<code>`.
-Each surface works on its own device; open the desk on a tablet and the doctor app on a phone.
+**Signing in during development:** enter any mobile number. The 6-digit code is shown on screen (and in the API log),
+because development has no SMS. The demo clinic comes with two staff numbers:
 
-**No server at all:** `npm run build:demo` writes `apps/web/dist-demo/index.html`, a single file that runs the whole clinic in the browser (tabs stay in sync).
+| Number | Opens |
+|---|---|
+| `01000000010` | Secretary desk |
+| `01000000020` | Doctor app |
+| any number in `ADMIN_PHONES` | Admin console |
+| any other number | Patient app |
 
-**Production-style:** `npm run build && npm start` serves the built web app from the API on one port.
+`#whatsapp` (when signed in as the secretary) plays a patient chatting with the clinic on WhatsApp.
+
+**Offline demo (no server):** `npm run dev:offline` runs the whole clinic in the browser with the studio and every
+screen side by side (`#preview`). `npm run build:demo` writes it as a single HTML file. Neither is ever part of a store build.
+
+**VS Code + live phone emulator:** see [VSCODE.md](VSCODE.md).
+
+**Production:** see [docs/RELEASE.md](docs/RELEASE.md). In short: `docker compose up -d --build` (Postgres + API + web),
+`npm run mobile:sync` for the store apps.
 
 ## What it does
 
@@ -52,24 +67,36 @@ Set in `apps/api/.env` (see `.env.example`):
 
 ```
 WA_TOKEN=...               # permanent system-user token
-WA_PHONE_NUMBER_ID=...
+WA_APP_SECRET=...          # verifies the X-Hub-Signature-256 of every webhook call
+WA_PHONE_NUMBER_ID=...     # Dorak's own number (login codes); each clinic's number is set in the admin console
 WA_VERIFY_TOKEN=...        # any string; same in Meta's webhook settings
 WA_TEMPLATE=dorak_update   # approved utility template with one body variable, used outside the 24h window
+WA_AUTH_TEMPLATE=dorak_login  # authentication template for login codes
 ```
 
-Webhook URL: `https://<your-server>/webhooks/whatsapp`. Without these the API runs in simulator mode and the `#/whatsapp` screen plays the patient.
+Webhook URL: `https://<your-server>/webhooks/whatsapp`. Messages are routed to the clinic that owns the receiving
+number. Without `WA_TOKEN` the API runs in simulator mode and `#whatsapp` plays the patient. Full setup:
+[docs/RELEASE.md](docs/RELEASE.md) step 3.
 
 **AI:** rules understand most replies. With `ANTHROPIC_API_KEY` set, unclear messages are labelled by Claude (intent only; it never writes replies, so the bot stays a booking assistant as WhatsApp's policy requires).
 
-## Roles and access
+## Accounts and roles
 
-Set `DESK_TOKEN` and `DOCTOR_TOKEN` on the API. Staff clients send them as `Authorization: Bearer …` (web: `VITE_STAFF_TOKEN`). Patients can only act on their own bookings and profile and see the line anonymised. With no tokens set (development) everything is open.
+Everyone signs in with their phone number and a one-time code (WhatsApp authentication template, SMS fallback). The
+role comes from the database:
 
-## Before a real pilot
+| Role | Can |
+|---|---|
+| Patient | Book for themselves and family, follow their place, "I'm here", push back, cancel, edit their health profile, delete their account |
+| Secretary (desk) | Everything at their clinic: check-in, walk-ins, urgent cases, WhatsApp inbox, rules |
+| Doctor | Arrived / late, call next, finish visit, call the secretary |
+| Owner | Desk, plus the clinic's hours and staff |
+| Admin (`ADMIN_PHONES`) | Create clinics and doctors, set WhatsApp numbers, everything |
 
-- Phone-number login (OTP) for patients and per-person staff accounts instead of shared tokens.
-- Multi-clinic and multi-evening data model in Postgres (the engine already takes one clinic-evening as input).
-- Push notifications (FCM) for app users; WhatsApp stays the fallback.
-- Hosting in Egypt or a licensed transfer, and written consent screens (Law 151/2020).
-- Arabic interface (RTL); messages already understand Arabic.
-- Phase 2: digital prescriptions → daily medicine reminders; Phase 3: video visits in the same queue.
+Other patients only ever see token numbers. Access tokens last 15 minutes; refresh tokens rotate, and a reused one
+signs that device family out.
+
+## Next
+
+See "Known gaps" in [docs/RELEASE.md](docs/RELEASE.md): iPhone push, paper uploads, a day picker for booking ahead,
+the Arabic (RTL) interface, and Phase 2/3 (prescriptions with daily medicine reminders, video visits in the same queue).
