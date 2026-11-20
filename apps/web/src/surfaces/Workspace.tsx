@@ -130,8 +130,15 @@ const Connecting = ({ text = 'Connecting to the clinic…' }: { text?: string })
 const WaitForState = ({ children }: { children: ReactNode }) => (useClinic() ? <>{children}</> : <Connecting />);
 
 export const ClinicBackend = ({ clinicId, day, children }: { clinicId: string; day: string; children: ReactNode }) => {
-  const backend = useMemo(() => remoteBackend({ clinicId, day }), [clinicId, day]);
-  useEffect(() => () => backend.close(), [backend]);
+  // Created inside the effect so every mount gets its own socket (a useMemo'd one is closed by the
+  // first cleanup and then reused dead, which is what React StrictMode's remount does in dev).
+  const [backend, setBackend] = useState<ReturnType<typeof remoteBackend> | null>(null);
+  useEffect(() => {
+    const b = remoteBackend({ clinicId, day });
+    setBackend(b);
+    return () => b.close();
+  }, [clinicId, day]);
+  if (!backend) return <Connecting />;
   return (
     <BackendContext.Provider value={backend}>
       <WaitForState>{children}</WaitForState>
