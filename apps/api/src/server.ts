@@ -5,8 +5,11 @@ import { Server as IOServer } from 'socket.io';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { apply, liveStatus, viewFor, type ClinicState, type Command, type Role } from '@dorak/core';
-import { openStore } from './store';
+import { randomBytes } from 'node:crypto';
+import { apply, createDemoState, createEvening, dayKey, liveStatus, viewFor, type ClinicState, type Command, type Role } from '@dorak/core';
+import { openDb } from './db/client';
+import { makeRepos } from './db/repos';
+import { DEMO_CLINIC_ID, seedDevClinic } from './db/seed';
 import { cloudTransport, mockTransport, parseWebhook, type Transport } from './whatsapp';
 import { understand } from './ai';
 
@@ -16,15 +19,35 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 const env = process.env;
 const PORT = Number(env.PORT ?? 8787);
 const here = fileURLToPath(new URL('.', import.meta.url));
-const store = openStore(env.DB_FILE ?? resolve(here, '../data/dorak.db'));
-const CLINIC_ID = 'c-zamalek';
+const db = await openDb({ url: env.DATABASE_URL || undefined, dir: env.PGLITE_DIR ?? resolve(here, '../data/pg') });
+const repos = makeRepos(db);
+if (env.NODE_ENV !== 'production') await seedDevClinic(repos);
+const CLINIC_ID = DEMO_CLINIC_ID;
 
 const transport: Transport =
   env.WA_TOKEN && env.WA_PHONE_NUMBER_ID
     ? cloudTransport({ token: env.WA_TOKEN, phoneNumberId: env.WA_PHONE_NUMBER_ID, template: env.WA_TEMPLATE, templateLang: env.WA_TEMPLATE_LANG })
     : mockTransport;
 
-let state: ClinicState = store.load(CLINIC_ID);
+const salt = () => randomBytes(16).toString('base64url');
+const config = await repos.clinics.byId(CLINIC_ID);
+if (!config) throw new Error(`Clinic ${CLINIC_ID} not found`);
+const day = dayKey(Date.now(), config.settings.timeZone);
+
+/** The demo clinic opens on the demo evening in development; real clinics start empty. */
+const freshEvening = (): ClinicState =>
+  env.NODE_ENV !== 'production' && CLINIC_ID === DEMO_CLINIC_ID
+    ? { ...createDemoState(Date.now()), salt: salt() }
+    : createEvening(config, day, salt());
+
+const loadEvening = async (): Promise<ClinicState> => {
+  const row = await repos.evenings.get(CLINIC_ID, day);
+  if (row) return row.state;
+  await repos.evenings.insert(CLINIC_ID, day, freshEvening());
+  return (await repos.evenings.get(CLINIC_ID, day))!.state;
+};
+
+let state: ClinicState = await loadEvening();
 
 // ---------------------------------------------------------------- roles
 // Staff sign in with a shared clinic token (one per role). Patients act on their own bookings.
@@ -58,19 +81,20 @@ const lastInbound = (phone: string) =>
 
 const dispatch = async (cmd: Command, actor: string) => {
   const result = apply(state, cmd, Date.now());
-  if (cmd.type !== 'tick') store.logCommand(CLINIC_ID, actor, cmd, result.ok, result.error);
+  if (cmd.type !== 'tick') await repos.logs.command({ clinicId: CLINIC_ID, day, actor, command: cmd, ok: result.ok, error: result.error });
   const quietTick = cmd.type === 'tick' && result.notices.length === 0;
   if (result.state !== state && !quietTick) {
+    const old = state.version;
     state = result.state;
-    store.save(state);
+    if (!(await repos.evenings.save(CLINIC_ID, day, state, old))) throw new Error('evening_conflict');
     broadcast();
   }
   for (const n of result.notices) {
     transport.send(n, lastInbound(n.phone)).then(
-      () => store.logDelivery(n.phone, n.channel, n.text, 'sent'),
+      () => repos.logs.delivery({ clinicId: CLINIC_ID, phone: n.phone, channel: n.channel, text: n.text, status: 'sent' }),
       (err: Error) => {
         console.error('[whatsapp] send failed:', err.message);
-        store.logDelivery(n.phone, n.channel, n.text, 'failed', err.message);
+        return repos.logs.delivery({ clinicId: CLINIC_ID, phone: n.phone, channel: n.channel, text: n.text, status: 'failed', error: err.message });
       },
     );
   }
@@ -144,7 +168,8 @@ if (transport.name === 'mock') {
     return { ok: r.ok };
   });
   app.post('/dev/reset', async () => {
-    state = store.reset();
+    state = { ...freshEvening(), version: state.version + 1 };
+    await repos.evenings.overwrite(CLINIC_ID, day, state);
     broadcast();
     return { ok: true };
   });

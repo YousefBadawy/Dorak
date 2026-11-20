@@ -99,7 +99,7 @@ export interface Settings {
   checkAheadMin: number; // when to send the "will you make it?" check
   maxPushBacks: number;
   bufferMinPerHour: number; // minutes per hour never sold, kept for lateness and urgent cases
-  bufferPct: number; // safety margin added to estimates
+  bufferPct: number; // safety margin added to estimates, as a fraction (0.1 = 10%)
   checkInBy: 'secretary' | 'secretary_or_patient';
   learnDurations: boolean;
   avgByReason: Record<Reason, number>;
@@ -174,6 +174,8 @@ export interface DoctorStatus {
 export interface ClinicState {
   version: number;
   seq: number;
+  /** Secret per evening, set by the server, so live codes are unguessable and unique. Never sent to patients. */
+  salt?: string;
   clinic: Clinic;
   doctor: Doctor;
   settings: Settings;

@@ -9,7 +9,7 @@ export type Role = 'desk' | 'doctor' | 'patient';
  */
 export const viewFor = (state: ClinicState, role: Role, patientId?: string): ClinicState => {
   if (role === 'desk') return state;
-  if (role === 'doctor') return { ...state, messages: [], convos: {} };
+  if (role === 'doctor') return { ...state, salt: undefined, messages: [], convos: {} };
   const own = (e: Entry) => e.patientId === patientId;
   const entries = Object.fromEntries(
     Object.entries(state.entries).map(([id, e]) => [
@@ -20,6 +20,7 @@ export const viewFor = (state: ClinicState, role: Role, patientId?: string): Cli
   const me = patientId ? state.patients[patientId] : undefined;
   return {
     ...state,
+    salt: undefined,
     entries,
     patients: me ? { [me.id]: me } : {},
     messages: me ? state.messages.filter((m) => m.phone === me.phone) : [],

@@ -1,0 +1,487 @@
+import type {
+  ClinicConfig, ClinicState, Entry, FamilyMember, Paper, Profile, Reason, Session, VisitRecord,
+} from '@dorak/core';
+import type { Db } from './client';
+
+/**
+ * Repositories: every SQL statement the API runs lives here, grouped by table.
+ * `makeRepos(db)` works on the pool or on a transaction (`db.tx(q => makeRepos(q)…)`).
+ * JSONB parameters are always passed through JSON.stringify (node-postgres would otherwise
+ * turn JS arrays into Postgres arrays).
+ */
+
+const json = (v: unknown) => JSON.stringify(v ?? null);
+const iso = (d: unknown): string => (d instanceof Date ? d.toISOString() : String(d));
+const ms = (d: unknown): number => (d instanceof Date ? d.getTime() : new Date(String(d)).getTime());
+const opt = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+
+// ---------------------------------------------------------------- users
+
+export interface User {
+  id: string;
+  phone: string | null;
+  name: string;
+  isAdmin: boolean;
+  createdAt: string;
+  deletedAt: string | null;
+}
+type UserRow = { id: string; phone: string | null; name: string; is_admin: boolean; created_at: Date; deleted_at: Date | null };
+const toUser = (r: UserRow): User => ({
+  id: r.id, phone: r.phone, name: r.name, isAdmin: r.is_admin, createdAt: iso(r.created_at), deletedAt: r.deleted_at ? iso(r.deleted_at) : null,
+});
+const USER_COLS = 'id, phone, name, is_admin, created_at, deleted_at';
+
+const users = (db: Db) => ({
+  byId: async (id: string) => {
+    const r = await db.one<UserRow>(`SELECT ${USER_COLS} FROM users WHERE id = $1 AND deleted_at IS NULL`, [id]);
+    return r && toUser(r);
+  },
+  byPhone: async (phone: string) => {
+    const r = await db.one<UserRow>(`SELECT ${USER_COLS} FROM users WHERE phone = $1 AND deleted_at IS NULL`, [phone]);
+    return r && toUser(r);
+  },
+  /** Find or create the account for a phone. A name only fills in a blank one. */
+  upsertByPhone: async (phone: string, name = '') => {
+    const r = await db.one<UserRow>(
+      `INSERT INTO users (phone, name) VALUES ($1, $2)
+       ON CONFLICT (phone) DO UPDATE SET name = CASE WHEN users.name = '' THEN EXCLUDED.name ELSE users.name END
+       RETURNING ${USER_COLS}`,
+      [phone, name.trim().slice(0, 80)],
+    );
+    return toUser(r!);
+  },
+  setName: (id: string, name: string) => db.query('UPDATE users SET name = $2 WHERE id = $1', [id, name.trim().slice(0, 80)]),
+  setAdmin: (id: string, isAdmin: boolean) => db.query('UPDATE users SET is_admin = $2 WHERE id = $1', [id, isAdmin]),
+  touchLogin: (id: string) => db.query('UPDATE users SET last_login_at = now() WHERE id = $1', [id]),
+  /**
+   * Account deletion (both stores require it): remove personal data and free the phone number.
+   * The row stays, anonymised, so logs and clinic records keep a valid reference.
+   */
+  scrub: async (id: string) => {
+    await db.query('DELETE FROM patient_profiles WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM family_members WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM papers WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM visits WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM staff WHERE user_id = $1', [id]);
+    await db.query('UPDATE bookings SET user_id = NULL, name = $2 WHERE user_id = $1', [id, 'Deleted']);
+    await db.query(`UPDATE users SET phone = NULL, name = '', is_admin = false, deleted_at = now() WHERE id = $1`, [id]);
+  },
+});
+
+// ---------------------------------------------------------------- profiles, family, papers, visits
+
+type ProfileRow = {
+  id: string; name: string; phone: string | null; birth_year: number | null; sex: 'female' | 'male' | null; blood_type: string | null;
+  allergies: string[] | null; conditions: string[] | null; medications: string[] | null; emergency_contact: string | null;
+};
+type FamilyRow = { id: string; name: string; relation: string; birth_year: number | null; allergies: string[]; conditions: string[] };
+type PaperRow = { id: string; kind: Paper['kind']; title: string; date: string; for_name: string };
+type VisitRow = {
+  id: string; date: string; doctor: string; for_name: string; reason: Reason; note: string | null; waited_min: number | null; duration_min: number | null;
+};
+
+const toFamily = (r: FamilyRow): FamilyMember => ({
+  id: r.id, name: r.name, relation: r.relation, birthYear: opt(r.birth_year), allergies: r.allergies, conditions: r.conditions,
+});
+const toPaper = (r: PaperRow): Paper => ({ id: r.id, kind: r.kind, title: r.title, date: r.date, forName: r.for_name });
+const toVisit = (r: VisitRow): VisitRecord => ({
+  id: r.id, date: r.date, doctor: r.doctor, forName: r.for_name, reason: r.reason, note: opt(r.note),
+  waitedMin: opt(r.waited_min), durationMin: opt(r.duration_min),
+});
+
+export type ProfilePatch = Partial<Pick<Profile,
+  'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact'>>;
+
+const profiles = (db: Db) => ({
+  /** The whole profile in the engine's shape (id = user id). */
+  load: async (userId: string, visitLimit = 50): Promise<Profile | undefined> => {
+    const r = await db.one<ProfileRow>(
+      `SELECT u.id, u.name, u.phone, p.birth_year, p.sex, p.blood_type, p.allergies, p.conditions, p.medications, p.emergency_contact
+       FROM users u LEFT JOIN patient_profiles p ON p.user_id = u.id
+       WHERE u.id = $1 AND u.deleted_at IS NULL`,
+      [userId],
+    );
+    if (!r) return undefined;
+    const [family, papers, visits] = await Promise.all([
+      db.query<FamilyRow>('SELECT id, name, relation, birth_year, allergies, conditions FROM family_members WHERE user_id = $1 ORDER BY created_at', [userId]),
+      db.query<PaperRow>('SELECT id, kind, title, date, for_name FROM papers WHERE user_id = $1 ORDER BY date DESC, created_at DESC', [userId]),
+      db.query<VisitRow>(
+        'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',
+        [userId, visitLimit],
+      ),
+    ]);
+    return {
+      id: r.id,
+      name: r.name,
+      phone: r.phone ?? '',
+      birthYear: opt(r.birth_year),
+      sex: opt(r.sex),
+      bloodType: opt(r.blood_type),
+      allergies: r.allergies ?? [],
+      conditions: r.conditions ?? [],
+      medications: r.medications ?? [],
+      emergencyContact: opt(r.emergency_contact),
+      family: family.map(toFamily),
+      papers: papers.map(toPaper),
+      visits: visits.map(toVisit),
+    };
+  },
+  /** Update only the fields present in the patch; `null`-ish clears optional ones. */
+  patch: async (userId: string, p: ProfilePatch) => {
+    if (p.name !== undefined) await db.query('UPDATE users SET name = $2 WHERE id = $1', [userId, p.name.trim().slice(0, 80)]);
+    await db.query('INSERT INTO patient_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+    const cols: [string, unknown][] = [];
+    if ('birthYear' in p) cols.push(['birth_year', p.birthYear ?? null]);
+    if ('sex' in p) cols.push(['sex', p.sex ?? null]);
+    if ('bloodType' in p) cols.push(['blood_type', p.bloodType ?? null]);
+    if ('allergies' in p) cols.push(['allergies', json(p.allergies ?? [])]);
+    if ('conditions' in p) cols.push(['conditions', json(p.conditions ?? [])]);
+    if ('medications' in p) cols.push(['medications', json(p.medications ?? [])]);
+    if ('emergencyContact' in p) cols.push(['emergency_contact', p.emergencyContact ?? null]);
+    if (!cols.length) return;
+    const set = cols.map(([c], i) => `${c} = $${i + 2}`).join(', ');
+    await db.query(`UPDATE patient_profiles SET ${set}, updated_at = now() WHERE user_id = $1`, [userId, ...cols.map(([, v]) => v)]);
+  },
+
+  addFamily: async (userId: string, m: Omit<FamilyMember, 'id'>) => {
+    const r = await db.one<FamilyRow>(
+      `INSERT INTO family_members (user_id, name, relation, birth_year, allergies, conditions) VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, name, relation, birth_year, allergies, conditions`,
+      [userId, m.name, m.relation, m.birthYear ?? null, json(m.allergies ?? []), json(m.conditions ?? [])],
+    );
+    return toFamily(r!);
+  },
+  updateFamily: async (userId: string, id: string, m: Omit<FamilyMember, 'id'>) => {
+    const r = await db.one<FamilyRow>(
+      `UPDATE family_members SET name = $3, relation = $4, birth_year = $5, allergies = $6, conditions = $7
+       WHERE user_id = $1 AND id = $2 RETURNING id, name, relation, birth_year, allergies, conditions`,
+      [userId, id, m.name, m.relation, m.birthYear ?? null, json(m.allergies ?? []), json(m.conditions ?? [])],
+    );
+    return r && toFamily(r);
+  },
+  removeFamily: async (userId: string, id: string) =>
+    (await db.query('DELETE FROM family_members WHERE user_id = $1 AND id = $2 RETURNING id', [userId, id])).length > 0,
+
+  addPaper: async (userId: string, p: Omit<Paper, 'id'>) => {
+    const r = await db.one<PaperRow>(
+      'INSERT INTO papers (user_id, kind, title, date, for_name) VALUES ($1, $2, $3, $4, $5) RETURNING id, kind, title, date, for_name',
+      [userId, p.kind, p.title, p.date, p.forName],
+    );
+    return toPaper(r!);
+  },
+  removePaper: async (userId: string, id: string) =>
+    (await db.query('DELETE FROM papers WHERE user_id = $1 AND id = $2 RETURNING id', [userId, id])).length > 0,
+
+  visits: async (userId: string, limit = 100) =>
+    (await db.query<VisitRow>(
+      'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',
+      [userId, limit],
+    )).map(toVisit),
+  /** One visit per finished entry; re-projecting the same entry is a no-op. */
+  recordVisit: (v: { userId: string; clinicId: string; day: string; entryId: string } & Omit<VisitRecord, 'id'>) =>
+    db.query(
+      `INSERT INTO visits (user_id, clinic_id, day, entry_id, date, doctor, for_name, reason, note, waited_min, duration_min)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (clinic_id, day, entry_id) DO NOTHING`,
+      [v.userId, v.clinicId, v.day, v.entryId, v.date, v.doctor, v.forName, v.reason, v.note ?? null, v.waitedMin ?? null, v.durationMin ?? null],
+    ),
+});
+
+// ---------------------------------------------------------------- clinics, doctors, staff
+
+export type StaffRole = 'owner' | 'secretary' | 'doctor';
+export interface ClinicRecord extends ClinicConfig {
+  waPhoneNumberId: string | null;
+  active: boolean;
+}
+type ClinicRow = {
+  id: string; name: string; area: string; address: string; desk_phone: string; settings: ClinicConfig['settings']; sessions: Session[];
+  range_minutes: number; wa_phone_number_id: string | null; active: boolean;
+  d_id: string | null; d_name: string | null; specialty: string | null; fee: number | null; d_phone: string | null; rating: number | null;
+  reviews: number | null; years: number | null; credentials: string | null;
+};
+const CLINIC_SELECT = `
+  SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
+         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials
+  FROM clinics c LEFT JOIN doctors d ON d.clinic_id = c.id`;
+const toClinic = (r: ClinicRow): ClinicRecord => ({
+  clinic: { id: r.id, name: r.name, area: r.area, address: r.address, deskPhone: r.desk_phone },
+  doctor: {
+    id: r.d_id ?? '', name: r.d_name ?? '', specialty: r.specialty ?? '', fee: r.fee ?? 0, phone: r.d_phone ?? '',
+    rating: r.rating ?? 0, reviews: r.reviews ?? 0, years: r.years ?? 0, credentials: r.credentials ?? '',
+  },
+  settings: r.settings,
+  sessions: r.sessions,
+  rangeMinutes: r.range_minutes,
+  waPhoneNumberId: r.wa_phone_number_id,
+  active: r.active,
+});
+
+export interface NewClinic {
+  id?: string;
+  clinic: Omit<ClinicConfig['clinic'], 'id'>;
+  doctor: Omit<ClinicConfig['doctor'], 'id'>;
+  settings: ClinicConfig['settings'];
+  sessions: Session[];
+  rangeMinutes: number;
+  waPhoneNumberId?: string | null;
+}
+
+const clinics = (db: Db) => ({
+  list: async (opts: { includeInactive?: boolean } = {}) =>
+    (await db.query<ClinicRow>(`${CLINIC_SELECT} ${opts.includeInactive ? '' : 'WHERE c.active'} ORDER BY c.name`)).map(toClinic),
+  byId: async (id: string) => {
+    const r = await db.one<ClinicRow>(`${CLINIC_SELECT} WHERE c.id = $1`, [id]);
+    return r && toClinic(r);
+  },
+  byWaPhoneNumberId: async (phoneNumberId: string) => {
+    const r = await db.one<ClinicRow>(`${CLINIC_SELECT} WHERE c.wa_phone_number_id = $1 AND c.active`, [phoneNumberId]);
+    return r && toClinic(r);
+  },
+  create: async (n: NewClinic) => {
+    const c = await db.one<{ id: string }>(
+      `INSERT INTO clinics (id, name, area, address, desk_phone, settings, sessions, range_minutes, wa_phone_number_id)
+       VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+      [n.id ?? null, n.clinic.name, n.clinic.area, n.clinic.address, n.clinic.deskPhone, json(n.settings), json(n.sessions), n.rangeMinutes, n.waPhoneNumberId ?? null],
+    );
+    const d = n.doctor;
+    await db.query(
+      `INSERT INTO doctors (clinic_id, name, specialty, fee, phone, rating, reviews, years, credentials)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [c!.id, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials],
+    );
+    return c!.id;
+  },
+  update: async (id: string, p: Partial<Omit<NewClinic, 'id' | 'doctor'>> & { active?: boolean }) => {
+    const cols: [string, unknown][] = [];
+    if (p.clinic) {
+      cols.push(['name', p.clinic.name], ['area', p.clinic.area], ['address', p.clinic.address], ['desk_phone', p.clinic.deskPhone]);
+    }
+    if (p.settings) cols.push(['settings', json(p.settings)]);
+    if (p.sessions) cols.push(['sessions', json(p.sessions)]);
+    if (p.rangeMinutes !== undefined) cols.push(['range_minutes', p.rangeMinutes]);
+    if (p.waPhoneNumberId !== undefined) cols.push(['wa_phone_number_id', p.waPhoneNumberId]);
+    if (p.active !== undefined) cols.push(['active', p.active]);
+    if (!cols.length) return;
+    const set = cols.map(([c], i) => `${c} = $${i + 2}`).join(', ');
+    await db.query(`UPDATE clinics SET ${set}, updated_at = now() WHERE id = $1`, [id, ...cols.map(([, v]) => v)]);
+  },
+  updateDoctor: (clinicId: string, d: Omit<ClinicConfig['doctor'], 'id'>, userId?: string | null) =>
+    db.query(
+      `UPDATE doctors SET name = $2, specialty = $3, fee = $4, phone = $5, rating = $6, reviews = $7, years = $8, credentials = $9,
+         user_id = COALESCE($10, user_id) WHERE clinic_id = $1`,
+      [clinicId, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials, userId ?? null],
+    ),
+
+  addStaff: (clinicId: string, userId: string, role: StaffRole) =>
+    db.query('INSERT INTO staff (clinic_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [clinicId, userId, role]),
+  removeStaff: async (clinicId: string, userId: string, role: StaffRole) =>
+    (await db.query('DELETE FROM staff WHERE clinic_id = $1 AND user_id = $2 AND role = $3 RETURNING user_id', [clinicId, userId, role])).length > 0,
+  staff: (clinicId: string) =>
+    db.query<{ user_id: string; role: StaffRole; name: string; phone: string | null }>(
+      `SELECT s.user_id, s.role, u.name, u.phone FROM staff s JOIN users u ON u.id = s.user_id
+       WHERE s.clinic_id = $1 AND u.deleted_at IS NULL ORDER BY s.role, u.name`,
+      [clinicId],
+    ),
+  rolesOf: (userId: string) =>
+    db.query<{ clinic_id: string; role: StaffRole }>('SELECT clinic_id, role FROM staff WHERE user_id = $1', [userId]),
+});
+
+// ---------------------------------------------------------------- evenings and the bookings projection
+
+export interface EveningRow {
+  clinicId: string;
+  day: string;
+  state: ClinicState;
+  version: number;
+}
+
+const evenings = (db: Db) => ({
+  get: async (clinicId: string, day: string): Promise<EveningRow | undefined> => {
+    const r = await db.one<{ state: ClinicState; version: number }>('SELECT state, version FROM evenings WHERE clinic_id = $1 AND day = $2', [clinicId, day]);
+    return r && { clinicId, day, state: r.state, version: r.version };
+  },
+  /** Insert a fresh evening unless one already exists (two servers may race to create it). */
+  insert: (clinicId: string, day: string, state: ClinicState) =>
+    db.query('INSERT INTO evenings (clinic_id, day, state, version) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [clinicId, day, json(state), state.version]),
+  /** Optimistic save: only succeeds if nobody else saved since `oldVersion` was loaded. */
+  save: async (clinicId: string, day: string, state: ClinicState, oldVersion: number) =>
+    (await db.query(
+      'UPDATE evenings SET state = $3, version = $4, updated_at = now() WHERE clinic_id = $1 AND day = $2 AND version = $5 RETURNING version',
+      [clinicId, day, json(state), state.version, oldVersion],
+    )).length === 1,
+  /** Replace an evening outright (dev reset only). */
+  overwrite: (clinicId: string, day: string, state: ClinicState) =>
+    db.query(
+      `INSERT INTO evenings (clinic_id, day, state, version) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (clinic_id, day) DO UPDATE SET state = EXCLUDED.state, version = EXCLUDED.version, updated_at = now()`,
+      [clinicId, day, json(state), state.version],
+    ),
+  daysWithEvenings: (day: string) =>
+    db.query<{ clinic_id: string; day: string }>('SELECT clinic_id, day FROM evenings WHERE day = $1', [day]),
+});
+
+export interface BookingRow {
+  clinicId: string;
+  day: string;
+  entryId: string;
+  userId: string | null;
+  liveCode: string;
+  token: number;
+  name: string;
+  status: Entry['status'];
+  reason: Reason;
+  source: Entry['source'];
+  rangeStart: number | null;
+}
+type BookingDbRow = {
+  clinic_id: string; day: string; entry_id: string; user_id: string | null; live_code: string; token: number; name: string;
+  status: Entry['status']; reason: Reason; source: Entry['source']; range_start: Date | null;
+};
+const toBooking = (r: BookingDbRow): BookingRow => ({
+  clinicId: r.clinic_id, day: r.day, entryId: r.entry_id, userId: r.user_id, liveCode: r.live_code, token: r.token, name: r.name,
+  status: r.status, reason: r.reason, source: r.source, rangeStart: r.range_start ? ms(r.range_start) : null,
+});
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (s: string) => UUID_RE.test(s);
+
+const bookings = (db: Db) => ({
+  /** Mirror these entries of an evening into the bookings table (for "my bookings" and live links). */
+  project: async (clinicId: string, day: string, state: ClinicState, entries: Entry[]) => {
+    for (const e of entries) {
+      const range = state.ranges.find((r) => r.id === e.rangeId);
+      await db.query(
+        `INSERT INTO bookings (clinic_id, day, entry_id, user_id, live_code, token, name, status, reason, source, range_start)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (clinic_id, day, entry_id) DO UPDATE SET
+           status = EXCLUDED.status, reason = EXCLUDED.reason, name = EXCLUDED.name, range_start = EXCLUDED.range_start, updated_at = now()`,
+        [
+          clinicId, day, e.id, isUuid(e.patientId) ? e.patientId : null, e.liveCode, e.token, e.name, e.status, e.reason, e.source,
+          range ? new Date(range.start).toISOString() : null,
+        ],
+      );
+    }
+  },
+  byLiveCode: async (code: string) => {
+    const r = await db.one<BookingDbRow>('SELECT * FROM bookings WHERE live_code = $1', [code]);
+    return r && toBooking(r);
+  },
+  forUser: async (userId: string, fromDay: string) =>
+    (await db.query<BookingDbRow>('SELECT * FROM bookings WHERE user_id = $1 AND day >= $2 ORDER BY day, range_start', [userId, fromDay])).map(toBooking),
+});
+
+// ---------------------------------------------------------------- auth: OTP codes and refresh tokens
+
+const auth = (db: Db) => ({
+  createOtp: (o: { phone: string; codeHash: string; expiresAt: Date; channel: string; ip?: string }) =>
+    db.query('INSERT INTO otp_codes (phone, code_hash, expires_at, channel, ip) VALUES ($1, $2, $3, $4, $5)', [
+      o.phone, o.codeHash, o.expiresAt.toISOString(), o.channel, o.ip ?? null,
+    ]),
+  /** How many codes were sent to a phone (or from an IP) since a moment. */
+  countOtpSince: async (by: { phone?: string; ip?: string }, since: Date) => {
+    const col = by.phone ? 'phone' : 'ip';
+    const r = await db.one<{ n: number }>(`SELECT count(*)::int AS n FROM otp_codes WHERE ${col} = $1 AND created_at > $2`, [
+      by.phone ?? by.ip, since.toISOString(),
+    ]);
+    return r?.n ?? 0;
+  },
+  /** The newest live code for a phone, locked so concurrent attempts are counted correctly. */
+  latestOtp: async (phone: string) => {
+    const r = await db.one<{ id: string; code_hash: string; expires_at: Date; attempts: number; consumed_at: Date | null }>(
+      'SELECT id, code_hash, expires_at, attempts, consumed_at FROM otp_codes WHERE phone = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+      [phone],
+    );
+    return r && { id: r.id, codeHash: r.code_hash, expiresAt: ms(r.expires_at), attempts: r.attempts, consumed: r.consumed_at !== null };
+  },
+  bumpOtpAttempts: (id: string) => db.query('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1', [id]),
+  consumeOtp: (id: string) => db.query('UPDATE otp_codes SET consumed_at = now() WHERE id = $1', [id]),
+  purgeOtps: (before: Date) => db.query('DELETE FROM otp_codes WHERE created_at < $1', [before.toISOString()]),
+
+  createRefresh: (r: { userId: string; familyId: string; tokenHash: string; expiresAt: Date; userAgent?: string }) =>
+    db.query('INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent) VALUES ($1, $2, $3, $4, $5)', [
+      r.userId, r.familyId, r.tokenHash, r.expiresAt.toISOString(), r.userAgent?.slice(0, 200) ?? null,
+    ]),
+  refreshByHash: async (tokenHash: string) => {
+    const r = await db.one<{ id: string; user_id: string; family_id: string; expires_at: Date; used_at: Date | null; revoked_at: Date | null }>(
+      'SELECT id, user_id, family_id, expires_at, used_at, revoked_at FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE',
+      [tokenHash],
+    );
+    return r && { id: r.id, userId: r.user_id, familyId: r.family_id, expiresAt: ms(r.expires_at), used: r.used_at !== null, revoked: r.revoked_at !== null };
+  },
+  markRefreshUsed: (id: string) => db.query('UPDATE refresh_tokens SET used_at = now() WHERE id = $1', [id]),
+  revokeFamily: (familyId: string) => db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL', [familyId]),
+  revokeUser: (userId: string) => db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [userId]),
+});
+
+// ---------------------------------------------------------------- push tokens, consents, logs, webhook dedupe
+
+const push = (db: Db) => ({
+  register: (userId: string, token: string, platform: 'android' | 'ios' | 'web') =>
+    db.query(
+      `INSERT INTO push_tokens (token, user_id, platform) VALUES ($1, $2, $3)
+       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, updated_at = now()`,
+      [token, userId, platform],
+    ),
+  remove: (userId: string, token: string) => db.query('DELETE FROM push_tokens WHERE user_id = $1 AND token = $2', [userId, token]),
+  drop: (token: string) => db.query('DELETE FROM push_tokens WHERE token = $1', [token]),
+  forPhone: async (phone: string) =>
+    (await db.query<{ token: string }>(
+      'SELECT t.token FROM push_tokens t JOIN users u ON u.id = t.user_id WHERE u.phone = $1 AND u.deleted_at IS NULL',
+      [phone],
+    )).map((r) => r.token),
+});
+
+export interface Consent {
+  kind: string;
+  version: string;
+  granted: boolean;
+  at: string;
+}
+const consents = (db: Db) => ({
+  record: (userId: string, c: Omit<Consent, 'at'>) =>
+    db.query('INSERT INTO consents (user_id, kind, version, granted) VALUES ($1, $2, $3, $4)', [userId, c.kind, c.version, c.granted]),
+  /** The latest answer per consent kind. */
+  current: async (userId: string): Promise<Consent[]> =>
+    (await db.query<{ kind: string; version: string; granted: boolean; at: Date }>(
+      'SELECT DISTINCT ON (kind) kind, version, granted, at FROM consents WHERE user_id = $1 ORDER BY kind, at DESC',
+      [userId],
+    )).map((r) => ({ kind: r.kind, version: r.version, granted: r.granted, at: iso(r.at) })),
+});
+
+const logs = (db: Db) => ({
+  command: (l: { clinicId: string; day: string; actor: string; userId?: string; command: unknown; ok: boolean; error?: string }) =>
+    db.query('INSERT INTO command_log (clinic_id, day, actor, user_id, command, ok, error) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
+      l.clinicId, l.day, l.actor, l.userId && isUuid(l.userId) ? l.userId : null, json(l.command), l.ok, l.error ?? null,
+    ]),
+  delivery: (l: { clinicId?: string; phone: string; channel: string; text: string; status: 'sent' | 'failed' | 'skipped'; error?: string }) =>
+    db.query('INSERT INTO delivery_log (clinic_id, phone, channel, text, status, error) VALUES ($1, $2, $3, $4, $5, $6)', [
+      l.clinicId ?? null, l.phone, l.channel, l.text, l.status, l.error ?? null,
+    ]),
+  commandsFor: (clinicId: string, day: string) =>
+    db.query<{ id: number; at: Date; actor: string; command: unknown; ok: boolean; error: string | null }>(
+      'SELECT id, at, actor, command, ok, error FROM command_log WHERE clinic_id = $1 AND day = $2 ORDER BY id',
+      [clinicId, day],
+    ),
+});
+
+const webhooks = (db: Db) => ({
+  /** True the first time an event id is seen (Meta retries deliveries). */
+  firstSeen: async (id: string) =>
+    (await db.query('INSERT INTO webhook_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [id])).length === 1,
+});
+
+export const makeRepos = (db: Db) => ({
+  db,
+  users: users(db),
+  profiles: profiles(db),
+  clinics: clinics(db),
+  evenings: evenings(db),
+  bookings: bookings(db),
+  auth: auth(db),
+  push: push(db),
+  consents: consents(db),
+  logs: logs(db),
+  webhooks: webhooks(db),
+});
+export type Repos = ReturnType<typeof makeRepos>;

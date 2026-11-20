@@ -26,7 +26,7 @@ export const defaultSettings = (timeZone = 'Africa/Cairo', room = 'Room 1'): Set
   checkAheadMin: 30,
   maxPushBacks: 2,
   bufferMinPerHour: 10,
-  bufferPct: 10,
+  bufferPct: 0.1, // a fraction: 0.1 = 10% margin on estimates
   checkInBy: 'secretary',
   learnDurations: true,
   avgByReason: defaultAverages(),
@@ -91,10 +91,11 @@ export const rangesFor = (cfg: Pick<ClinicConfig, 'sessions' | 'rangeMinutes' | 
   return out;
 };
 
-/** A fresh evening for one clinic on one day: no bookings yet. */
-export const createEvening = (cfg: ClinicConfig, day: string): ClinicState => ({
+/** A fresh evening for one clinic on one day: no bookings yet. Pass a random salt on the server. */
+export const createEvening = (cfg: ClinicConfig, day: string, salt?: string): ClinicState => ({
   version: 0,
   seq: 1,
+  salt,
   clinic: { ...cfg.clinic },
   doctor: { ...cfg.doctor },
   settings: structuredClone(cfg.settings),

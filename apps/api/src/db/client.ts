@@ -33,6 +33,8 @@ const openPostgres = async (url: string): Promise<Db> => {
   // Return BIGINT and NUMERIC as JS numbers (epoch ms and counts fit comfortably).
   pg.types.setTypeParser(20, (v: string) => Number(v));
   pg.types.setTypeParser(1700, (v: string) => Number(v));
+  // DATE stays a 'YYYY-MM-DD' string: a clinic day is a calendar day, not a moment.
+  pg.types.setTypeParser(1082, (v: string) => v);
   const pool = new pg.Pool({
     connectionString: url,
     max: Number(process.env.DATABASE_POOL ?? 10),
@@ -59,7 +61,9 @@ const openPostgres = async (url: string): Promise<Db> => {
 const openPglite = async (dir?: string): Promise<Db> => {
   const { PGlite } = await import('@electric-sql/pglite');
   if (dir) mkdirSync(dir, { recursive: true });
-  const lite = new PGlite(dir);
+  const lite = new PGlite(dir, {
+    parsers: { 20: (v: string) => Number(v), 1700: (v: string) => Number(v), 1082: (v: string) => v },
+  });
   await lite.waitReady;
   // PGlite is a single connection: serialise transactions so they never interleave.
   let chain: Promise<unknown> = Promise.resolve();

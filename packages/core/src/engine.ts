@@ -130,12 +130,33 @@ const newEntry = (c: Ctx, p: Profile, fields: Pick<Entry, 'name' | 'phone' | 'so
     lateMoves: 0,
     urgent: false,
     asked: {},
-    liveCode: (c.s.seq * 7919 + 4099).toString(36).toUpperCase(),
+    liveCode: liveCodeFor(c.s, id),
     times: { booked: c.now },
     ...fields,
   };
   c.s.entries[id] = e;
   return e;
+};
+
+/** 53-bit string hash (cyrb53); pure and fast. Not cryptographic: the secret is the salt. */
+const hash53 = (str: string, seed: number) => {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+};
+
+/** Live-link code for a new entry: salted (server evenings) or a simple counter code (demo). */
+const liveCodeFor = (s: ClinicState, id: string) => {
+  if (!s.salt) return (s.seq * 7919 + 4099).toString(36).toUpperCase();
+  const key = `${s.salt}:${id}`;
+  return (hash53(key, 1).toString(36) + hash53(key, 2).toString(36)).toUpperCase().slice(0, 14);
 };
 
 const CHECK_BUTTONS: Button[] = [
