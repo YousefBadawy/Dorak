@@ -13,7 +13,9 @@
     "cap:ios": "vite build --mode offline && cap run ios --live-reload --host localhost --port 5173",
     "cap:open:android": "cap open android",
     "cap:open:ios": "cap open ios",
-    "cap:sync:demo": "vite build --mode offline && cap sync"
+    "cap:sync:demo": "vite build --mode offline && cap sync",
+    "version:bump": "node scripts/bump-version.mjs",
+    "assets": "python scripts/make-assets.py"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",

@@ -36,6 +36,8 @@ export interface Config {
   sms: { provider: 'none' | 'console' | 'twilio'; twilioSid?: string; twilioToken?: string; twilioFrom?: string };
   fcmServiceAccount?: string;
   serveWeb: boolean;
+  /** App Store / Play review sign-in: this phone accepts this fixed code and no message is sent. */
+  review?: { phone: string; code: string };
 }
 
 const DEV_SECRET = 'dev-only-secret-do-not-use-in-production-0123456789';
@@ -95,6 +97,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     fcmServiceAccount: str(env.FCM_SERVICE_ACCOUNT_JSON),
     serveWeb: env.SERVE_WEB !== 'false',
   };
+  const reviewPhone = normalizePhone(env.REVIEW_PHONE);
+  if (reviewPhone && /^\d{6}$/.test(env.REVIEW_CODE ?? '')) cfg.review = { phone: reviewPhone, code: env.REVIEW_CODE! };
+  else if (str(env.REVIEW_PHONE)) problems.push('REVIEW_PHONE needs a valid phone and REVIEW_CODE exactly 6 digits');
   if (isProd) {
     if (!cfg.databaseUrl) problems.push('DATABASE_URL must point at PostgreSQL in production');
     if (cfg.wa.token && !cfg.wa.appSecret) problems.push('WA_APP_SECRET is required with WA_TOKEN (webhook signatures)');

@@ -50,7 +50,7 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
   useEffect(() => void load(), [load]);
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'env(safe-area-inset-top)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'var(--sat)' }}>
       <header className="row" style={{ padding: '14px 20px', background: 'var(--ink)', color: '#fff', justifyContent: 'space-between' }}>
         <div className="row" style={{ gap: 12 }}>
           <Logo light />

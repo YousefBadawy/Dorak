@@ -14,7 +14,7 @@ const CONTACT = '[privacy@your-domain]';
 const ADDRESS = '[REGISTERED ADDRESS, CAIRO, EGYPT]';
 
 const Page = ({ title, titleAr, children }: { title: string; titleAr: string; children: ReactNode }) => (
-  <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'env(safe-area-inset-top)' }}>
+  <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'var(--sat)' }}>
     <article className="col" style={{ maxWidth: 720, margin: '0 auto', padding: '28px 22px 60px', gap: 12, lineHeight: 1.6 }}>
       <a href="#" aria-label="Back" style={{ textDecoration: 'none' }}><Logo /></a>
       <h1 className="display" style={{ margin: '8px 0 0', fontSize: 30 }}>{title}</h1>

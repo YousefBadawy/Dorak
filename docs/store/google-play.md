@@ -1,0 +1,63 @@
+# Google Play: Data safety, health apps and other declarations
+
+Answers that match what the code does today. Re-check them whenever a feature changes data handling
+(file uploads for papers, video visits, analytics, …). Play Console → App content.
+
+## Data safety
+
+**Does your app collect or share any of the required user data types?** Yes.
+**Is all of the user data collected by your app encrypted in transit?** Yes (HTTPS only; `allowMixedContent: false`).
+**Do you provide a way for users to request that their data is deleted?** Yes: in the app (Profile → Delete my account) and at `https://[your-domain]/#delete-account`.
+
+| Data type (Play category) | Collected | Shared* | Optional? | Purposes |
+|---|---|---|---|---|
+| Personal info → Name | Yes | No | Required | App functionality, Account management |
+| Personal info → Phone number | Yes | No | Required | App functionality, Account management, Fraud prevention & security (sign-in limits) |
+| Health and fitness → Health info | Yes | No | Optional (allergies, conditions, medications, visit reason) | App functionality |
+| Messages → Other in-app messages | Yes (WhatsApp messages to the clinic, visit notes) | No | Optional | App functionality |
+| App activity → Other user-generated content | Yes (family members, paper titles) | No | Optional | App functionality |
+| Device or other IDs | Yes (push token) | No | Optional (only if notifications allowed) | App functionality |
+
+\*“Shared” in Play’s sense excludes service providers processing on our behalf and data the user asks us to send to a
+third party. Sending the profile to the clinic the user books is a user-initiated transfer to provide the service, so it is
+not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic for message intent) process
+data on our behalf.
+
+Not collected: location, contacts, photos, files, calendar, financial info, web browsing, app interactions/analytics,
+crash logs (no crash SDK yet; if you add one, update this form), advertising ID.
+
+Ephemeral processing: no. Data is processed and stored.
+
+## Health apps declaration
+
+Play Console → App content → Health apps.
+- **Does your app have health features?** Yes.
+- Categories to tick: **Medical: Appointment booking / clinic management** and **Health records (patient’s own)**.
+  Do not tick diagnosis, treatment, medical device, clinical decision support or medication management.
+- The app is **not** a medical device, does not diagnose or treat, and says so in the listing and the terms.
+- Health Connect: not used.
+
+## Other App content items
+
+| Item | Answer |
+|---|---|
+| Privacy policy | `https://[your-domain]/#privacy` |
+| Ads | No ads |
+| App access | Restricted: give the review phone and fixed code (docs/RELEASE.md → “Store review account”) |
+| Content rating (IARC) | Reference / Medical; no violence, no user-to-user interaction, no purchases → Everyone |
+| Target audience | 18+ (parents book for children; children don’t hold accounts) |
+| News app | No |
+| COVID-19 contact tracing | No |
+| Government app | No |
+| Financial features | No |
+| Account deletion | In app + URL above |
+| Permissions: POST_NOTIFICATIONS | Visit updates (“your turn is near”) |
+
+## Release checklist (Play)
+
+1. `apps/web/.env.native` with `VITE_API_URL=https://api.[your-domain]`.
+2. `npm run version:bump --workspace @dorak/web` (every upload needs a higher versionCode).
+3. `npm run mobile:sync`
+4. `cd apps/web/android` then `.\gradlew bundleRelease` (needs `android/keystore.properties`).
+5. Upload `app/build/outputs/bundle/release/app-release.aab` to Internal testing first, then Production.
+6. Enrol in Play App Signing (default): Google holds the app signing key; your keystore is the upload key.

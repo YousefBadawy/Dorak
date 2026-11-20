@@ -6,3 +6,8 @@ apps/api/data
 .env
 .env.native
 .env.*.local
+
+# Android release signing (keep these out of git)
+*.jks
+*.keystore
+keystore.properties

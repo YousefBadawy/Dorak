@@ -6,7 +6,7 @@ import { Ecg, Icon, Logo } from '../lib/ui';
 
 /** Full-screen dark page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children }: { children: ReactNode }) => (
-  <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+  <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
     <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 18 }}>
       <Logo light />
       {children}

@@ -69,6 +69,21 @@ describe('OTP login', () => {
   });
 });
 
+describe('store review account', () => {
+  it('accepts the fixed code for REVIEW_PHONE only, without sending anything', async () => {
+    const r = await makeApp({ env: { REVIEW_PHONE: '01000000099', REVIEW_CODE: '424242' } });
+    try {
+      const req = await r.call('POST', '/api/auth/otp/request', { phone: '+201000000099' });
+      expect(req.body.channel).toBe('review');
+      expect((await r.call('POST', '/api/auth/otp/verify', { phone: '+201000000099', code: '424242' })).status).toBe(200);
+      await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' });
+      expect((await r.call('POST', '/api/auth/otp/verify', { phone: '+201000000098', code: '424242' })).status).toBe(400);
+    } finally {
+      await r.close();
+    }
+  });
+});
+
 describe('sessions', () => {
   it('rotates refresh tokens and revokes the family when an old one is reused', async () => {
     const s = await t.login('+201001112227');

@@ -95,7 +95,7 @@ const MODE_LABEL = { patient: 'Book as a patient', desk: 'Secretary desk', docto
 const ModeChooser = ({ me, modes, choose }: { me: Me; modes: Mode[]; choose: (m: Mode) => void }) => {
   const { logout } = useSession();
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center', paddingTop: 'env(safe-area-inset-top)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 14 }}>
         <Logo light />
         <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
@@ -234,7 +234,7 @@ const ClinicPicker = ({ onPick, onSwitch }: { onPick: (id: string) => void; onSw
   const shown = (clinics ?? []).filter((c) =>
     !needle || [c.name, c.area, c.doctor.name, c.doctor.specialty].some((s) => s.toLowerCase().includes(needle)));
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'env(safe-area-inset-top)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'var(--sat)' }}>
       <div style={{ background: 'var(--ink)', color: '#fff', padding: '40px 20px 22px', borderRadius: '0 0 28px 28px' }}>
         <Logo light />
         <div className="display" style={{ fontSize: 26, fontWeight: 800, marginTop: 14 }}>Find your doctor</div>

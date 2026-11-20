@@ -3,6 +3,11 @@
    Display: Bricolage Grotesque. Text: Inter. Arabic: Noto Sans Arabic. */
 
 :root {
+  /* Safe areas: iOS gives env(); Android (Capacitor SystemBars, edge to edge) gives --safe-area-inset-*. */
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --ink: #061a2e;
   --ink-2: #0b2a47;
   --ink-3: #12395f;
@@ -160,4 +165,4 @@ a.btn, a.icon-btn { text-decoration: none; }
 .fullscreen .toast { top: 12px; }
 
 /* real phones: keep content clear of the status bar and home indicator */
-.fullscreen .device-screen { padding-top: max(0px, calc(env(safe-area-inset-top) - 30px)); padding-bottom: env(safe-area-inset-bottom); }
+.fullscreen .device-screen { padding-top: max(0px, calc(var(--sat) - 30px)); padding-bottom: var(--sab); }

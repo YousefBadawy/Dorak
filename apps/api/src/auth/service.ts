@@ -76,8 +76,10 @@ export const authService = (deps: { db: Db; config: Config; whatsapp: WhatsApp; 
       if ((await repos.auth.countOtpSince({ phone }, new Date(now - 10 * 60_000))) >= otp.perPhone10m) throw new AuthError('too_many_codes', 429);
       if ((await repos.auth.countOtpSince({ phone }, new Date(now - 86_400_000))) >= otp.perPhoneDay) throw new AuthError('too_many_codes', 429);
       if (ip && (await repos.auth.countOtpSince({ ip }, new Date(now - 3_600_000))) >= otp.perIpHour) throw new AuthError('too_many_codes', 429);
-      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const channel = await deliver(phone, code);
+      // The store review account gets its fixed code and no message (reviewers can't receive SMS).
+      const review = config.review?.phone === phone ? config.review : undefined;
+      const code = review ? review.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
+      const channel = review ? 'review' : await deliver(phone, code);
       await repos.auth.createOtp({ phone, codeHash: codeHash(phone, code), expiresAt: new Date(now + otp.ttlSec * 1000), channel, ip });
       return { channel, expiresIn: otp.ttlSec, devCode: config.isProd ? undefined : code };
     },

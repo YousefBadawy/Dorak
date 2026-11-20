@@ -1,0 +1,50 @@
+# Apple: App Privacy answers and review notes
+
+App Store Connect → App Privacy. These answers match `apps/web/ios/App/App/PrivacyInfo.xcprivacy`;
+change both together.
+
+## Data used to track you
+
+None. dorak does not track users across apps or websites (no ads, no analytics SDKs, no IDFA).
+
+## Data linked to you
+
+| Apple data type | Collected | Use | Linked | Tracking |
+|---|---|---|---|---|
+| Contact Info → Name | Yes | App Functionality | Yes | No |
+| Contact Info → Phone Number | Yes | App Functionality | Yes | No |
+| Health & Fitness → Health | Yes (allergies, conditions, medications, visit reason; optional) | App Functionality | Yes | No |
+| User Content → Other User Content | Yes (family members, paper titles, messages to the clinic) | App Functionality | Yes | No |
+| Identifiers → Device ID | Yes (push token, when notifications are allowed) | App Functionality | Yes | No |
+
+Not collected: location, contacts, browsing, search, purchases, financial info, usage data, diagnostics (add
+Diagnostics → Crash Data here if you add a crash reporter), sensitive info beyond health, emails or messages from other apps.
+
+## Other App Store Connect settings
+
+| Item | Answer |
+|---|---|
+| Export compliance | `ITSAppUsesNonExemptEncryption = false` is in Info.plist (HTTPS only), so no questions on upload |
+| Age rating | 4+; answer “Medical/Treatment Information: Infrequent/Mild” (it shows visit reasons), everything else None |
+| Sign-in required | Yes: give the review phone and code (docs/RELEASE.md → “Store review account”) |
+| Account deletion | Profile → Delete my account (guideline 5.1.1(v)) |
+| Health data | Stored on our servers, not in HealthKit; not used for advertising (guideline 5.1.3) |
+| Medical apps (1.4.1) | The app books visits and shows queue estimates; it does not diagnose, dose or measure. Say so in the review notes |
+| Privacy policy URL | `https://[your-domain]/#privacy` |
+| Support URL | `https://[your-domain]/` |
+
+## Push notifications on iPhone
+
+Capacitor’s push plugin returns an APNs token on iOS, which the API’s FCM adapter can’t use, so the app skips push
+registration on iOS for now and iPhone users get every update on WhatsApp. To turn on iOS push:
+1. Add `@capacitor-firebase/messaging` (gives an FCM token on both platforms) and `GoogleService-Info.plist`.
+2. Upload an APNs key (.p8) to Firebase → Project settings → Cloud Messaging.
+3. Enable the Push Notifications capability and Background Modes → Remote notifications in Xcode.
+4. Remove the Android-only check in `apps/web/src/lib/push.ts`.
+
+## Release checklist (iOS, needs a Mac with Xcode)
+
+1. `apps/web/.env.native` with the https API URL; `npm run version:bump --workspace @dorak/web`.
+2. `npm run mobile:sync`, then `npm run cap:open:ios --workspace @dorak/web`.
+3. Xcode → Signing & Capabilities: your team, bundle id `app.dorak.clinic`.
+4. Product → Archive → Distribute App → App Store Connect. Then TestFlight, then submit for review.
