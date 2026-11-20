@@ -67,7 +67,12 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       // WhatsApp hid the sender behind an @lid privacy id and OpenWA could not map it to a phone.
       req.log.warn('[webhook:openwa] a message from a hidden (@lid) sender was skipped; set RESOLVE_LID_TO_PHONE=true in OpenWA');
     }
-    for (const m of messages) await handle(m, req.log);
+    // With an allowlist, everyone else's chats (friends writing to a personal number) never reach the bot.
+    const allowTo = config.openwa?.allowTo;
+    for (const m of messages) {
+      if (allowTo && !allowTo.has(m.phone)) continue;
+      await handle(m, req.log);
+    }
     return { ok: true };
   });
 };

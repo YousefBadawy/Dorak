@@ -91,7 +91,13 @@ OPENWA_URL=http://openwa:2785         # the gateway's root URL, no /api
 OPENWA_API_KEY=<operator key>
 OPENWA_SESSION_ID=<session id>
 OPENWA_WEBHOOK_SECRET=<the secret from step 3>
+OPENWA_ALLOW_TO=+2010XXXXXXXX,+2011XXXXXXXX   # the trial patients and staff
 ```
+
+**`OPENWA_ALLOW_TO` matters, especially on a number that is also someone's personal WhatsApp.**
+Messages from anyone not on it are ignored (friends and family never get bot replies), and
+nothing is sent to them. Outside production it always applies, with `ADMIN_PHONES` added. That
+way the demo patients and test numbers in development never message real people.
 
 Restart the API. The log says `WhatsApp: openwa` and prints a trial warning.
 

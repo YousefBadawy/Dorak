@@ -36,7 +36,7 @@ export interface Config {
     graphVersion: string;
   };
   /** Trial only (WA_PROVIDER=openwa): a self-hosted OpenWA gateway. */
-  openwa?: { url: string; apiKey: string; sessionId: string; webhookSecret?: string; minGapMs: number };
+  openwa?: { url: string; apiKey: string; sessionId: string; webhookSecret?: string; minGapMs: number; allowTo?: Set<string> };
   sms: { provider: 'none' | 'console' | 'twilio'; twilioSid?: string; twilioToken?: string; twilioFrom?: string };
   fcmServiceAccount?: string;
   serveWeb: boolean;
@@ -123,7 +123,15 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
         problems.push('WA_PROVIDER=openwa is an unofficial gateway (ban risk); set ALLOW_UNOFFICIAL_WHATSAPP=true to run a trial with it');
       }
     }
-    if (url && apiKey && sessionId) cfg.openwa = { url, apiKey, sessionId, webhookSecret, minGapMs: num(env.OPENWA_MIN_GAP_MS, 1500) };
+    // Who may get messages. Outside production always restricted (to OPENWA_ALLOW_TO plus ADMIN_PHONES),
+    // so demo patients and typed test numbers never reach real people from the linked account.
+    // In production it is optional: set it to keep a trial to its patients.
+    const listed = list(env.OPENWA_ALLOW_TO).map((p) => normalizePhone(p));
+    if (listed.some((p) => !p)) problems.push('OPENWA_ALLOW_TO must be a comma-separated list of phone numbers');
+    const allow = new Set(listed.filter((p): p is string => Boolean(p)));
+    if (!isProd) cfg.adminPhones.forEach((p) => allow.add(p));
+    const allowTo = !isProd || allow.size ? allow : undefined;
+    if (url && apiKey && sessionId) cfg.openwa = { url, apiKey, sessionId, webhookSecret, minGapMs: num(env.OPENWA_MIN_GAP_MS, 1500), allowTo };
   } else if (provider !== 'mock') {
     problems.push('WA_PROVIDER must be cloud, openwa or mock');
   }

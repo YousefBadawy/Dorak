@@ -48,6 +48,13 @@ export interface OpenWaEnv {
   sessionId: string;
   /** Minimum gap between two sends, to look less like a bot to WhatsApp. */
   minGapMs?: number;
+  /**
+   * When set, only these phones (E.164) get messages; the rest are logged and dropped. Keeps a
+   * trial to its patients, and keeps dev data (demo patients, typed test numbers) from messaging
+   * real strangers from the linked account.
+   */
+  allowTo?: Set<string>;
+  log?: (line: string) => void;
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -95,14 +102,23 @@ export const openwaWhatsApp = (env: OpenWaEnv): WhatsApp => {
     if (menus.size > MAX_MENUS) menus.delete(menus.keys().next().value!);
   };
 
+  const log = env.log ?? console.log;
+  const allowed = (phone: string) => !env.allowTo || env.allowTo.has(`+${digits(phone)}`);
+
   return {
     name: 'openwa',
     send: async (n: Notice, { from }) => {
       const buttons = n.buttons ?? [];
-      await sendText(from || env.sessionId, n.phone, buttons.length ? menuText(n.text, buttons) : n.text);
+      const text = buttons.length ? menuText(n.text, buttons) : n.text;
+      if (!allowed(n.phone)) {
+        log(`[whatsapp:openwa] not on OPENWA_ALLOW_TO, not sent → ${n.phone}: ${text.replace(/\n+/g, ' ')}`);
+        return;
+      }
+      await sendText(from || env.sessionId, n.phone, text);
       remember(n.phone, buttons);
     },
     sendAuthCode: async (phone, code) => {
+      if (!allowed(phone)) return false; // falls back to SMS (or the on-screen code in development)
       await sendText(env.sessionId, phone, `Your Dorak code is ${code}. It expires in 5 minutes. Do not share it.\nكود دورك: ${code}`);
       return true;
     },

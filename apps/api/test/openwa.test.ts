@@ -7,7 +7,11 @@ import { ADMIN, makeApp } from './helpers';
 const SECRET = 'openwa-test-secret-123456';
 const SESSION = '8f3c2b1a-9d4e-4c7a-8b2f-1e6d5a4c3b2a';
 const ALL_DAY = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: '00:00', end: '00:00' }));
-const OPENWA_ENV = { WA_PROVIDER: 'openwa', OPENWA_URL: 'http://openwa.test:2785', OPENWA_API_KEY: 'owa_test', OPENWA_SESSION_ID: 'dorak-own', OPENWA_WEBHOOK_SECRET: SECRET };
+const TRIAL_PHONES = '+201005555555,+201006666666,+201007777777,+201004444444';
+const OPENWA_ENV = {
+  WA_PROVIDER: 'openwa', OPENWA_URL: 'http://openwa.test:2785', OPENWA_API_KEY: 'owa_test', OPENWA_SESSION_ID: 'dorak-own',
+  OPENWA_WEBHOOK_SECRET: SECRET, OPENWA_ALLOW_TO: TRIAL_PHONES,
+};
 
 /** A fake OpenWA server: records every send-text call. */
 const fakeOpenWa = () => {
@@ -49,6 +53,22 @@ describe('OpenWA adapter', () => {
     expect(adapter.buttonFor!('+201001234567', '1')).toBeUndefined();
   });
 
+  it('with an allowlist, only messages the listed phones', async () => {
+    const lines: string[] = [];
+    const { calls } = fakeOpenWa();
+    const fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url, key: null, chatId: JSON.parse(String(init.body)).chatId, text: '' });
+      return new Response('{}', { status: 201 });
+    }) as unknown as typeof globalThis.fetch;
+    const adapter = openwaWhatsApp({ url: 'http://x', apiKey: 'k', sessionId: 's', minGapMs: 0, fetch, allowTo: new Set(['+201001234567']), log: (l) => lines.push(l) });
+    await adapter.send({ phone: '+201234445556', name: 'Demo', text: 'Will you make it?', channel: 'whatsapp' }, {});
+    expect(await adapter.sendAuthCode('+201234445556', '111111')).toBe(false);
+    expect(calls).toHaveLength(0);
+    expect(lines[0]).toMatch(/not sent/);
+    await adapter.send({ phone: '+201001234567', name: 'Trial', text: 'hi', channel: 'whatsapp' }, {});
+    expect(calls).toHaveLength(1);
+  });
+
   it('sends login codes from Dorak\'s own session', async () => {
     const { calls, adapter } = fakeOpenWa();
     expect(await adapter.sendAuthCode('+201001234567', '123456')).toBe(true);
@@ -78,6 +98,12 @@ describe('OpenWA configuration', () => {
     expect(() => loadConfig({ ...PROD, ...OPENWA_ENV })).toThrow(/ALLOW_UNOFFICIAL_WHATSAPP/);
     expect(() => loadConfig({ ...PROD, ...OPENWA_ENV, OPENWA_WEBHOOK_SECRET: '', ALLOW_UNOFFICIAL_WHATSAPP: 'true' })).toThrow(/OPENWA_WEBHOOK_SECRET/);
     expect(loadConfig({ ...PROD, ...OPENWA_ENV, ALLOW_UNOFFICIAL_WHATSAPP: 'true' }).openwa?.sessionId).toBe('dorak-own');
+    // Outside production the allowlist always applies (listed phones plus admins); in production only when set.
+    const dev = loadConfig({ ...OPENWA_ENV, OPENWA_ALLOW_TO: '01001234567', ADMIN_PHONES: '01159999999' }).openwa!.allowTo!;
+    expect([...dev].sort()).toEqual(['+201001234567', '+201159999999']);
+    expect(loadConfig({ ...OPENWA_ENV, OPENWA_ALLOW_TO: '' }).openwa!.allowTo!.size).toBe(0);
+    expect(loadConfig({ ...PROD, ...OPENWA_ENV, OPENWA_ALLOW_TO: '', ALLOW_UNOFFICIAL_WHATSAPP: 'true' }).openwa!.allowTo).toBeUndefined();
+    expect(() => loadConfig({ ...OPENWA_ENV, OPENWA_ALLOW_TO: 'not-a-phone' })).toThrow(/OPENWA_ALLOW_TO/);
     expect(() => loadConfig({ WA_PROVIDER: 'cloud' })).toThrow(/WA_TOKEN/);
     expect(() => loadConfig({ WA_PROVIDER: 'telegram' })).toThrow(/WA_PROVIDER/);
   });
@@ -149,6 +175,14 @@ describe('OpenWA webhook', () => {
     expect((await post(delivery('201007777777', 'hello', { session: 'someone-else' }))).statusCode).toBe(200);
     await settle();
     expect(wa.calls.length).toBe(before);
+  });
+
+  it('ignores chats from anyone not on the allowlist', async () => {
+    const before = wa.calls.length;
+    expect((await post(delivery('201008888888', 'عايز احجز'))).statusCode).toBe(200);
+    await settle();
+    expect(wa.calls.length).toBe(before);
+    expect(t.whatsappSent.some((n) => n.phone === '+201008888888')).toBe(false);
   });
 });
 
