@@ -75,6 +75,7 @@ const users = (db: Db) => ({
 type ProfileRow = {
   id: string; name: string; phone: string | null; birth_year: number | null; sex: 'female' | 'male' | null; blood_type: string | null;
   allergies: string[] | null; conditions: string[] | null; medications: string[] | null; emergency_contact: string | null;
+  vitals: Profile['vitals'] | null; reminders: Profile['reminders'] | null;
 };
 type FamilyRow = { id: string; name: string; relation: string; birth_year: number | null; allergies: string[]; conditions: string[] };
 type PaperRow = { id: string; kind: Paper['kind']; title: string; date: string; for_name: string };
@@ -92,13 +93,13 @@ const toVisit = (r: VisitRow): VisitRecord => ({
 });
 
 export type ProfilePatch = Partial<Pick<Profile,
-  'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact'>>;
+  'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact' | 'vitals' | 'reminders'>>;
 
 const profiles = (db: Db) => ({
   /** The whole profile in the engine's shape (id = user id). */
   load: async (userId: string, visitLimit = 50): Promise<Profile | undefined> => {
     const r = await db.one<ProfileRow>(
-      `SELECT u.id, u.name, u.phone, p.birth_year, p.sex, p.blood_type, p.allergies, p.conditions, p.medications, p.emergency_contact
+      `SELECT u.id, u.name, u.phone, p.birth_year, p.sex, p.blood_type, p.allergies, p.conditions, p.medications, p.emergency_contact, p.vitals, p.reminders
        FROM users u LEFT JOIN patient_profiles p ON p.user_id = u.id
        WHERE u.id = $1 AND u.deleted_at IS NULL`,
       [userId],
@@ -123,6 +124,8 @@ const profiles = (db: Db) => ({
       conditions: r.conditions ?? [],
       medications: r.medications ?? [],
       emergencyContact: opt(r.emergency_contact),
+      vitals: r.vitals ?? [],
+      reminders: r.reminders ?? [],
       family: family.map(toFamily),
       papers: papers.map(toPaper),
       visits: visits.map(toVisit),
@@ -140,6 +143,8 @@ const profiles = (db: Db) => ({
     if ('conditions' in p) cols.push(['conditions', json(p.conditions ?? [])]);
     if ('medications' in p) cols.push(['medications', json(p.medications ?? [])]);
     if ('emergencyContact' in p) cols.push(['emergency_contact', p.emergencyContact ?? null]);
+    if ('vitals' in p) cols.push(['vitals', json(p.vitals ?? [])]);
+    if ('reminders' in p) cols.push(['reminders', json(p.reminders ?? [])]);
     if (!cols.length) return;
     const set = cols.map(([c], i) => `${c} = $${i + 2}`).join(', ');
     await db.query(`UPDATE patient_profiles SET ${set}, updated_at = now() WHERE user_id = $1`, [userId, ...cols.map(([, v]) => v)]);

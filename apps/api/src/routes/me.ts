@@ -6,6 +6,24 @@ import { HttpError, parse, requireUser, type AppCtx } from '../http';
 const str = (max: number) => z.string().trim().max(max);
 const list = z.array(str(80).min(1)).max(50);
 const year = z.number().int().min(1900).max(2100);
+const rid = z.string().trim().min(1).max(40);
+const vital = z.object({
+  id: rid,
+  kind: z.enum(['bp', 'pulse', 'temp', 'sugar', 'weight', 'spo2']),
+  value: z.number().min(0).max(1000),
+  value2: z.number().min(0).max(400).optional(),
+  at: z.number().int().min(0),
+  forName: str(80).optional(),
+}).strict();
+const reminder = z.object({
+  id: rid,
+  name: str(80).min(1),
+  dose: str(60),
+  times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(8),
+  forName: str(80).optional(),
+  taken: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)).max(60),
+  active: z.boolean(),
+}).strict();
 
 const profilePatch = z
   .object({
@@ -17,6 +35,8 @@ const profilePatch = z
     conditions: list,
     medications: list,
     emergencyContact: str(120).nullable(),
+    vitals: z.array(vital).max(300),
+    reminders: z.array(reminder).max(30),
   })
   .partial()
   .strict();

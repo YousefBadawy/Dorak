@@ -27,14 +27,14 @@ const TEXT = {
   en: {
     title: 'Who do you need to see?', search: 'Doctor, specialty or area', today: 'Today', any: 'Any day',
     live: 'Your visit is live', track: 'Track my turn', listToday: 'Seeing patients today', listAll: 'All doctors',
-    again: 'Book again', wait: 'min wait', noLine: 'no line', opens: 'next', nextDay: 'next open', noHours: 'no hours',
+    again: 'Book again', perVisit: '~{n} min per visit', videoToo: 'Video visits', wait: 'min wait', noLine: 'no line', opens: 'next', nextDay: 'next open', noHours: 'no hours',
     in: 'Doctor is in', late: 'Running {n} min late', visits: 'Visits {r}', none: 'No doctor matches that.',
     noneToday: 'No doctor is seeing patients today.', otherDays: 'Show other days ({n})', clear: 'Clear search', count: '{n} doctors',
   },
   ar: {
     title: 'عايز تكشف عند مين؟', search: 'دكتور أو تخصص أو منطقة', today: 'النهارده', any: 'أي يوم',
     live: 'كشفك شغّال', track: 'تابع دورك', listToday: 'بيكشفوا النهارده', listAll: 'كل الدكاترة',
-    again: 'احجز تاني', wait: 'دقيقة انتظار', noLine: 'مفيش دور', opens: 'أقرب ميعاد', nextDay: 'أقرب يوم', noHours: 'مفيش مواعيد',
+    again: 'احجز تاني', perVisit: '~{n} دقيقة للكشف', videoToo: 'كشف أونلاين', wait: 'دقيقة انتظار', noLine: 'مفيش دور', opens: 'أقرب ميعاد', nextDay: 'أقرب يوم', noHours: 'مفيش مواعيد',
     in: 'الدكتور موجود', late: 'متأخر {n} دقيقة', visits: 'الكشف {r}', none: 'مفيش دكتور بالاسم ده.',
     noneToday: 'مفيش دكاترة بيكشفوا النهارده.', otherDays: 'اعرض باقي الأيام ({n})', clear: 'امسح البحث', count: '{n} دكتور',
   },
@@ -239,6 +239,10 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
         <strong className="display ellipsis" style={{ display: 'block', fontSize: 17 }}>{c.doctor.name}</strong>
         <span className="ellipsis" style={{ display: 'block', fontSize: 13, color: 'var(--muted)' }}>
           {c.doctor.specialty} · {c.area}{c.doctor.rating > 0 ? <> · <span className="num">★ {c.doctor.rating}</span></> : null}
+        </span>
+        <span className="row" style={{ gap: 10, marginTop: 5, fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
+          {live && <span className="row" style={{ gap: 4 }}><Icon name="timer" size={14} />{tx('perVisit', { n: live.avgVisitMin })}</span>}
+          <span className="row" style={{ gap: 4 }}><Icon name="video" size={14} />{tx('videoToo')}</span>
         </span>
         {status && <span className="strip" style={{ marginTop: 5, fontSize: 12.5 }}><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} /><span className="ellipsis">{status.text}</span></span>}
       </span>

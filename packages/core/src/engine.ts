@@ -208,21 +208,24 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
   const e = newEntry(c, p, {
     name: cmd.forName || p.name, phone: p.phone, source: cmd.source, rangeId: cmd.rangeId, reason: cmd.reason, note: cmd.note ?? '',
   });
+  if (cmd.mode === 'video') e.mode = 'video';
   insertByRange(c, e);
   c.entryId = e.id;
   const r = avail.range;
   tellEntry(
     c,
     e,
-    `Booked: ${e.name} with ${c.s.doctor.name}, ${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label} (~${e.expectedMin} min). ` +
-      `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`,
+    `Booked: ${e.name} with ${c.s.doctor.name}, ${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label} (~${e.expectedMin} min)${e.mode === 'video' ? ', by video call' : ''}. ` +
+      (e.mode === 'video'
+        ? `We'll message you before your turn; join the call from the app when it's your turn. Live place in line: ${liveLink(e)}`
+        : `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`),
     undefined,
     cmd.source === 'whatsapp' ? 'assistant' : 'system',
   );
   if (cmd.source === 'app') {
     pushMessage(c, {
       phone: p.phone, name: e.name, direction: 'in', channel: 'app', by: 'patient', entryId: e.id, read: false,
-      text: `Booked ${fmtRange(r, tz(c))} · ${REASONS[e.reason].label}${e.note ? ` · “${e.note}”` : ''}`,
+      text: `Booked ${fmtRange(r, tz(c))} · ${REASONS[e.reason].label}${e.mode === 'video' ? ' · video' : ''}${e.note ? ` · “${e.note}”` : ''}`,
     });
   }
   log(c, `#${e.token} ${e.name} booked (${cmd.source}) ${fmtRange(r, tz(c))}`);

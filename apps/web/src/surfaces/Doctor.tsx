@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile } from '@dorak/core';
+import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile, type VitalReading } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Toast } from '../lib/ui';
+import { videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
 /**
  * The doctor's phone, glanced at between patients. Who is in the room (allergies in solid coral,
@@ -45,7 +46,7 @@ const txFor = (i: I18n): Tx => (k, vars) => {
 /** Health facts about the person being seen (patient or a family member). */
 const healthOf = (s: ClinicState, e: Entry) => {
   const p: Profile | undefined = s.patients[e.patientId];
-  if (!p) return { age: undefined, allergies: [] as string[], conditions: [] as string[], visits: 0 };
+  if (!p) return { age: undefined, allergies: [] as string[], conditions: [] as string[], visits: 0, vitals: [] as VitalReading[] };
   const fam = p.family.find((f) => f.name === e.name);
   const self = p.name === e.name;
   const birth = fam ? fam.birthYear : self ? p.birthYear : undefined;
@@ -55,6 +56,9 @@ const healthOf = (s: ClinicState, e: Entry) => {
     allergies: fam ? fam.allergies ?? [] : self ? p.allergies : [],
     conditions: fam ? fam.conditions ?? [] : self ? p.conditions : [],
     visits: p.visits.filter((v) => v.forName === e.name).length,
+    // latest home reading of each kind, for this exact person
+    vitals: VITALS.map((k) => [...(p.vitals ?? [])].reverse().find((v) => v.kind === k.kind && (fam ? v.forName === e.name : self ? !v.forName : false)))
+      .filter((v): v is VitalReading => !!v),
   };
 };
 
@@ -181,6 +185,19 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
                 {h.conditions.map((c) => <span key={c} className="pill pill-amber" dir="auto">{c}</span>)}
               </div>
               {cur.note && <div dir="auto" style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 12px', fontSize: 14 }}>“{cur.note}”</div>}
+              {h.vitals.length > 0 && (
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }} aria-label={i.lang === 'ar' ? 'قياسات البيت' : 'Home readings'}>
+                  {h.vitals.map((v) => {
+                    const st = vitalStatus(v);
+                    const meta = VITALS.find((k) => k.kind === v.kind);
+                    return (
+                      <span key={v.id} className={`pill ${st === 'high' ? 'pill-coral' : st === 'low' ? 'pill-amber' : 'pill-grey'}`}>
+                        {meta && <Icon name={meta.icon} size={13} weight="fill" />}<span className="num">{vitalText(v)}</span> {meta?.unit}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
               <div>
                 <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
                   <span className="num" style={{ color: over ? 'var(--coral-text)' : '#fff' }}>{tx('inRoom', { n: Math.floor(elapsed) })}</span>
@@ -200,6 +217,11 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         </section>
       )}
 
+      {cur?.mode === 'video' && (
+        <a className="btn btn-lg btn-block btn-primary" href={videoUrl(cur)} target="_blank" rel="noreferrer" style={{ fontSize: 16 }}>
+          <Icon name="video" size={20} weight="fill" />{i.lang === 'ar' ? `ابدأ مكالمة الفيديو مع ${cur.name.split(' ')[0]}` : `Start video call with ${cur.name.split(' ')[0]}`}
+        </a>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
         <button className={`btn btn-lg ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
           <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}

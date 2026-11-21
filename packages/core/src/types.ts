@@ -65,7 +65,38 @@ export interface Profile {
   family: FamilyMember[];
   papers: Paper[];
   visits: VisitRecord[];
+  /** Home readings the patient logs (blood pressure, sugar, ...), newest last. */
+  vitals?: VitalReading[];
+  /** Daily medicine reminders. */
+  reminders?: MedReminder[];
 }
+
+export type VitalKind = 'bp' | 'pulse' | 'temp' | 'sugar' | 'weight' | 'spo2';
+export interface VitalReading {
+  id: string;
+  kind: VitalKind;
+  /** bp: systolic; pulse bpm; temp °C; sugar mg/dL; weight kg; spo2 %. */
+  value: number;
+  /** bp: diastolic. */
+  value2?: number;
+  at: number; // epoch ms
+  forName?: string;
+}
+
+export interface MedReminder {
+  id: string;
+  name: string;
+  dose: string;
+  /** Local clock times, "HH:MM". */
+  times: string[];
+  forName?: string;
+  /** Doses marked taken, as "YYYY-MM-DDTHH:MM" keys (latest 60). */
+  taken: string[];
+  active: boolean;
+}
+
+/** Where the visit happens. Video visits wait in the same line; the call opens when it's their turn. */
+export type VisitMode = 'clinic' | 'video';
 
 export interface Entry {
   id: string;
@@ -84,6 +115,7 @@ export interface Entry {
   urgent: boolean;
   asked: { check?: boolean; next?: boolean };
   liveCode: string;
+  mode?: VisitMode;
   times: { booked: number; checkedIn?: number; called?: number; finished?: number };
 }
 
@@ -203,7 +235,7 @@ export interface Notice {
 }
 
 export type Command =
-  | { type: 'book'; patientId?: string; name?: string; phone?: string; forName?: string; rangeId: string; reason: Reason; note?: string; source: Source }
+  | { type: 'book'; patientId?: string; name?: string; phone?: string; forName?: string; rangeId: string; reason: Reason; note?: string; source: Source; mode?: VisitMode }
   | { type: 'cancel'; entryId: string }
   | { type: 'walkIn'; name: string; phone?: string; reason: Reason; note?: string }
   | { type: 'urgent'; name: string; phone?: string; note?: string }

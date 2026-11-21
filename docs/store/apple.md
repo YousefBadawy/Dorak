@@ -13,7 +13,7 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 |---|---|---|---|---|
 | Contact Info → Name | Yes | App Functionality | Yes | No |
 | Contact Info → Phone Number | Yes | App Functionality | Yes | No |
-| Health & Fitness → Health | Yes (allergies, conditions, medications, visit reason; optional) | App Functionality | Yes | No |
+| Health & Fitness → Health | Yes (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason; optional) | App Functionality | Yes | No |
 | User Content → Other User Content | Yes (family members, paper titles, messages to the clinic) | App Functionality | Yes | No |
 | Identifiers → Device ID | Yes (push token, when notifications are allowed) | App Functionality | Yes | No |
 

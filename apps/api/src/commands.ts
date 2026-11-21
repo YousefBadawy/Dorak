@@ -39,6 +39,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('book'), patientId: id.optional(), name: text(80).optional(), phone: phone.optional(), forName: text(80).optional(),
     rangeId: id, reason, note: text(280).optional(), source: z.enum(['app', 'whatsapp', 'walkin', 'desk']),
+    mode: z.enum(['clinic', 'video']).optional(),
   }),
   z.object({ type: z.literal('cancel'), entryId: id }),
   z.object({ type: z.literal('walkIn'), name: text(80).min(1), phone: phone.optional(), reason, note: text(280).optional() }),
@@ -91,7 +92,7 @@ export const authorize = (
   if (!ctx.userId || !PATIENT_CMDS.includes(cmd.type)) return { error: 'forbidden' };
   if (cmd.type === 'book') {
     return {
-      cmd: { type: 'book', patientId: ctx.userId, forName: cmd.forName, rangeId: cmd.rangeId, reason: cmd.reason, note: cmd.note, source: 'app' },
+      cmd: { type: 'book', patientId: ctx.userId, forName: cmd.forName, rangeId: cmd.rangeId, reason: cmd.reason, note: cmd.note, source: 'app', mode: cmd.mode },
     };
   }
   if ('entryId' in cmd) {

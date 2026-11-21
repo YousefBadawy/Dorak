@@ -24,6 +24,15 @@ describe('booking', () => {
     expect(r.state.messages.some((m) => m.channel === 'app' && m.direction === 'in' && m.entryId === r.entryId)).toBe(true);
   });
 
+  it('books a video visit in the same line and says so', () => {
+    const r = apply(fresh(), { type: 'book', patientId: 'p-laila', rangeId: 'r1', reason: 'followup', source: 'app', mode: 'video' }, T0);
+    expect(r.ok).toBe(true);
+    const e = r.state.entries[r.entryId!]!;
+    expect(e.mode).toBe('video');
+    expect(r.state.order).toContain(e.id);
+    expect(r.notices[0]!.text).toContain('video call');
+  });
+
   it('keeps the buffer free: a range is full before its full hour is sold', () => {
     let s = fresh();
     // r1 already holds 8 + 15 + 6 = 29 of 50 bookable minutes (60 minus a 10-minute buffer)

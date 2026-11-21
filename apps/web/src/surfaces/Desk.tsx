@@ -363,6 +363,7 @@ const Alerts = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send;
 // ---------------------------------------------------------------- now with doctor
 
 const NowCard = ({ s, now, send, tx, onWalkIn, onUrgent }: { s: ClinicState; now: number; send: Send; tx: Tx; onWalkIn: () => void; onUrgent: () => void }) => {
+  const i = useT();
   const cur = s.nowId ? s.entries[s.nowId] : undefined;
   const elapsed = cur?.times.called ? Math.max(0, Math.round((now - cur.times.called) / 60_000)) : 0;
   const over = cur ? elapsed - Math.round(cur.expectedMin) : 0;
@@ -383,6 +384,7 @@ const NowCard = ({ s, now, send, tx, onWalkIn, onUrgent }: { s: ClinicState; now
             <>
               <div className="row" style={{ marginTop: 6, flexWrap: 'wrap', gap: 6 }}>
                 <ReasonChip reason={cur.reason} min={cur.expectedMin} />
+                {cur.mode === 'video' && <span className="pill pill-blue row" style={{ gap: 4 }}><Icon name="video" size={13} weight="fill" />{i.lang === 'ar' ? 'فيديو' : 'Video'}</span>}
                 <span className={`pill num ${over > 0 ? 'pill-coral' : 'pill-grey'}`}>{tx('inRoom', { n: elapsed })}{over > 0 ? ` · ${tx('over', { n: over })}` : ''}</span>
               </div>
               <div style={{ height: 6, borderRadius: 999, background: 'var(--surface-2)', marginTop: 10, overflow: 'hidden' }} aria-hidden="true">
@@ -443,6 +445,7 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 15 }} dir="auto">{e.name}</strong>
                   <SourceChip source={e.source} tx={tx} />
+                  {e.mode === 'video' && <span className="pill pill-blue row" style={{ gap: 4 }}><Icon name="video" size={13} weight="fill" />{i.lang === 'ar' ? 'فيديو' : 'Video'}</span>}
                   <ReasonChip reason={e.reason} min={e.expectedMin} />
                   <StatusChip e={e} tx={tx} />
                   {e.pushes > 0 && <span className="pill pill-amber num">{tx('pushed', { n: e.pushes })}</span>}

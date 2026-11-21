@@ -6,6 +6,9 @@ import {
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
+import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { scheduleReminders } from '../lib/reminders';
+import type { VisitMode } from '@dorak/core';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -13,7 +16,7 @@ import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
  * before anything else. Arabic first; layouts mirror with dir="rtl".
  */
 
-type Tab = 'home' | 'book' | 'visit' | 'updates' | 'profile';
+type Tab = 'home' | 'book' | 'visit' | 'health' | 'updates' | 'profile';
 
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
@@ -26,6 +29,8 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const meApi = useMe();
   const net = useConnection();
   const [tab, setTab] = useState<Tab>('home');
+  const [bookMode, setBookMode] = useState<VisitMode>('clinic');
+  const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
@@ -56,10 +61,11 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   };
 
   const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} onChangeClinic={onChangeClinic} />,
-    book: <Book s={s} me={me} now={now} back={() => setTab('home')} send={send}
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} />,
+    book: <Book s={s} me={me} now={now} mode={bookMode} back={() => setTab('home')} send={send}
       onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
+    health: <HealthScreen me={me} save={saveProfile} />,
     updates: <Updates s={s} me={me} entry={active} send={send} />,
     profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
   }[tab];
@@ -70,13 +76,14 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
 
 const TabBar = ({ tab, go, live, unread }: { tab: Tab; go: (t: Tab) => void; live: boolean; unread: number }) => {
   const { t } = useT();
-  const items: [Tab, string, IconName][] = [['home', t('tab.home'), 'home'], ['visit', t('tab.visit'), 'pulse'], ['updates', t('tab.updates'), 'bell'], ['profile', t('tab.profile'), 'user']];
+  const hx = useHx();
+  const items: [Tab, string, IconName][] = [['home', t('tab.home'), 'home'], ['visit', t('tab.visit'), 'pulse'], ['health', hx('tab'), 'heartbeat'], ['updates', t('tab.updates'), 'bell'], ['profile', t('tab.profile'), 'user']];
   return (
     <nav className="dk-tabbar" aria-label="Main">
       {items.map(([id, label, icon]) => (
         <button key={id} className="dk-tab" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
           <span style={{ position: 'relative', display: 'flex' }}>
-            <Icon name={icon} size={22} />
+            <Icon name={icon} size={24} weight={tab === id ? 'fill' : 'regular'} />
             {id === 'visit' && live && <span className="live-dot" style={{ position: 'absolute', top: -2, insetInlineEnd: -6 }} />}
             {id === 'updates' && unread > 0 && (
               <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -10, background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
@@ -104,16 +111,19 @@ const aheadText = (n: number, i: I18n) => (n === 0 ? i.t('board.ahead0') : n ===
  * LEAVE HOME | YOUR TURN. The two answers a waiting patient needs, in the biggest type on screen.
  * Leave-home time assumes the clinic's travel estimate; when we can't know it, that cell says so.
  */
-const TurnCells = ({ s, e, w, now }: { s: ClinicState; e: Entry; w: Wait; now: number }) => {
+const TurnCells = ({ s, e, w, now, video = false }: { s: ClinicState; e: Entry; w: Wait; now: number; video?: boolean }) => {
   const i = useT();
+  const hx = useHx();
   const tz = s.settings.timeZone;
   const here = e.status === 'checked_in' || e.status === 'here_claimed';
   const leave = w.leaveInMin;
   return (
     <div className="board-grid">
       <div className="board-cell">
-        <div className="board-k">{i.t('board.leaveHome')}</div>
-        {here ? (
+        <div className="board-k">{video ? hx('where') : i.t('board.leaveHome')}</div>
+        {video ? (
+          <div className="board-v mint" style={{ fontSize: 22, whiteSpace: 'normal' }}>{hx('fromHome')}</div>
+        ) : here ? (
           <><div className="board-v mint" style={{ fontSize: 22, whiteSpace: 'normal' }}>{i.t('board.youreHere')}</div></>
         ) : leave !== null && leave <= 0 ? (
           <div className="board-v mint">{i.t('board.leaveNow')}</div>
@@ -192,8 +202,12 @@ const greetingKey = () => {
   return h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening';
 };
 
-const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; onChangeClinic?: () => void }) => {
+const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void;
+}) => {
   const i = useT();
+  const hx = useHx();
+  const fmt = useTimeFmt();
   const tz = s.settings.timeZone;
   const w = entry ? waitFor(s, entry.id, now) : null;
   const doc = doctorLine(s, i);
@@ -201,37 +215,61 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
   const next = availability(s, 'followup', now).find((a) => a.canFit);
   const date = new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(now);
   const first = me.name.split(' ')[0] ?? '';
-  const leave = entry && w ? leaveInfo(s, entry, w, now, i) : null;
+  const video = entry?.mode === 'video';
+  const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
+  const avg = s.settings.avgByReason;
+  const avgMin = Math.round((avg.new + avg.followup + avg.results + avg.procedure) / 4);
+  const reminders = me.reminders ?? [];
+  const doses = todaysDoses(reminders);
+  const nextDose = doses.find((d) => d.state === 'due') ?? doses.find((d) => d.state === 'upcoming') ?? doses.find((d) => d.state === 'missed');
+  const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
+
+  const quick: [string, IconName, string, () => void][] = [
+    [hx('quickBook'), 'calendar', 'c-teal', () => book('clinic')],
+    [hx('quickVideo'), 'video', 'c-blue', () => book('video')],
+    [hx('quickMeds'), 'pill', 'c-orange', () => go('health')],
+    [hx('quickVitals'), 'heartbeat', 'c-pink', () => go('health')],
+  ];
 
   return (
     <div className="col ap-page" style={{ gap: 20 }}>
+      <div className="ap-aurora" aria-hidden="true"><span /><span /><span /></div>
       <header className="ap-large">
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="ap-date">{date}</div>
           <h1 className="ap-title">{i.t(greetingKey())}{i.lang === 'ar' ? '، ' : ', '}{first}</h1>
         </div>
         <LangSwitch />
-        <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" /></button>
+        <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" size={22} /></button>
       </header>
 
       {entry && w && entry.status === 'with_doctor' ? (
-        <button className="ap-hero ap-go tap" onClick={() => go('visit')} aria-live="polite">
-          <span className="ap-go-pulse" aria-hidden="true" />
-          <div className="ap-hero-k">{i.t('board.yourTurn')} · {i.t('board.token')} <span className="num">{entry.token}</span></div>
-          <div className="ap-go-title">{i.t('board.goTo', { room: s.settings.room })}</div>
-          <div className="ap-hero-s" style={{ fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: entry.name.split(' ')[0] ?? '' })}</div>
-        </button>
+        video ? (
+          <a className="ap-hero ap-go tap" href={videoUrl(entry)} target="_blank" rel="noreferrer" aria-live="polite">
+            <span className="ap-go-pulse" aria-hidden="true" />
+            <div className="ap-hero-k"><Icon name="video" size={16} weight="fill" /> {hx('videoVisit')} · {i.t('board.token')} <span className="num">{entry.token}</span></div>
+            <div className="ap-go-title">{hx('joinCall')}</div>
+            <div className="ap-hero-s" style={{ fontWeight: 700 }}>{hx('callNow')}</div>
+          </a>
+        ) : (
+          <button className="ap-hero ap-go tap" onClick={() => go('visit')} aria-live="polite">
+            <span className="ap-go-pulse" aria-hidden="true" />
+            <div className="ap-hero-k">{i.t('board.yourTurn')} · {i.t('board.token')} <span className="num">{entry.token}</span></div>
+            <div className="ap-go-title">{i.t('board.goTo', { room: s.settings.room })}</div>
+            <div className="ap-hero-s" style={{ fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: entry.name.split(' ')[0] ?? '' })}</div>
+          </button>
+        )
       ) : entry && w && leave ? (
-        <button className="ap-hero tap" onClick={() => go('visit')} aria-label={`${i.t('board.yourTurn')}: ${aheadText(w.ahead, i)}`}>
+        <button className={`ap-hero tap${video ? ' ap-hero-video' : ''}`} onClick={() => go('visit')} aria-label={`${i.t('board.yourTurn')}: ${aheadText(w.ahead, i)}`}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="ap-hero-k"><span className={`live-dot${doc.dot}`} />{i.t('board.live')} · {entry.name.split(' ')[0]}</span>
+            <span className="ap-hero-k">{video ? <Icon name="video" size={16} weight="fill" /> : <span className={`live-dot${doc.dot}`} />}{video ? hx('videoVisit') : i.t('board.live')} · {entry.name.split(' ')[0]}</span>
             <span className="ap-chip">{i.t('board.token')} <span className="num">{entry.token}</span></span>
           </div>
           <div className="ap-hero-body">
             <TurnRing ahead={w.ahead} size={128} label={aheadText(w.ahead, i)} />
             <div className="col" style={{ gap: 14, minWidth: 0 }}>
               <div>
-                <div className="ap-hero-k">{i.t('board.leaveHome')}</div>
+                <div className="ap-hero-k">{video ? hx('where') : i.t('board.leaveHome')}</div>
                 <div className={`ap-hero-v${leave.small ? ' sm' : ''}`}><time>{leave.v}</time></div>
                 {leave.sub && <div className="ap-hero-s">{leave.sub}</div>}
               </div>
@@ -245,9 +283,9 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
           <div className="ap-hero-foot"><span>{i.t('board.track')}</span><Icon name="right" size={18} /></div>
         </button>
       ) : (
-        <section className="ap-card col" style={{ gap: 14 }}>
+        <section className="ap-card col ap-book-card" style={{ gap: 14 }}>
           <div className="row" style={{ gap: 12 }}>
-            <span className="ap-ico c-teal"><Icon name="clock" size={20} color="#fff" /></span>
+            <span className="ap-ico c-teal" style={{ width: 46, height: 46, borderRadius: 14 }}><Icon name="calendar" size={24} color="#fff" weight="fill" /></span>
             <div className="grow" style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 17 }}>{i.t('home.noVisit')}</div>
               <div style={{ color: 'var(--muted)', fontSize: 14 }}>{next ? i.t('home.nextFree') : i.t('home.full')}</div>
@@ -259,9 +297,53 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
               <div><div className="ap-k">{i.t('board.yourTurn')}</div><div className="ap-v"><time>{i.clock(Math.max(next.estTurn, now), tz)}</time></div><div className="ap-k" style={{ marginTop: 2 }}>{i.t('board.estimate')}</div></div>
             </div>
           )}
-          <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => go('book')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
+          <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => book('clinic')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
         </section>
       )}
+
+      <nav className="ap-quick" aria-label={hx('tab')}>
+        {quick.map(([label, icon, tone, run]) => (
+          <button key={label} className="ap-quick-btn tap" onClick={run}>
+            <span className={`ap-ico ${tone}`} style={{ width: 52, height: 52, borderRadius: 16 }}><Icon name={icon} size={26} color="#fff" weight="fill" /></span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <section className="col" style={{ gap: 10 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{hx('today')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={() => go('health')}>{doses.length ? hx('quickMeds') : hx('addMed')}</button>
+        </div>
+        {nextDose ? (
+          <div className="ap-card" style={{ padding: 6 }}>
+            <DoseRow d={nextDose} fmt={fmt} onToggle={() => {
+              const list = toggleTaken(reminders, nextDose);
+              void save((m) => m.update({ reminders: list })).then((r) => { if (r.ok) void scheduleReminders(list, i.lang); });
+            }} />
+            {doses.length > 1 && <div className="ap-k" style={{ padding: '4px 12px 8px' }}>{doses.filter((d) => d.state === 'taken').length}/{doses.length} · {hx('taken')}</div>}
+          </div>
+        ) : doses.length ? (
+          <div className="ap-card row" style={{ gap: 12 }}><span className="ap-ico c-green"><Icon name="checkCircle" size={22} color="#fff" weight="fill" /></span><strong>{hx('allDone')}</strong></div>
+        ) : (
+          <button className="ap-card row tap" style={{ gap: 14, border: 'none', textAlign: 'start', width: '100%' }} onClick={() => go('health')}>
+            <span className="ap-ico c-orange" style={{ width: 46, height: 46, borderRadius: 14 }}><Icon name="alarm" size={24} color="#fff" weight="fill" /></span>
+            <span className="grow"><strong style={{ display: 'block', fontSize: 16 }}>{hx('setupMeds')}</strong><span style={{ fontSize: 13.5, color: 'var(--muted)' }}>{hx('setupMedsSub')}</span></span>
+            <Icon name="right" size={18} color="var(--muted)" />
+          </button>
+        )}
+        {latest.length > 0 && (
+          <div className="ap-vitals-row">
+            {latest.map(({ v, r }) => r && (
+              <button key={v.kind} className="ap-mini tap" onClick={() => go('health')}>
+                <span className="row" style={{ gap: 6 }}><span className={`ap-ico sm ${v.tone}`}><Icon name={v.icon} size={14} color="#fff" weight="fill" /></span><span className={`vital-st ${vitalStatus(r)}`}>{hx(vitalStatus(r))}</span></span>
+                <span className="ap-v" style={{ fontSize: 20 }}><span className="num">{vitalText(r)}</span></span>
+                <span className="ap-k" style={{ fontSize: 12 }}>{hx(v.kind)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="col" style={{ gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -283,10 +365,11 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
             {([
               [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), 'clock', 'c-teal'],
               [i.t('home.inLine'), String(s.order.length), '', 'family', 'c-blue'],
-              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'file', 'c-orange'],
+              [hx('avgVisit'), String(avgMin), i.t('common.min'), 'timer', 'c-pink'],
+              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'coins', 'c-orange'],
             ] as [string, string, string, IconName, string][]).map(([k, v, unit, icon, tone]) => (
               <div key={k} className="ap-stat">
-                <span className={`ap-ico sm ${tone}`}><Icon name={icon} size={15} color="#fff" /></span>
+                <span className={`ap-ico sm ${tone}`}><Icon name={icon} size={15} color="#fff" weight="fill" /></span>
                 <div className="ap-v" style={{ fontSize: 22 }}><span className="num">{v}</span>{unit && <span className="ap-unit">{unit}</span>}</div>
                 <div className="ap-k">{k}</div>
               </div>
@@ -304,8 +387,12 @@ type Send = ReturnType<typeof useCommand>['send'];
 const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
 const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue', results: 'c-pink', procedure: 'c-orange', urgent: 'c-red' };
 
-const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; back: () => void; onBooked: () => void; send: Send }) => {
+const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; back: () => void; onBooked: () => void; send: Send }) => {
   const i = useT();
+  const hx = useHx();
+  const [mode, setMode] = useState<VisitMode>(initialMode);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [since, setSince] = useState('');
   const tz = s.settings.timeZone;
   const people = [me.name, ...me.family.map((f) => f.name)];
   const [who, setWho] = useState(me.name);
@@ -319,7 +406,10 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
   const submit = async () => {
     if (!chosen || busy) return;
     setBusy(true);
-    const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: note.trim(), source: 'app' });
+    const words = picked.map((id) => COMPLAINTS.find((c) => c.id === id)).filter(Boolean).map((c) => (i.lang === 'ar' ? c!.ar : c!.en));
+    const when = SINCE.find((x) => x.id === since);
+    const fullNote = [words.join(', '), when ? (i.lang === 'ar' ? when.ar : when.en) : '', note.trim()].filter(Boolean).join(' · ').slice(0, 280);
+    const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: fullNote, source: 'app', mode });
     setBusy(false);
     if (r.ok) onBooked();
   };
@@ -336,6 +426,53 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
       </header>
 
       <div className="col" style={{ padding: 16, gap: 24 }}>
+        <section className="col" style={{ gap: 10 }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{hx('where')}</h2>
+          <div className="ap-modes" role="radiogroup" aria-label={hx('where')}>
+            {([['clinic', hx('atClinic'), 'stetho', 'c-teal'], ['video', hx('videoCall'), 'video', 'c-blue']] as [VisitMode, string, IconName, string][]).map(([m, label, icon, tone]) => (
+              <button key={m} className="choice ap-mode" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}>
+                <span className={`ap-ico ${tone}`}><Icon name={icon} size={20} color="#fff" weight="fill" /></span>
+                <strong>{label}</strong>
+                <span className="num" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.doctor.fee} {i.t('common.egp')}</span>
+              </button>
+            ))}
+          </div>
+          {mode === 'video' && <p className="row" style={{ margin: 0, gap: 6, fontSize: 13, color: 'var(--muted)', alignItems: 'flex-start' }}><Icon name="video" size={16} />{hx('videoHint')}</p>}
+        </section>
+
+        <section className="col" style={{ gap: 10 }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{hx('complaint')}</h2>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{hx('complaintHint')}</p>
+          <div className="ap-chips">
+            {COMPLAINTS.map((c) => {
+              const on = picked.includes(c.id);
+              return (
+                <button key={c.id} className="ap-chipbtn" aria-pressed={on} onClick={() => {
+                  const next = on ? picked.filter((x) => x !== c.id) : [...picked, c.id];
+                  setPicked(next);
+                  const reasons = next.map((id) => COMPLAINTS.find((x) => x.id === id)!.reason);
+                  if (reasons.length) setReason(reasons.reduce((a, b) => (expectedFor(s, b) > expectedFor(s, a) ? b : a)));
+                }}>
+                  <Icon name={c.icon} size={17} weight={on ? 'fill' : 'regular'} />{i.lang === 'ar' ? c.ar : c.en}
+                </button>
+              );
+            })}
+          </div>
+          {picked.length > 0 && (
+            <div className="ap-chips rise">
+              {SINCE.map((x) => <button key={x.id} className="ap-chipbtn soft" aria-pressed={since === x.id} onClick={() => setSince(since === x.id ? '' : x.id)}>{i.lang === 'ar' ? x.ar : x.en}</button>)}
+            </div>
+          )}
+          <div className="ap-est" aria-live="polite">
+            <span className="ap-ico c-pink"><Icon name="timer" size={20} color="#fff" weight="fill" /></span>
+            <span className="grow">
+              <span className="ap-k" style={{ display: 'block' }}>{hx('estTitle')} · {i.reason(reason)}</span>
+              <strong key={reason} className="flip-in" style={{ fontSize: 20 }}>{hx('estVal', { n: expectedFor(s, reason) })}</strong>
+              <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('docAvg', { n: Math.round((s.settings.avgByReason.new + s.settings.avgByReason.followup + s.settings.avgByReason.results + s.settings.avgByReason.procedure) / 4) })}</span>
+            </span>
+          </div>
+        </section>
+
         {people.length > 1 && (
           <section className="col" style={{ gap: 10 }}>
             <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.who')}</h2>
@@ -350,7 +487,7 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
         )}
 
         <section className="col" style={{ gap: 10 }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.why')}</h2>
+          <h2 className="kicker" style={{ margin: 0 }}>{hx('visitType')}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
             {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => (
               <button key={r} className="choice col" style={{ gap: 8, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
@@ -403,7 +540,7 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
 
       <footer className="dk-sticky">
         <div style={{ minWidth: 0 }}>
-          <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{who.split(' ')[0]} · {i.reason(reason)}</div>
+          <div className="ellipsis row" style={{ fontSize: 12.5, color: 'var(--muted)', gap: 4 }}>{mode === 'video' && <Icon name="video" size={14} weight="fill" />}{who.split(' ')[0]} · {i.reason(reason)}</div>
           <div className="display num" style={{ fontSize: 20, fontWeight: 800 }}>{s.doctor.fee} <span style={{ fontSize: 12 }}>{i.t('common.egp')}</span></div>
         </div>
         <button className="btn btn-primary btn-lg grow" disabled={!chosen || busy} onClick={submit} aria-busy={busy}>
@@ -418,6 +555,7 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
 
 const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now: number; send: Send; go: (t: Tab) => void }) => {
   const i = useT();
+  const hx = useHx();
   const [confirmCancel, setConfirmCancel] = useState(false);
   if (!entry || entry.status === 'no_show') {
     return (
@@ -454,7 +592,14 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
 
   return (
     <div>
-      {withDoc ? (
+      {withDoc && entry.mode === 'video' ? (
+        <section className="ap-video-now" aria-live="polite">
+          <span className="ap-go-pulse" aria-hidden="true" />
+          <div className="ap-hero-k"><Icon name="video" size={16} weight="fill" /> {hx('videoVisit')} · {i.t('board.token')} {entry.token}</div>
+          <div className="display" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.05, margin: '10px 0 6px' }}>{hx('callNow')}</div>
+          <a className="btn btn-lg btn-block ap-join" href={videoUrl(entry)} target="_blank" rel="noreferrer"><Icon name="video" size={22} weight="fill" />{hx('joinCall')}</a>
+        </section>
+      ) : withDoc ? (
         <section style={{ background: 'var(--mint)', color: 'var(--on-fill)', padding: '60px 20px 28px' }} aria-live="polite">
           <div className="kicker" style={{ color: 'var(--on-fill)', opacity: 0.85 }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
           <div className="display" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, marginTop: 10 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
@@ -473,7 +618,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             </span>
           </div>
           {entry.lateMoves > 0 && <div className="strip late" style={{ marginTop: 12 }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
-          {w && <div className="board" style={{ marginTop: 18 }}><TurnCells s={s} e={entry} w={w} now={now} />
+          {w && <div className="board" style={{ marginTop: 18 }}><TurnCells s={s} e={entry} w={w} now={now} video={entry.mode === 'video'} />
             <div className="board-s" style={{ padding: '0 16px 12px' }}><time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></div>
           </div>}
           <div className="flaps" style={{ marginTop: 12 }} aria-hidden="true">
@@ -503,7 +648,17 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
           </section>
         )}
 
-        {(entry.status === 'booked' || entry.status === 'coming') && (
+        {entry.mode === 'video' && !withDoc && (
+          <>
+            <a className={`btn btn-lg btn-block ap-join${w && w.ahead <= 1 ? '' : ' wait'}`} href={w && w.ahead <= 1 ? videoUrl(entry) : undefined} target="_blank" rel="noreferrer" aria-disabled={!(w && w.ahead <= 1)}>
+              <Icon name="video" size={20} weight="fill" />{w && w.ahead <= 1 ? hx('joinCall') : hx('joinSoon')}
+            </a>
+            {(entry.status === 'booked' || entry.status === 'coming') && (
+              <button className="btn btn-ghost btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}><Icon name="check" size={18} />{hx('ready')}</button>
+            )}
+          </>
+        )}
+        {entry.mode !== 'video' && (entry.status === 'booked' || entry.status === 'coming') && (
           <>
             <button className="btn btn-ink btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}>
               <Icon name="pin" size={18} /> {i.t('visit.here')}

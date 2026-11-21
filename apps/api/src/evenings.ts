@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
-  addDays, apply, createEvening, dayKey, rangesFor, type ClinicState, type Command, type Entry, type Notice, type Result,
+  addDays, apply, createEvening, dayKey, rangesFor, type ClinicState, type Command, type Entry, type Notice, type Profile, type Result,
 } from '@dorak/core';
 import type { Db } from './db/client';
 import { isUuid, makeRepos, type ClinicRecord, type Repos } from './db/repos';
@@ -98,11 +98,23 @@ export const eveningService = (deps: {
     return row;
   };
 
+  /**
+   * The clinic's copy of a profile: medicine reminders stay with the patient, and of the home
+   * vitals only the last three readings of each kind travel (enough for the doctor to see a trend).
+   */
+  const forClinic = (p: Profile): Profile => {
+    const { reminders: _private, ...rest } = p;
+    const vitals = p.vitals ?? [];
+    const kinds = [...new Set(vitals.map((v) => v.kind))];
+    return { ...rest, vitals: kinds.flatMap((k) => vitals.filter((v) => v.kind === k).slice(-3)) };
+  };
+
   /** Put the database profiles of the patients a command mentions into the state. */
   const preloadPatients = async (r: Repos, state: ClinicState, cmd: Command) => {
     const put = async (userId: string) => {
-      const p = await r.profiles.load(userId, 20);
-      if (!p) return;
+      const loaded = await r.profiles.load(userId, 20);
+      if (!loaded) return;
+      const p = forClinic(loaded);
       // Drop stale copies of the same phone (e.g. an engine-made id from before they signed up).
       for (const [id, other] of Object.entries(state.patients)) if (id !== p.id && p.phone && other.phone === p.phone) delete state.patients[id];
       state.patients[p.id] = p;

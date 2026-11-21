@@ -228,4 +228,12 @@ CREATE TABLE webhook_events (
 );
 `,
   },
+  {
+    id: 2,
+    name: 'patient_vitals_and_reminders',
+    sql: `
+ALTER TABLE patient_profiles ADD COLUMN vitals JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE patient_profiles ADD COLUMN reminders JSONB NOT NULL DEFAULT '[]';
+`,
+  },
 ];

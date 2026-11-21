@@ -60,9 +60,13 @@ export const clinicPulse = (state: ClinicState, now: number) => {
   const queuedMin = state.order.reduce((m, id) => m + (state.entries[id]?.expectedMin ?? 0), 0);
   const waitMin = Math.round((startDelayMin(state, now) + queuedMin) * (1 + state.settings.bufferPct));
   const next = availability(state, 'followup', now).find((a) => a.canFit);
+  const avg = state.settings.avgByReason;
+  const avgVisitMin = Math.round((avg.new + avg.followup + avg.results + avg.procedure) / 4);
   return {
     inLine,
     waitMin,
+    /** This doctor's average visit, learned per reason (minutes). */
+    avgVisitMin,
     doctorStatus: state.doctorStatus.status,
     lateMin: state.doctorStatus.lateMin,
     next: next ? { start: next.range.start, end: next.range.end, spotsLeft: next.spotsLeft, estTurn: Math.max(next.estTurn, now) } : null,

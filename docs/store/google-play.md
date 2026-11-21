@@ -13,7 +13,7 @@ Answers that match what the code does today. Re-check them whenever a feature ch
 |---|---|---|---|---|
 | Personal info → Name | Yes | No | Required | App functionality, Account management |
 | Personal info → Phone number | Yes | No | Required | App functionality, Account management, Fraud prevention & security (sign-in limits) |
-| Health and fitness → Health info | Yes | No | Optional (allergies, conditions, medications, visit reason) | App functionality |
+| Health and fitness → Health info | Yes | No | Optional (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason) | App functionality |
 | Messages → Other in-app messages | Yes (WhatsApp messages to the clinic, visit notes) | No | Optional | App functionality |
 | App activity → Other user-generated content | Yes (family members, paper titles) | No | Optional | App functionality |
 | Device or other IDs | Yes (push token) | No | Optional (only if notifications allowed) | App functionality |
@@ -32,7 +32,8 @@ Ephemeral processing: no. Data is processed and stored.
 
 Play Console → App content → Health apps.
 - **Does your app have health features?** Yes.
-- Categories to tick: **Medical: Appointment booking / clinic management** and **Health records (patient’s own)**.
+- Categories to tick: **Medical: Appointment booking / clinic management**, **Health records (patient’s own)**, **Medication and treatment management** (daily reminders) and **Telehealth** (video visits).
+- Video visits open in the configured video provider (`VITE_VIDEO_BASE_URL`); before release, name that provider in the privacy policy and, if it records or stores calls, declare it here.
   Do not tick diagnosis, treatment, medical device, clinical decision support or medication management.
 - The app is **not** a medical device, does not diagnose or treat, and says so in the listing and the terms.
 - Health Connect: not used.

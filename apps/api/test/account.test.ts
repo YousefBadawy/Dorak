@@ -37,6 +37,30 @@ describe('profile', () => {
   });
 });
 
+describe('health: vitals, medicine reminders and video visits', () => {
+  it('saves readings and reminders on the profile, with validation', async () => {
+    const p = await t.login('+201008880010', 'Vital Signs');
+    const tok = p.accessToken;
+    const vitals = [{ id: 'v1', kind: 'bp', value: 128, value2: 84, at: Date.now() }];
+    const reminders = [{ id: 'm1', name: 'Metformin', dose: '500 mg', times: ['08:00', '20:00'], taken: ['2026-11-22T08:00'], active: true }];
+    const r = await t.call('PATCH', '/api/me', { vitals, reminders }, tok);
+    expect(r.status).toBe(200);
+    expect(r.body.profile).toMatchObject({ vitals, reminders });
+    expect((await t.call('GET', '/api/me', undefined, tok)).body.profile.reminders[0].times).toEqual(['08:00', '20:00']);
+    expect((await t.call('PATCH', '/api/me', { vitals: [{ id: 'v2', kind: 'mood', value: 1, at: 0 }] }, tok)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/me', { reminders: [{ ...reminders[0], times: ['25:00'] }] }, tok)).status).toBe(400);
+  });
+
+  it('books a video visit from the app', async () => {
+    const p = await t.login('+201008880011', 'Video Patient');
+    const r = await cmd(p.accessToken, { type: 'book', rangeId: 'r19', reason: 'followup', source: 'app', mode: 'video' });
+    expect(r.body.ok).toBe(true);
+    const ev = await t.call('GET', `/api/clinics/c-test/evenings/${day}`, undefined, p.accessToken);
+    const mine = Object.values(ev.body.state.entries as Record<string, { name: string; mode?: string }>).find((e) => e.name === 'Video Patient');
+    expect(mine?.mode).toBe('video');
+  });
+});
+
 describe('push notifications', () => {
   it('app bookings are told by push; dead tokens are dropped; no token falls back to WhatsApp', async () => {
     const p = await t.login('+201008880003', 'Hany Push');
