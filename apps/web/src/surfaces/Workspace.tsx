@@ -76,15 +76,15 @@ export const Workspace = ({ me }: { me: Me }) => {
       return (
         <ClinicBackend clinicId={mode.clinicId} day="current">
           {/* Development: #whatsapp plays a patient on WhatsApp against this clinic. */}
-          {import.meta.env.DEV && location.hash.replace(/^#\/?/, '') === 'whatsapp' ? <WhatsAppSim fullscreen /> : <DeskApp fullscreen />}
-          <StaffBar onSwitch={switcher} />
+          {import.meta.env.DEV && location.hash.replace(/^#\/?/, '') === 'whatsapp'
+            ? <><WhatsAppSim fullscreen /><StaffBar onSwitch={switcher} /></>
+            : <DeskApp fullscreen account={<AccountButtons onSwitch={switcher} />} />}
         </ClinicBackend>
       );
     case 'doctor':
       return (
         <ClinicBackend clinicId={mode.clinicId} day="current">
-          <DoctorApp fullscreen />
-          <StaffBar onSwitch={switcher} />
+          <DoctorApp fullscreen account={<AccountButtons onSwitch={switcher} />} />
         </ClinicBackend>
       );
     case 'patient':
@@ -112,7 +112,19 @@ const ModeChooser = ({ me, modes, choose }: { me: Me; modes: Mode[]; choose: (m:
   );
 };
 
-/** Small floating bar on staff screens: language, switch role, sign out. */
+/** Switch role and sign out, placed in a staff screen's own header. */
+const AccountButtons = ({ onSwitch }: { onSwitch?: () => void }) => {
+  const { logout } = useSession();
+  const i = useT();
+  return (
+    <>
+      {onSwitch && <button className="btn btn-ghost btn-sm" onClick={onSwitch}>{i.t('common.switch')}</button>}
+      <button className="btn btn-ghost btn-sm" onClick={() => void logout()} aria-label={i.t('common.signOut')}><Icon name="door" size={16} /><span className="hide-narrow">{i.t('common.signOut')}</span></button>
+    </>
+  );
+};
+
+/** Small floating bar for screens without a header of their own (the WhatsApp simulator). */
 const StaffBar = ({ onSwitch }: { onSwitch?: () => void }) => {
   const { logout } = useSession();
   const i = useT();

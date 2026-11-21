@@ -1,7 +1,46 @@
-import { useState } from 'react';
-import { fmtClock, REASONS, startDelayMin, type ClinicState, type Entry, type Profile } from '@dorak/core';
-import { useClinic, useCommand, useNow } from '../lib/hooks';
-import { Avatar, Device, Ecg, Icon, ReasonChip, StatusChip, Toast } from '../lib/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile } from '@dorak/core';
+import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
+import { LangSwitch, useT, type I18n } from '../lib/i18n';
+import { Avatar, Device, Icon, Toast } from '../lib/ui';
+
+/**
+ * The doctor's phone, glanced at between patients. Who is in the room (allergies in solid coral,
+ * impossible to miss), how long they've been in, and one big thumb-zone button to finish and call
+ * the next. That button locks for a moment after a tap so a double tap can't skip a patient.
+ */
+
+const TEXT = {
+  en: {
+    tonight: 'Clinic tonight', toldLate: 'Patients told you’re {n} min late', booked: 'patients booked', atHome: 'They’re waiting at home, not in your hall.',
+    arriveHint: 'Tap when you arrive. Everyone’s estimate updates and the line starts moving.', arrived: 'I’m at the clinic', notified: 'Clinic and patients notified',
+    late: 'I’m running late', lateMin: '+{n} min', lateTold: 'Patients told: {n} min late',
+    nowWithYou: 'Now with you', roomFree: 'Room is free', callFirst: 'Call your first patient', nobody: 'Nobody waiting',
+    yrs: '{n} yrs', pastVisits: '{n} past visits', firstVisit: 'First visit', allergy: 'Allergy', inRoom: '{n} min in room', planned: 'planned {n} min',
+    finishNext: 'Finish · call next', callNext: 'Call next patient', finishLast: 'Finish visit',
+    callSec: 'Call the secretary', secComing: 'Secretary is on the way…', secCalled: 'The secretary has been called', phoneDesk: 'Phone the desk',
+    seen: 'Seen', waiting: 'Waiting', doneBy: 'Done by', upNext: 'Up next', allergyShort: 'allergy',
+    st_booked: 'Not here yet', st_coming: 'On the way', st_here_claimed: 'Says arrived', st_checked_in: 'Here', st_with_doctor: 'With you', st_done: 'Done', st_no_show: 'No-show', st_cancelled: 'Cancelled', st_late: 'Late',
+  },
+  ar: {
+    tonight: 'العيادة النهارده', toldLate: 'المرضى عرفوا إنك متأخر {n} دقيقة', booked: 'مريض حاجز', atHome: 'مستنيين في بيوتهم، مش في الصالة.',
+    arriveHint: 'دوس أول ما توصل. مواعيد الكل هتتحدّث والدور هيبدأ.', arrived: 'أنا وصلت العيادة', notified: 'العيادة والمرضى عرفوا',
+    late: 'أنا متأخر', lateMin: '+{n} د', lateTold: 'المرضى عرفوا: متأخر {n} دقيقة',
+    nowWithYou: 'معاك دلوقتي', roomFree: 'الأوضة فاضية', callFirst: 'نادي أول مريض', nobody: 'مفيش حد مستني',
+    yrs: '{n} سنة', pastVisits: '{n} كشوفات قبل كده', firstVisit: 'أول كشف', allergy: 'حساسية', inRoom: '{n} دقيقة جوّه', planned: 'المتوقع {n} دقيقة',
+    finishNext: 'خلّص · نادي اللي بعده', callNext: 'نادي المريض اللي بعده', finishLast: 'خلّص الكشف',
+    callSec: 'نادي السكرتيرة', secComing: 'السكرتيرة جاية…', secCalled: 'السكرتيرة اتنادت', phoneDesk: 'كلّم المكتب',
+    seen: 'اتكشف', waiting: 'مستني', doneBy: 'تخلص حوالي', upNext: 'اللي بعده', allergyShort: 'حساسية',
+    st_booked: 'لسه موصلش', st_coming: 'في الطريق', st_here_claimed: 'بيقول وصل', st_checked_in: 'موجود', st_with_doctor: 'معاك', st_done: 'خلص', st_no_show: 'مجاش', st_cancelled: 'اتلغى', st_late: 'متأخر',
+  },
+} as const;
+type K = keyof typeof TEXT.en;
+type Tx = (k: K, vars?: Record<string, string | number>) => string;
+const txFor = (i: I18n): Tx => (k, vars) => {
+  let s: string = TEXT[i.lang][k];
+  if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
+  return s;
+};
 
 /** Health facts about the person being seen (patient or a family member). */
 const healthOf = (s: ClinicState, e: Entry) => {
@@ -19,135 +58,192 @@ const healthOf = (s: ClinicState, e: Entry) => {
   };
 };
 
-export const DoctorApp = ({ fullscreen = false }: { fullscreen?: boolean }) => {
+export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolean; /** Switch / sign-out buttons from the workspace. */ account?: ReactNode }) => {
+  const i = useT();
+  const tx = txFor(i);
   const s = useClinic();
   const now = useNow(5_000);
-  const { send, flash } = useCommand();
+  const net = useConnection();
+  const { send, flash } = useCommand(i.lang);
   const [lateOpen, setLateOpen] = useState(false);
-  if (!s) return null;
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    if (!locked) return;
+    const t = setTimeout(() => setLocked(false), 2000);
+    return () => clearTimeout(t);
+  }, [locked]);
+
+  const shell = (body: ReactNode, footer?: ReactNode) => (
+    <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
+      <Device dark>
+        <div className="dk dk-screen" dir={i.dir} lang={i.lang}>
+          {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
+          <Toast flash={flash} />
+          <div className="screen-scroll">{body}</div>
+          {footer}
+        </div>
+      </Device>
+    </div>
+  );
+
+  if (!s) {
+    return shell(
+      <div className="col" style={{ padding: '56px 16px', gap: 14 }} aria-busy="true">
+        <div className="skel" style={{ height: 48, width: '70%' }} />
+        <div className="skel" style={{ height: 240, borderRadius: 22 }} />
+        <div className="skel" style={{ height: 56 }} />
+        <div className="skel" style={{ height: 160, borderRadius: 22 }} />
+      </div>,
+    );
+  }
+
   const tz = s.settings.timeZone;
   const cur = s.nowId ? s.entries[s.nowId] : undefined;
   const elapsed = cur?.times.called ? Math.max(0, (now - cur.times.called) / 60_000) : 0;
-  const pct = cur ? Math.min(1, elapsed / cur.expectedMin) : 0;
+  const pct = cur ? Math.min(1, elapsed / Math.max(1, cur.expectedMin)) : 0;
+  const over = cur ? elapsed > cur.expectedMin : false;
   const totalLeft = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) + (cur ? Math.max(0, cur.expectedMin - elapsed) : 0) + startDelayMin(s, now));
   const deskAsked = s.alerts.find((a) => a.open && a.kind === 'doctor_call');
   const h = cur ? healthOf(s, cur) : null;
   const inClinic = s.doctorStatus.status === 'in';
+  const callNext = () => {
+    if (locked) return;
+    setLocked(true);
+    void send({ type: 'callNext', by: 'doctor' });
+  };
 
-  return (
-    <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
-      <Device dark>
-        <Toast flash={flash} />
-        <div className="screen-scroll" style={{ color: '#fff' }}>
-          <div className="col" style={{ padding: '54px 18px 28px', gap: 16 }}>
-            <header className="row">
-              <Avatar name={s.doctor.name} size={44} tone="mint" />
-              <div className="grow">
-                <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.6)' }}>{s.clinic.area} · {s.settings.room}</div>
-                <div className="display" style={{ fontSize: 19, fontWeight: 800 }}>{s.doctor.name}</div>
-              </div>
-              <span className="num" style={{ fontWeight: 700, color: 'rgba(255,255,255,0.7)' }}>{fmtClock(now, tz)}</span>
-            </header>
-
-            {!inClinic ? (
-              <section style={{ background: 'var(--ink-2)', borderRadius: 26, padding: 20, display: 'flex', flexDirection: 'column', gap: 14, border: '1px solid rgba(255,255,255,0.08)' }}>
-                <span className="label" style={{ color: 'var(--amber)' }}>{s.doctorStatus.status === 'late' ? `Patients told you’re ${s.doctorStatus.lateMin} min late` : 'Clinic tonight'}</span>
-                <div className="display" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.08 }}>
-                  <span className="num" style={{ color: 'var(--mint)' }}>{s.order.length}</span> patients booked.<br />They’re waiting at home,<br />not in your hall.
-                </div>
-                <p style={{ margin: 0, color: 'rgba(255,255,255,0.7)', fontSize: 13.5 }}>Tap when you arrive. Everyone’s estimate updates and the line starts moving.</p>
-                <button className="btn btn-mint btn-lg" onClick={() => send({ type: 'doctorArrived' }, 'Clinic and patients notified')}><Icon name="pin" size={19} />I’m at the clinic</button>
-                {lateOpen ? (
-                  <div className="row" style={{ gap: 6 }}>
-                    {[10, 15, 30].map((m) => (
-                      <button key={m} className="btn btn-ghost-dark grow" onClick={() => { void send({ type: 'doctorLate', minutes: m }, `Patients told: ${m} min late`); setLateOpen(false); }}>+{m} min</button>
-                    ))}
-                  </div>
-                ) : (
-                  <button className="btn btn-ghost-dark" onClick={() => setLateOpen(true)}><Icon name="clock" size={18} />I’m running late</button>
-                )}
-                <Ecg opacity={0.6} />
-              </section>
-            ) : (
-              <section style={{ background: cur ? 'var(--blue)' : 'var(--ink-2)', borderRadius: 26, padding: 18, display: 'flex', flexDirection: 'column', gap: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
-                <span className="label" style={{ color: 'rgba(255,255,255,0.85)' }}>{cur ? 'Now with you' : 'Room is free'}</span>
-                {cur && h ? (
-                  <>
-                    <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
-                      <span className="display num" style={{ fontSize: 48, fontWeight: 800, lineHeight: 0.9 }}>#{cur.token}</span>
-                      <div>
-                        <div className="display" style={{ fontSize: 21, fontWeight: 800 }}>{cur.name}</div>
-                        <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.85)' }}>{h.age !== undefined ? `${h.age} yrs · ` : ''}{h.visits ? `${h.visits} past visits` : 'First visit'}</div>
-                      </div>
-                    </div>
-                    <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                      <span className="pill" style={{ background: '#fff', color: 'var(--ink)' }}>{REASONS[cur.reason].label} · ~{cur.expectedMin}m</span>
-                      {h.allergies.map((a) => <span key={a} className="pill" style={{ background: 'var(--coral)', color: '#fff' }}><Icon name="alert" size={12} />Allergy: {a}</span>)}
-                      {h.conditions.map((c) => <span key={c} className="pill" style={{ background: 'rgba(255,255,255,0.18)', color: '#fff' }}>{c}</span>)}
-                    </div>
-                    {cur.note && <div dir="auto" style={{ background: 'rgba(255,255,255,0.12)', borderRadius: 14, padding: '10px 12px', fontSize: 13.5 }}>“{cur.note}”</div>}
-                    <div>
-                      <div className="row" style={{ justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
-                        <span className="num">{Math.floor(elapsed)} min in room</span>
-                        <span className="num" style={{ opacity: 0.8 }}>planned {cur.expectedMin} min</span>
-                      </div>
-                      <div style={{ height: 8, borderRadius: 999, background: 'rgba(255,255,255,0.2)', marginTop: 5, overflow: 'hidden' }}>
-                        <div style={{ width: `${pct * 100}%`, height: '100%', background: pct >= 1 ? 'var(--amber)' : 'var(--mint)', transition: 'width 600ms' }} />
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="display" style={{ fontSize: 22, fontWeight: 800 }}>{s.order.length ? 'Call your first patient' : 'Nobody waiting'}</div>
-                )}
-                <button className="btn btn-lg" style={{ background: 'var(--mint)', color: 'var(--ink)' }} onClick={() => send({ type: 'callNext', by: 'doctor' })}>
-                  {cur ? 'Finish visit · call next' : 'Call next patient'}<Icon name="right" size={18} />
-                </button>
-              </section>
-            )}
-
-            <button className="btn btn-lg" onClick={() => send({ type: 'callDesk' }, 'The secretary has been called')} disabled={!!deskAsked}
-              style={{ background: deskAsked ? 'rgba(255,77,79,0.18)' : 'rgba(255,255,255,0.06)', color: deskAsked ? '#ff9c9d' : '#fff', border: '1px solid rgba(255,255,255,0.14)' }}>
-              <Icon name="bell" size={19} />{deskAsked ? 'Secretary is on the way…' : 'Call the secretary'}
-            </button>
-            <a className="btn btn-ghost-dark" href={`tel:${s.clinic.deskPhone}`}><Icon name="phone" size={17} />Phone the desk</a>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8 }}>
-              {[['Seen', String(s.seen)], ['Waiting', String(s.order.length)], ['Done by', fmtClock(now + totalLeft * 60_000, tz)]].map(([k, v]) => (
-                <div key={k} style={{ background: 'var(--ink-2)', borderRadius: 16, padding: '10px 12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div className="display num" style={{ fontSize: k === 'Done by' ? 15 : 22, fontWeight: 800 }}>{v}</div>
-                  <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)' }}>{k}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="label" style={{ color: 'rgba(255,255,255,0.55)' }}>Up next</div>
-            <div style={{ background: 'var(--ink-2)', borderRadius: 20, padding: '2px 14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-              {s.order.length === 0 && <p style={{ color: 'rgba(255,255,255,0.6)', margin: '12px 0' }}>Nobody waiting.</p>}
-              {s.order.slice(0, 6).map((id, i) => {
-                const e = s.entries[id];
-                if (!e) return null;
-                const hh = healthOf(s, e);
-                return (
-                  <div key={id} className="row" style={{ padding: '11px 0', borderTop: i ? '1px solid rgba(255,255,255,0.07)' : 'none', alignItems: 'flex-start' }}>
-                    <span className="display num" style={{ fontWeight: 800, width: 40, color: e.urgent ? 'var(--coral)' : 'var(--mint)' }}>#{e.token}</span>
-                    <div className="grow" style={{ minWidth: 0 }}>
-                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                        <strong>{e.name}</strong>
-                        {hh.allergies.length > 0 && <span className="pill" style={{ background: 'var(--coral)', color: '#fff', padding: '2px 7px', fontSize: 10.5 }}>allergy</span>}
-                      </div>
-                      <div dir="auto" style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{e.note || REASONS[e.reason].hint}</div>
-                    </div>
-                    <div className="col" style={{ gap: 4, alignItems: 'flex-end' }}>
-                      <ReasonChip reason={e.reason} min={e.expectedMin} />
-                      <StatusChip e={e} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Device>
+  const footer = inClinic && (cur || s.order.length > 0) ? (
+    <div className="dk-sticky" style={{ position: 'relative' }}>
+      <button className="btn btn-mint btn-lg grow" style={{ minHeight: 64, fontSize: 18 }} disabled={locked} onClick={callNext} aria-busy={locked}>
+        {cur ? (s.order.length ? tx('finishNext') : tx('finishLast')) : tx('callNext')}<Icon name="right" size={20} />
+      </button>
     </div>
+  ) : undefined;
+
+  return shell(
+    <div className="col" style={{ padding: '52px 16px 24px', gap: 14 }}>
+      <header className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <Avatar name={s.doctor.name} size={44} tone="mint" />
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="display ellipsis" style={{ fontSize: 19, fontWeight: 800 }}>{s.doctor.name}</div>
+          <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.clinic.area} · {s.settings.room} · <time className="num">{i.clock(now, tz)}</time></div>
+        </div>
+        <LangSwitch />
+      </header>
+      {account && <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: -4 }}>{account}</div>}
+
+      {!inClinic ? (
+        <section className="board">
+          <div className="board-head" style={{ color: s.doctorStatus.status === 'late' ? 'var(--coral-text)' : 'var(--amber-text)' }}>
+            <span className={`live-dot${s.doctorStatus.status === 'late' ? ' coral' : ' amber'}`} />
+            <span className="grow">{s.doctorStatus.status === 'late' ? tx('toldLate', { n: s.doctorStatus.lateMin }) : tx('tonight')}</span>
+          </div>
+          <div className="col" style={{ padding: 16, gap: 14 }}>
+            <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
+              <span className="display num" style={{ fontSize: 80, fontWeight: 800, lineHeight: 0.85, color: 'var(--mint)' }}>{s.order.length}</span>
+              <span className="display" style={{ fontSize: 20, fontWeight: 700, paddingBottom: 6 }}>{tx('booked')}</span>
+            </div>
+            <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tx('atHome')}</p>
+            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13.5 }}>{tx('arriveHint')}</p>
+            <button className="btn btn-mint btn-lg" style={{ minHeight: 64, fontSize: 18 }} onClick={() => send({ type: 'doctorArrived' }, tx('notified'))}><Icon name="pin" size={20} />{tx('arrived')}</button>
+            {lateOpen ? (
+              <div className="row" style={{ gap: 8 }}>
+                {[10, 15, 30].map((m) => (
+                  <button key={m} className="btn btn-ghost grow num" onClick={() => { void send({ type: 'doctorLate', minutes: m }, tx('lateTold', { n: m })); setLateOpen(false); }}>{tx('lateMin', { n: m })}</button>
+                ))}
+              </div>
+            ) : (
+              <button className="btn btn-ghost" onClick={() => setLateOpen(true)}><Icon name="clock" size={18} />{tx('late')}</button>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="board" style={cur ? { borderColor: 'rgba(25,227,166,0.45)' } : undefined} aria-live="polite">
+          <div className="board-head"><span className="live-dot" /><span className="grow">{cur ? tx('nowWithYou') : tx('roomFree')}</span></div>
+          {cur && h ? (
+            <div className="col" style={{ padding: 16, gap: 12 }}>
+              <div className="row" style={{ alignItems: 'center', gap: 14 }}>
+                <span className="display num" style={{ fontSize: 52, fontWeight: 800, lineHeight: 0.9, color: 'var(--mint)' }}>#{cur.token}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }} dir="auto">{cur.name}</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                    {h.age !== undefined ? <span className="num">{tx('yrs', { n: h.age })} · </span> : null}{h.visits ? tx('pastVisits', { n: h.visits }) : tx('firstVisit')}
+                  </div>
+                </div>
+              </div>
+              {h.allergies.length > 0 && (
+                <div role="alert" style={{ background: 'var(--coral)', color: 'var(--bg)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Icon name="alert" size={18} />{tx('allergy')}: <span dir="auto">{h.allergies.join(' · ')}</span>
+                </div>
+              )}
+              <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <span className="pill pill-ink">{i.reason(cur.reason)} · <span className="num">~{Math.round(cur.expectedMin)}{i.t('common.min')}</span></span>
+                {h.conditions.map((c) => <span key={c} className="pill pill-amber" dir="auto">{c}</span>)}
+              </div>
+              {cur.note && <div dir="auto" style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 12px', fontSize: 14 }}>“{cur.note}”</div>}
+              <div>
+                <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+                  <span className="num" style={{ color: over ? 'var(--coral-text)' : '#fff' }}>{tx('inRoom', { n: Math.floor(elapsed) })}</span>
+                  <span className="num" style={{ color: 'var(--muted)' }}>{tx('planned', { n: Math.round(cur.expectedMin) })}</span>
+                </div>
+                <div style={{ height: 8, borderRadius: 999, background: 'var(--surface-2)', marginTop: 6, overflow: 'hidden' }} aria-hidden="true">
+                  <div style={{ width: `${pct * 100}%`, height: '100%', background: over ? 'var(--coral)' : 'var(--mint)', transition: 'width 600ms' }} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="state" style={{ padding: '24px 16px' }}>
+              <span className="state-icon"><Icon name="door" size={28} color="var(--muted)" /></span>
+              <h2>{s.order.length ? tx('callFirst') : tx('nobody')}</h2>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+        <button className={`btn btn-lg ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
+          <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}
+        </button>
+        <a className="btn btn-lg btn-ghost" style={{ fontSize: 14.5 }} href={`tel:${s.clinic.deskPhone}`}><Icon name="phone" size={18} />{tx('phoneDesk')}</a>
+      </div>
+
+      <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
+        {[[tx('seen'), String(s.seen)], [tx('waiting'), String(s.order.length)], [tx('doneBy'), i.clock(now + totalLeft * 60_000, tz)]].map(([k, v], n) => (
+          <div key={k} className="board-cell" style={{ padding: '10px 12px', borderInlineStart: n ? '1px solid var(--border)' : undefined }}>
+            <div className="board-k" style={{ fontSize: 10.5 }}>{k}</div>
+            <div className="board-v" style={{ fontSize: n === 2 ? 17 : 24 }}><time>{v}</time></div>
+          </div>
+        ))}
+      </div>
+
+      <section className="board">
+        <div className="board-head"><span className="grow">{tx('upNext')}</span><span className="num" style={{ color: 'var(--muted)' }}>{s.order.length}</span></div>
+        {s.order.length === 0 && <p style={{ color: 'var(--muted)', margin: 0, padding: 16 }}>{tx('nobody')}</p>}
+        {s.order.slice(0, 6).map((id, n) => {
+          const e = s.entries[id];
+          if (!e) return null;
+          const hh = healthOf(s, e);
+          const late = e.lateMoves > 0 && (e.status === 'booked' || e.status === 'coming');
+          const here = e.status === 'checked_in';
+          return (
+            <div key={id} className="row" style={{ padding: '12px 16px', borderTop: n ? '1px solid var(--border)' : 'none', alignItems: 'flex-start', gap: 12 }}>
+              <span className="display num" style={{ fontWeight: 800, fontSize: 18, minWidth: 40, color: e.urgent ? 'var(--coral)' : 'var(--mint)' }}>#{e.token}</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <strong dir="auto">{e.name}</strong>
+                  {hh.allergies.length > 0 && <span className="pill" style={{ background: 'var(--coral)', color: 'var(--bg)', padding: '2px 8px', fontSize: 11 }}>{tx('allergyShort')}</span>}
+                </div>
+                <div dir="auto" className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{e.note || (i.lang === 'ar' ? i.reason(e.reason) : REASONS[e.reason].hint)}</div>
+              </div>
+              <div className="col" style={{ gap: 4, alignItems: 'flex-end' }}>
+                <span className="pill pill-grey">{i.reason(e.reason)} · <span className="num">~{Math.round(e.expectedMin)}</span></span>
+                <span className={`pill ${late ? 'pill-amber' : here ? 'pill-mint' : 'pill-grey'}`}>{late ? tx('st_late') : tx(`st_${e.status}` as K)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+    </div>,
+    footer,
   );
 };

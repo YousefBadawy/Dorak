@@ -327,3 +327,14 @@ a.btn, a.icon-btn { text-decoration: none; }
 
 /* a themed screen inside the phone frame (or full screen on a real phone) */
 .dk-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+.desk-mi:hover, .desk-mi:focus-visible { background: var(--surface-3) !important; }
+
+/* desk line rows: token | patient | actions; on narrow screens the actions drop under the patient */
+.line-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; }
+.line-actions { justify-content: flex-end; }
+@media (max-width: 620px) {
+  .line-row { grid-template-columns: 52px minmax(0, 1fr); }
+  .line-actions { grid-column: 1 / -1; justify-content: flex-start; padding-inline-start: 64px; }
+}
+@media (max-width: 520px) { .hide-narrow { display: none; } }
