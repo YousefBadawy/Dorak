@@ -30,7 +30,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div className="dk dk-screen" dir={i.dir} lang={i.lang}>
+        <div className="dk lt dk-screen" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
@@ -79,7 +79,7 @@ const TabBar = ({ tab, go, live, unread }: { tab: Tab; go: (t: Tab) => void; liv
             <Icon name={icon} size={22} />
             {id === 'visit' && live && <span className="live-dot" style={{ position: 'absolute', top: -2, insetInlineEnd: -6 }} />}
             {id === 'updates' && unread > 0 && (
-              <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -10, background: 'var(--coral)', color: 'var(--bg)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
+              <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -10, background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
             )}
           </span>
           {label}
@@ -153,19 +153,20 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
   const next = availability(s, 'followup', now).find((a) => a.canFit);
 
   return (
-    <div className="col rise" style={{ padding: '52px 16px 28px', gap: 18 }}>
-      <header className="row" style={{ gap: 12 }}>
+    <div className="rise">
+      <header className="row lt-hero" style={{ gap: 12, padding: '52px 16px 64px', alignItems: 'flex-start' }}>
         <div className="grow">
           <div className="kicker">{i.t(greetingKey())}</div>
-          <div className="display" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.1 }}>{me.name.split(' ')[0]}</div>
+          <div className="display" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>{me.name.split(' ')[0]}</div>
         </div>
         <LangSwitch />
         <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" /></button>
       </header>
+      <div className="col lt-sheet lt-lift" style={{ padding: '0 16px 28px', gap: 18 }}>
 
       {entry && w && entry.status === 'with_doctor' ? (
-        <button className="board" onClick={() => go('visit')} style={{ textAlign: 'start', background: 'var(--mint)', color: 'var(--bg)', border: 'none', padding: '18px 16px' }}>
-          <div className="kicker" style={{ color: 'rgba(6,26,46,0.75)' }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
+        <button className="board" onClick={() => go('visit')} style={{ textAlign: 'start', background: 'var(--mint)', color: 'var(--on-fill)', border: 'none', padding: '18px 16px' }}>
+          <div className="kicker" style={{ color: 'var(--on-fill)', opacity: 0.85 }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
           <div className="display" style={{ fontSize: 38, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
         </button>
       ) : entry && w ? (
@@ -223,9 +224,9 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', borderTop: '1px solid var(--border)' }}>
             {[
-              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), lineMin <= 30 ? 'var(--mint)' : lineMin <= 60 ? '#fff' : 'var(--amber-text)'],
-              [i.t('home.inLine'), String(s.order.length), '', '#fff'],
-              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), '#fff'],
+              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), lineMin <= 30 ? 'var(--mint-ink)' : lineMin <= 60 ? 'var(--text)' : 'var(--amber-text)'],
+              [i.t('home.inLine'), String(s.order.length), '', 'var(--text)'],
+              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'var(--text)'],
             ].map(([k, v, unit, color], n) => (
               <div key={k} className="board-cell" style={{ borderInlineStart: n ? '1px solid var(--border)' : undefined, padding: '12px 14px' }}>
                 <div className="board-k" style={{ fontSize: 11 }}>{k}</div>
@@ -235,6 +236,7 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
           </div>
         </article>
       </section>
+      </div>
     </div>
   );
 };
@@ -293,7 +295,7 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
             {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => (
               <button key={r} className="choice col" style={{ gap: 6, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
-                <Icon name={REASON_ICON[r]} size={22} color={reason === r ? 'var(--mint)' : '#fff'} />
+                <Icon name={REASON_ICON[r]} size={22} color={reason === r ? 'var(--mint-ink)' : 'var(--text)'} />
                 <strong style={{ fontSize: 15 }}>{i.reason(r)}</strong>
                 <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.t('book.about', { n: expectedFor(s, r) })}</span>
               </button>
@@ -361,7 +363,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   if (!entry || entry.status === 'no_show') {
     return (
       <div className="state rise" style={{ paddingTop: 120 }}>
-        <span className="state-icon"><Icon name="pulse" size={32} color="var(--mint)" /></span>
+        <span className="state-icon"><Icon name="pulse" size={32} color="var(--mint-ink)" /></span>
         <h2>{i.t('visit.none')}</h2>
         <p>{i.t('visit.noneHint')}</p>
         <button className="btn btn-primary btn-lg" onClick={() => go('book')}>{i.t('home.book')}</button>
@@ -371,7 +373,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   if (entry.status === 'done') {
     return (
       <div className="state rise" style={{ paddingTop: 110 }}>
-        <span className="state-icon" style={{ background: 'var(--mint)', borderRadius: 999 }}><Icon name="check" size={36} color="var(--bg)" stroke={3} /></span>
+        <span className="state-icon" style={{ background: 'var(--mint)', borderRadius: 999 }}><Icon name="check" size={36} color="var(--on-fill)" stroke={3} /></span>
         <h2>{i.t('visit.done')}</h2>
         <p>{i.t('visit.doneHint', { name: entry.name.split(' ')[0] ?? '' })}</p>
         <div className="row" style={{ gap: 8 }}>
@@ -394,8 +396,8 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   return (
     <div>
       {withDoc ? (
-        <section style={{ background: 'var(--mint)', color: 'var(--bg)', padding: '60px 20px 28px' }} aria-live="polite">
-          <div className="kicker" style={{ color: 'rgba(6,26,46,0.75)' }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
+        <section style={{ background: 'var(--mint)', color: 'var(--on-fill)', padding: '60px 20px 28px' }} aria-live="polite">
+          <div className="kicker" style={{ color: 'var(--on-fill)', opacity: 0.85 }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
           <div className="display" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, marginTop: 10 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
           <div style={{ marginTop: 8, fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: first })}</div>
         </section>
@@ -406,7 +408,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
           <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 18 }}>
-            <span key={w?.ahead ?? -1} className="display num flip-in" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{w?.ahead ?? '–'}</span>
+            <span key={w?.ahead ?? -1} className="display num flip-in" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint-ink)' }}>{w?.ahead ?? '–'}</span>
             <span className="display" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.15, paddingBottom: 6 }}>
               {i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
             </span>
@@ -458,7 +460,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
         )}
         {entry.status === 'checked_in' && (
           <div className="board rise" style={{ padding: 14, borderColor: 'rgba(25,227,166,0.4)' }}>
-            <strong style={{ color: 'var(--mint)' }}>{i.t('board.atDesk')}</strong>
+            <strong style={{ color: 'var(--mint-ink)' }}>{i.t('board.atDesk')}</strong>
           </div>
         )}
 
@@ -606,7 +608,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
           {[[i.t('prof.age'), age ? String(age) : '–'], [i.t('prof.blood.short'), me.bloodType ?? '–'], [i.t('prof.visits'), String(me.visits.length)]].map(([k, v], n) => (
             <div key={k} className="board-cell" style={{ borderInlineStart: n ? '1px solid var(--border)' : undefined, padding: '10px 14px' }}>
               <div className="board-k" style={{ fontSize: 11 }}>{k}</div>
-              <div className="board-v" style={{ fontSize: 22, color: 'var(--mint)' }} dir="ltr">{v}</div>
+              <div className="board-v" style={{ fontSize: 22, color: 'var(--mint-ink)' }} dir="ltr">{v}</div>
             </div>
           ))}
         </div>
@@ -702,7 +704,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
           <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.papers')}</h2>
           {me.papers.map((p) => (
             <div key={p.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint)" /></span>
+              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint-ink)" /></span>
               <div className="grow">
                 <strong style={{ fontSize: 14 }} dir="auto">{p.title}</strong>
                 <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{p.forName.split(' ')[0]} · <span className="num">{p.date}</span></div>

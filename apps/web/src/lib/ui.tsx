@@ -105,7 +105,7 @@ export const SourceChip = ({ source }: { source: Entry['source'] }) => {
 export const Avatar = ({ name, size = 44, tone = 'blue' }: { name: string; size?: number; tone?: 'blue' | 'mint' | 'ink' | 'coral' | 'soft' }) => {
   const initials = name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const bg = { blue: 'var(--blue)', mint: 'var(--mint)', ink: 'var(--ink)', coral: 'var(--coral)', soft: 'var(--blue-soft)' }[tone];
-  const fg = tone === 'mint' ? 'var(--ink)' : tone === 'soft' ? 'var(--blue-ink)' : '#fff';
+  const fg = tone === 'mint' ? 'var(--on-fill, var(--ink))' : tone === 'soft' ? 'var(--blue-ink)' : '#fff';
   return (
     <span aria-hidden="true" className="display" style={{ width: size, height: size, borderRadius: 999, background: bg, color: fg, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: size * 0.36, flexShrink: 0 }}>
       {initials}

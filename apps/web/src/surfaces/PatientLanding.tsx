@@ -101,8 +101,9 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const hello = i.t(h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening');
 
   return (
-    <div className="dk" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
-      <main className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '16px 16px 40px', gap: 22 }}>
+    <div className="dk lt" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingBottom: 'var(--sab)' }}>
+      <div className="lt-hero" style={{ paddingTop: 'var(--sat)' }}>
+      <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '16px 16px 28px', gap: 22 }}>
         <header className="row" style={{ justifyContent: 'space-between', minHeight: 48 }}>
           <Logo light />
           <div className="row" style={{ gap: 8 }}>
@@ -116,13 +117,18 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
             <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
             <h1 className="display" style={{ margin: '4px 0 0', fontSize: 30, fontWeight: 800, lineHeight: 1.1 }}>{tx('title')}</h1>
           </div>
-          <div className="row" style={{ gap: 0, background: 'var(--surface)', border: '1.5px solid var(--border-2)', borderRadius: 16, paddingInlineStart: 14, minHeight: 56 }}>
+          <div className="row lt-ink" style={{ gap: 0, background: 'var(--surface)', border: 'none', boxShadow: 'var(--shadow-2)', borderRadius: 18, paddingInlineStart: 14, minHeight: 56 }}>
             <Icon name="search" size={20} color="var(--muted)" />
             <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('search')} placeholder={tx('search')} dir="auto"
-              style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', color: '#fff', fontSize: 16, fontWeight: 600, padding: '0 10px', minHeight: 52 }} />
-            {q && <button aria-label={tx('clear')} onClick={() => setQ('')} style={{ border: 'none', background: 'none', color: '#fff', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} /></button>}
+              style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', color: 'var(--text)', fontSize: 16, fontWeight: 600, padding: '0 10px', minHeight: 52 }} />
+            {q && <button aria-label={tx('clear')} onClick={() => setQ('')} style={{ border: 'none', background: 'none', color: 'var(--text)', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} /></button>}
           </div>
-          <div className="seg" role="group">
+        </section>
+      </div>
+      </div>
+      <main className="col lt-sheet" style={{ maxWidth: 560, margin: '0 auto', padding: '20px 16px 40px', gap: 22 }}>
+        <section className="col" style={{ gap: 14 }}>
+          <div className="seg" role="group" style={{ flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', padding: '2px 0 8px' }}>
             <button aria-pressed={today} onClick={() => setToday(true)}><Icon name="clock" size={16} /> {tx('today')}</button>
             <button aria-pressed={!today} onClick={() => setToday(false)}>{tx('any')}</button>
             {specialties.map((sp) => {
@@ -137,7 +143,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
         </section>
 
         {active && activeClinic && (
-          <button className="board rise" onClick={() => onPick(active.clinicId)} style={{ textAlign: 'start', padding: 0, color: '#fff', borderColor: 'rgba(25,227,166,0.45)' }}>
+          <button className="board rise" onClick={() => onPick(active.clinicId)} style={{ textAlign: 'start', padding: 0, color: 'var(--text)', borderColor: 'var(--mint)' }}>
             <div className="board-head"><span className="live-dot" /><span className="grow">{tx('live')}</span><span className="num" style={{ color: 'var(--muted)' }}>{i.t('board.token')} {active.token}</span></div>
             <div style={{ padding: '14px 16px' }}>
               <strong className="display" style={{ fontSize: 20, display: 'block' }}>{activeClinic.doctor.name}</strong>
@@ -224,7 +230,7 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
 
   return (
     <button onClick={onPick} className="row" aria-label={`${c.doctor.name}, ${c.doctor.specialty}`}
-      style={{ width: '100%', textAlign: 'start', gap: 12, border: 'none', borderTop: first ? 'none' : '1px solid var(--border)', background: 'none', color: '#fff', padding: '14px 16px', minHeight: 88 }}>
+      style={{ width: '100%', textAlign: 'start', gap: 12, border: 'none', borderTop: first ? 'none' : '1px solid var(--border)', background: 'none', color: 'var(--text)', padding: '14px 16px', minHeight: 88 }}>
       <Avatar name={c.doctor.name} size={48} tone="mint" />
       <span className="grow" style={{ minWidth: 0 }}>
         <strong className="display ellipsis" style={{ display: 'block', fontSize: 17 }}>{c.doctor.name}</strong>
@@ -234,7 +240,7 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
         {status && <span className="strip" style={{ marginTop: 5, fontSize: 12.5 }}><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} /><span className="ellipsis">{status.text}</span></span>}
       </span>
       <span style={{ textAlign: 'end', flexShrink: 0, paddingInlineStart: 12, borderInlineStart: '1px solid var(--border)' }}>
-        <span className="display num" style={{ display: 'block', fontSize: big.length > 5 ? 18 : 26, fontWeight: 800, color: mint ? 'var(--mint)' : '#fff', lineHeight: 1.05 }}>{big}</span>
+        <span className="display num" style={{ display: 'block', fontSize: big.length > 5 ? 18 : 26, fontWeight: 800, color: mint ? 'var(--mint-ink)' : 'var(--text)', lineHeight: 1.05 }}>{big}</span>
         <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', fontWeight: 700 }}>{small}</span>
         <span className="num" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>{c.doctor.fee} {i.t('common.egp')}</span>
       </span>
