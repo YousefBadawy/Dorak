@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ClinicState, Command, FamilyMember, Profile } from '@dorak/core';
-import type { Backend, SendResult } from './backend';
+import type { Backend, Connection, SendResult } from './backend';
 
 export const BackendContext = createContext<Backend | null>(null);
 
@@ -14,6 +14,23 @@ export const useBackend = (): Backend => {
 export const useClinic = (): ClinicState | null => {
   const b = useBackend();
   return useSyncExternalStore(b.subscribe, b.get, b.get);
+};
+
+/** The server link plus the device's own network state. Local demo backends are always live. */
+export const useConnection = (): Connection => {
+  const b = useContext(BackendContext);
+  const get = () => b?.connection?.() ?? 'live';
+  const link = useSyncExternalStore(b?.subscribe ?? noSub, get, get);
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+  return online ? link : 'offline';
+};
+const subscribeOnline = (fn: () => void) => {
+  addEventListener('online', fn);
+  addEventListener('offline', fn);
+  return () => {
+    removeEventListener('online', fn);
+    removeEventListener('offline', fn);
+  };
 };
 
 const noSub = () => () => {};
@@ -75,10 +92,35 @@ const ERRORS: Record<string, string> = {
   rate_limited: 'Too many requests. Please wait a moment.',
   otp_unavailable: 'We can’t send codes right now. Please try again later.',
 };
-export const errorText = (code?: string) => (code ? ERRORS[code] ?? 'Something went wrong. Please try again.' : '');
+const ERRORS_AR: Record<string, string> = {
+  range_full: 'الفترة دي لسه اتملت. اختار فترة تانية.',
+  doctor_not_in: 'الدكتور لسه موصلش.',
+  nobody_checked_in: 'مفيش حد متسجل لسه. سجّل المرضى أول ما يوصلوا.',
+  no_pushes_left: 'استخدمت مرات التأجيل الاتنين للكشف ده.',
+  already_last: 'إنت أصلاً آخر واحد في الدور.',
+  doctor_already_in: 'الدكتور موجود بالفعل.',
+  cannot_cancel: 'مينفعش تلغي الكشف دلوقتي.',
+  forbidden: 'مش مسموح لك تعمل ده.',
+  network: 'مفيش اتصال. اتأكد من النت وحاول تاني.',
+  unauthorized: 'سجّل دخولك تاني.',
+  day_closed: 'اليوم ده خلص.',
+  day_out_of_range: 'الحجز متاح لحد أسبوعين قدام.',
+  busy_try_again: 'العيادة مشغولة. حاول تاني.',
+  invalid: 'راجع البيانات اللي كتبتها.',
+  invalid_phone: 'اكتب رقم موبايل صحيح.',
+  wrong_code: 'الكود غلط. حاول تاني.',
+  code_expired: 'الكود انتهى. اطلب كود جديد.',
+  too_many_attempts: 'محاولات كتير. اطلب كود جديد.',
+  too_many_codes: 'طلبت أكواد كتير. استنى كام دقيقة.',
+  rate_limited: 'طلبات كتير. استنى شوية.',
+  otp_unavailable: 'مش قادرين نبعت أكواد دلوقتي. حاول بعدين.',
+};
+/** A friendly message for an API error code, in the screen's language. */
+export const errorText = (code?: string, lang: 'ar' | 'en' = 'en') =>
+  !code ? '' : lang === 'ar' ? ERRORS_AR[code] ?? 'حصلت مشكلة. حاول تاني.' : ERRORS[code] ?? 'Something went wrong. Please try again.';
 
 /** Send a command and surface a friendly message when it fails. */
-export const useCommand = () => {
+export const useCommand = (lang: 'ar' | 'en' = 'en') => {
   const b = useBackend();
   const [flash, setFlash] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   useEffect(() => {
@@ -88,7 +130,7 @@ export const useCommand = () => {
   }, [flash]);
   const send = async (cmd: Command, okText?: string): Promise<SendResult> => {
     const r = await b.send(cmd);
-    if (!r.ok) setFlash({ text: errorText(r.error), tone: 'warn' });
+    if (!r.ok) setFlash({ text: errorText(r.error, lang), tone: 'warn' });
     else if (okText) setFlash({ text: okText, tone: 'ok' });
     return r;
   };

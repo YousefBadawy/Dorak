@@ -5,6 +5,7 @@ import { remoteBackend } from '../lib/backend';
 import { BackendContext, MeContext, errorText, useClinic, type MeApi } from '../lib/hooks';
 import { registerPush } from '../lib/push';
 import { useSession } from '../lib/session';
+import { LangSwitch, useT } from '../lib/i18n';
 import { Icon, Logo } from '../lib/ui';
 import { AdminApp } from './Admin';
 import { DeskApp } from './Desk';
@@ -111,22 +112,55 @@ const ModeChooser = ({ me, modes, choose }: { me: Me; modes: Mode[]; choose: (m:
   );
 };
 
-/** Small floating bar on staff screens: switch role or sign out. */
+/** Small floating bar on staff screens: language, switch role, sign out. */
 const StaffBar = ({ onSwitch }: { onSwitch?: () => void }) => {
   const { logout } = useSession();
+  const i = useT();
   return (
-    <nav className="row" aria-label="Account" style={{ position: 'fixed', right: 12, bottom: 12, zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'rgba(6,26,46,0.85)', boxShadow: 'var(--shadow-2)' }}>
-      {onSwitch && <button className="pill" style={{ color: '#fff', background: 'transparent', border: 'none' }} onClick={onSwitch}>Switch</button>}
-      <button className="pill" style={{ color: '#fff', background: 'transparent', border: 'none' }} onClick={() => void logout()}>Sign out</button>
+    <nav className="dk row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
+      <LangSwitch />
+      {onSwitch && <button className="dk-langbtn" style={{ border: 'none' }} onClick={onSwitch}>{i.t('common.switch')}</button>}
+      <button className="dk-langbtn" style={{ border: 'none' }} onClick={() => void logout()}>{i.t('common.signOut')}</button>
     </nav>
   );
 };
 
 // ---------------------------------------------------------------- one clinic evening from the server
 
-const Connecting = ({ text = 'Connecting to the clinic…' }: { text?: string }) => (
-  <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--ink)', color: '#fff' }}>{text}</div>
-);
+/** Loading: a skeleton of the board right away (no spinner); a quiet line only if it takes a while. */
+const Connecting = () => {
+  const i = useT();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="dk" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)' }} aria-busy="true">
+      <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '56px 16px', gap: 16 }}>
+        <div className="skel" style={{ height: 40, width: '55%' }} />
+        <div className="skel" style={{ height: 190, borderRadius: 22 }} />
+        <div className="skel" style={{ height: 140, borderRadius: 22 }} />
+        {slow && <p role="status" style={{ textAlign: 'center', color: 'var(--muted)', margin: 0 }}>{i.t('net.reconnecting')}</p>}
+      </div>
+    </div>
+  );
+};
+
+/** Couldn't load: say so plainly and offer the way out. */
+const LoadError = ({ text, retry }: { text: string; retry: () => void }) => {
+  const i = useT();
+  return (
+    <div className="dk" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="state" role="alert">
+        <span className="state-icon"><Icon name="alert" size={30} color="var(--amber)" /></span>
+        <h2>{i.t('err.load')}</h2>
+        <p>{text}</p>
+        <button className="btn btn-primary btn-lg" onClick={retry}>{i.t('err.retry')}</button>
+      </div>
+    </div>
+  );
+};
 
 const WaitForState = ({ children }: { children: ReactNode }) => (useClinic() ? <>{children}</> : <Connecting />);
 
@@ -163,18 +197,21 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const [clinicId, setClinicId] = useState<string | null>(() => store.get('dorak-clinic'));
   const [day, setDay] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const i = useT();
 
   useEffect(() => {
     if (!clinicId) return;
     setDay(null);
+    setError('');
     api.clinic(clinicId).then(
       async ({ clinic }) => setDay(await patientDay(clinic)),
       (err) => {
         if (err instanceof ApiError && err.status === 404) pick(null);
-        else setError(errorText('network'));
+        else setError('network');
       },
     );
-  }, [clinicId]);
+  }, [clinicId, attempt]);
 
   const pick = (id: string | null) => {
     store.set('dorak-clinic', id);
@@ -219,7 +256,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   };
 
   if (!clinicId) return <PatientLanding me={me} onPick={pick} onSwitch={onSwitch} />;
-  if (error) return <Connecting text={error} />;
+  if (error) return <LoadError text={errorText(error, i.lang)} retry={() => setAttempt((a) => a + 1)} />;
   if (!day) return <Connecting />;
   return (
     <MeContext.Provider value={meApi}>

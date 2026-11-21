@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import { LangProvider } from './lib/i18n';
 import { isLocalMode, localBackend, type Backend } from './lib/backend';
 import { BackendContext, MeContext, useBackend, useClinic, type MeApi } from './lib/hooks';
 import { needsConsent, SessionProvider, useSession } from './lib/session';
@@ -130,12 +131,14 @@ const DemoApp = () => {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isLocalMode ? (
-      <DemoApp />
-    ) : (
-      <SessionProvider>
-        <RealApp />
-      </SessionProvider>
-    )}
+    <LangProvider>
+      {isLocalMode ? (
+        <DemoApp />
+      ) : (
+        <SessionProvider>
+          <RealApp />
+        </SessionProvider>
+      )}
+    </LangProvider>
   </StrictMode>,
 );

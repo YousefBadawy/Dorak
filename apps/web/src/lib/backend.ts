@@ -12,7 +12,10 @@ export interface Backend {
   /** A patient's WhatsApp message (simulator in dev and demo; Meta's webhook in production). */
   whatsapp: (phone: string, text: string, buttonId?: string) => Promise<SendResult>;
   reset: () => Promise<void>;
+  /** Live link to the server: 'connecting' before the first update, 'offline' while the socket is down. */
+  connection?: () => Connection;
 }
+export type Connection = 'live' | 'connecting' | 'offline';
 
 // ---------------------------------------------------------------- in-browser clinic (demo)
 // The same engine as the server, run in the page. Tabs stay in sync over BroadcastChannel.
@@ -92,14 +95,22 @@ export interface RemoteOpts {
 export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string | null; close: () => void } => {
   let state: ClinicState | null = null;
   let day: string | null = opts.day && opts.day !== 'current' ? opts.day : null;
+  let connection: Connection = 'connecting';
   const subs = new Set<() => void>();
+  const setConnection = (c: Connection) => {
+    if (c === connection) return;
+    connection = c;
+    subs.forEach((fn) => fn());
+  };
   const socket: Socket = io(API_URL || undefined, {
     auth: (cb) => void api.accessToken().then((token) => cb(token ? { token } : {})),
     transports: ['websocket', 'polling'],
   });
   const subscribe = () => socket.emit('subscribe', { clinicId: opts.clinicId, day: day ?? opts.day ?? 'current' });
   socket.on('connect', subscribe);
+  socket.on('disconnect', () => setConnection('offline'));
   socket.on('connect_error', (err) => {
+    setConnection(state ? 'offline' : 'connecting');
     // An expired token: refresh it and reconnect.
     if (err.message === 'unauthorized') void api.accessToken().then(() => socket.connect());
   });
@@ -107,6 +118,7 @@ export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string |
     if (msg.clinicId !== opts.clinicId) return;
     day = msg.day;
     state = msg.state;
+    connection = 'live';
     subs.forEach((fn) => fn());
   });
   const post = async (path: string, body: unknown): Promise<SendResult> => {
@@ -120,6 +132,7 @@ export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string |
     kind: 'remote',
     get: () => state,
     day: () => day,
+    connection: () => connection,
     subscribe: (fn) => {
       subs.add(fn);
       return () => subs.delete(fn);

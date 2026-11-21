@@ -1,10 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
-  availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, REASONS, startDelayMin, waitFor,
-  type ClinicState, type Entry, type Profile, type Reason,
+  availability, expectedFor, isActive, waitFor,
+  type ClinicState, type Entry, type Profile, type Reason, type Wait,
 } from '@dorak/core';
-import { useClinic, useCommand, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
-import { Avatar, Device, Ecg, Icon, Logo, ReasonChip, Toast, type IconName } from '../lib/ui';
+import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
+import { LangSwitch, useT, type I18n } from '../lib/i18n';
+import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
+
+/**
+ * The patient app, built around one question: "when is my turn, and when do I leave home?"
+ * Every screen answers it on a departure-board card (two big cells: LEAVE HOME and YOUR TURN)
+ * before anything else. Arabic first; layouts mirror with dir="rtl".
+ */
 
 type Tab = 'home' | 'book' | 'visit' | 'updates' | 'profile';
 
@@ -12,166 +19,225 @@ const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
 export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?: boolean; onChangeClinic?: () => void }) => {
+  const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
-  const { send, flash, setFlash } = useCommand();
+  const { send, flash, setFlash } = useCommand(i.lang);
   const meApi = useMe();
+  const net = useConnection();
   const [tab, setTab] = useState<Tab>('home');
-  if (!s) return <Device><div className="screen-scroll" /></Device>;
-  const me = meApi.me;
-  if (!me) return <Device><p style={{ padding: 40 }}>Profile not found.</p></Device>;
-  const entry = latestEntry(s, me.id);
-  /** Save a profile change and say how it went. */
-  const saveProfile: Save = async (run, okText) => {
-    const r = await run(meApi);
-    if (!r.ok) setFlash({ text: errorText(r.error), tone: 'warn' });
-    else if (okText) setFlash({ text: okText, tone: 'ok' });
-    return r;
-  };
-  const active = entry && isActive(entry) ? entry : undefined;
-  const unread = s.messages.filter((m) => m.phone === me.phone && m.direction === 'out' && m.at > now - 6 * 3_600_000).length;
 
-  const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} onChangeClinic={onChangeClinic} />,
-    book: <Book s={s} me={me} now={now} back={() => setTab('home')} onBooked={() => { setTab('visit'); setFlash({ text: 'Booked. We’ll message you before your turn.', tone: 'ok' }); }} send={send} />,
-    visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
-    updates: <Updates s={s} me={me} entry={active} now={now} send={send} />,
-    profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
-  }[tab];
-
-  return (
+  const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <Toast flash={flash} />
-        <div className="screen-scroll" key={tab}>{screen}</div>
-        {tab !== 'book' && <TabBar tab={tab} go={setTab} live={!!active} unread={Math.min(unread, 9)} />}
+        <div className="dk dk-screen" dir={i.dir} lang={i.lang}>
+          {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
+          <Toast flash={flash} />
+          <div className="screen-scroll" key={tab}>{body}</div>
+          {bar && <TabBar tab={tab} go={setTab} live={active} unread={unread} />}
+        </div>
       </Device>
     </div>
   );
+
+  if (!s) return shell(<HomeSkeleton />, false);
+  const me = meApi.me;
+  if (!me) return shell(<div className="state"><h2>{i.t('err.load')}</h2></div>, false);
+
+  const entry = latestEntry(s, me.id);
+  const active = entry && isActive(entry) ? entry : undefined;
+  const unread = Math.min(9, s.messages.filter((m) => m.phone === me.phone && m.direction === 'out' && m.at > now - 6 * 3_600_000).length);
+  /** Save a profile change and say how it went. */
+  const saveProfile: Save = async (run, okText) => {
+    const r = await run(meApi);
+    if (!r.ok) setFlash({ text: errorText(r.error, i.lang), tone: 'warn' });
+    else if (okText) setFlash({ text: okText, tone: 'ok' });
+    return r;
+  };
+
+  const screen = {
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} onChangeClinic={onChangeClinic} />,
+    book: <Book s={s} me={me} now={now} back={() => setTab('home')} send={send}
+      onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
+    visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
+    updates: <Updates s={s} me={me} entry={active} send={send} />,
+    profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
+  }[tab];
+  return shell(screen, tab !== 'book', !!active, unread);
 };
 
-// ---------------------------------------------------------------- tab bar
+// ---------------------------------------------------------------- shared pieces
 
 const TabBar = ({ tab, go, live, unread }: { tab: Tab; go: (t: Tab) => void; live: boolean; unread: number }) => {
-  const items: [Tab, string, IconName][] = [['home', 'Home', 'home'], ['visit', 'My visit', 'pulse'], ['updates', 'Updates', 'bell'], ['profile', 'Profile', 'user']];
+  const { t } = useT();
+  const items: [Tab, string, IconName][] = [['home', t('tab.home'), 'home'], ['visit', t('tab.visit'), 'pulse'], ['updates', t('tab.updates'), 'bell'], ['profile', t('tab.profile'), 'user']];
   return (
-    <nav aria-label="Main" style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 10px 24px', background: '#fff', borderTop: '1px solid var(--line)' }}>
-      {items.map(([id, label, icon]) => {
-        const on = tab === id;
-        return (
-          <button key={id} onClick={() => go(id)} aria-current={on ? 'page' : undefined}
-            style={{ border: 'none', background: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, color: on ? 'var(--ink)' : 'var(--faint)', fontSize: 11, fontWeight: 700, position: 'relative', minWidth: 64, padding: '4px 0' }}>
-            <span style={{ width: 46, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: on ? 'var(--mint)' : 'transparent', transition: 'background 160ms' }}>
-              <Icon name={icon} size={20} />
-            </span>
-            {label}
-            {id === 'visit' && live && <span className="live-dot" style={{ position: 'absolute', top: 2, right: 14 }} />}
+    <nav className="dk-tabbar" aria-label="Main">
+      {items.map(([id, label, icon]) => (
+        <button key={id} className="dk-tab" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
+          <span style={{ position: 'relative', display: 'flex' }}>
+            <Icon name={icon} size={22} />
+            {id === 'visit' && live && <span className="live-dot" style={{ position: 'absolute', top: -2, insetInlineEnd: -6 }} />}
             {id === 'updates' && unread > 0 && (
-              <span className="num" style={{ position: 'absolute', top: 0, right: 12, background: 'var(--coral)', color: '#fff', borderRadius: 999, fontSize: 10, minWidth: 17, height: 17, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
+              <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -10, background: 'var(--coral)', color: 'var(--bg)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
             )}
-          </button>
-        );
-      })}
+          </span>
+          {label}
+        </button>
+      ))}
     </nav>
   );
 };
 
-// ---------------------------------------------------------------- home
+const doctorLine = (s: ClinicState, i: I18n) =>
+  s.doctorStatus.status === 'in' ? { text: i.t('doc.in'), dot: '' }
+    : s.doctorStatus.status === 'late' ? { text: i.t('doc.late', { n: s.doctorStatus.lateMin }), dot: ' coral' }
+      : s.doctorStatus.status === 'done' ? { text: i.t('doc.done'), dot: ' amber' }
+        : { text: i.t('doc.notArrived'), dot: ' amber' };
 
-const lineMinutes = (s: ClinicState, now: number) =>
-  Math.round((startDelayMin(s, now) + s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0)) * (1 + s.settings.bufferPct));
+const aheadText = (n: number, i: I18n) => (n === 0 ? i.t('board.ahead0') : n === 1 ? i.t('board.ahead1') : i.t('board.ahead', { n }));
 
-const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; onChangeClinic?: () => void }) => {
-  const w = entry ? waitFor(s, entry.id, now) : null;
-  const wait = lineMinutes(s, now);
+/**
+ * LEAVE HOME | YOUR TURN. The two answers a waiting patient needs, in the biggest type on screen.
+ * Leave-home time assumes the clinic's travel estimate; when we can't know it, that cell says so.
+ */
+const TurnCells = ({ s, e, w, now }: { s: ClinicState; e: Entry; w: Wait; now: number }) => {
+  const i = useT();
+  const tz = s.settings.timeZone;
+  const here = e.status === 'checked_in' || e.status === 'here_claimed';
+  const leave = w.leaveInMin;
   return (
-    <div className="col rise" style={{ padding: '54px 20px 24px', gap: 18 }}>
-      <header className="row">
-        <Avatar name={me.name} size={44} />
-        <div className="grow">
-          <div className="muted" style={{ fontSize: 13 }}>Good evening,</div>
-          <div className="display" style={{ fontSize: 21, fontWeight: 800 }}>{me.name.split(' ')[0]}</div>
-        </div>
-        <button className="icon-btn" aria-label="Updates" onClick={() => go('updates')}><Icon name="bell" /></button>
-      </header>
-
-      {entry && w ? (
-        <button onClick={() => go('visit')} className="rise" style={{ textAlign: 'left', border: 'none', borderRadius: 26, padding: '18px 18px 10px', background: 'var(--ink)', color: '#fff', boxShadow: 'var(--shadow-2)' }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="row" style={{ gap: 8, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em', color: 'var(--mint)' }}><span className="live-dot" /> LIVE · {(entry.name.split(' ')[0] ?? '').toUpperCase()}’S VISIT</span>
-            <span className="pill" style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}>#{entry.token}</span>
-          </div>
-          <div className="row" style={{ alignItems: 'flex-end', gap: 12, marginTop: 10 }}>
-            <span className="display num" style={{ fontSize: 72, fontWeight: 800, lineHeight: 0.85, color: 'var(--mint)' }}>{entry.status === 'with_doctor' ? '0' : w.ahead}</span>
-            <span style={{ paddingBottom: 6 }}>
-              <span className="display" style={{ display: 'block', fontSize: 19, fontWeight: 700 }}>{entry.status === 'with_doctor' ? 'Go to ' + s.settings.room : w.ahead === 1 ? 'patient ahead' : 'patients ahead'}</span>
-              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>Estimated {fmtWait(w, s.settings.timeZone)}</span>
-            </span>
-          </div>
-          <Ecg />
-        </button>
-      ) : (
-        <div style={{ borderRadius: 26, padding: '22px 20px 12px', background: 'var(--ink)', color: '#fff', boxShadow: 'var(--shadow-2)' }}>
-          <div className="display" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.05 }}>Skip the<br /><span style={{ color: 'var(--mint)' }}>waiting room.</span></div>
-          <p style={{ margin: '10px 0 12px', color: 'rgba(255,255,255,0.78)', fontSize: 13.5 }}>Book a time range, wait at home, and come in when it’s your turn.</p>
-          <button className="btn btn-mint" onClick={() => go('book')}>Book a visit <Icon name="right" size={18} /></button>
-          <Ecg opacity={0.7} />
-        </div>
-      )}
-
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 className="display" style={{ margin: 0, fontSize: 18 }}>Your clinic</h2>
-        <span className="row muted" style={{ gap: 4, fontSize: 12, fontWeight: 700 }}>
-          <Icon name="pin" size={14} />{s.clinic.area}
-          {onChangeClinic && <button className="btn btn-ghost btn-sm" style={{ marginLeft: 6 }} onClick={onChangeClinic}>Change</button>}
-        </span>
+    <div className="board-grid">
+      <div className="board-cell">
+        <div className="board-k">{i.t('board.leaveHome')}</div>
+        {here ? (
+          <><div className="board-v mint" style={{ fontSize: 22, whiteSpace: 'normal' }}>{i.t('board.youreHere')}</div></>
+        ) : leave !== null && leave <= 0 ? (
+          <div className="board-v mint">{i.t('board.leaveNow')}</div>
+        ) : leave !== null ? (
+          <><div className="board-v"><time>{i.clock(now + leave * 60_000, tz)}</time></div><div className="board-s">{i.t('board.inMin', { n: leave })}</div></>
+        ) : (
+          <div className="board-v" style={{ color: 'var(--muted)' }}>–</div>
+        )}
       </div>
-      <article className="card" style={{ padding: 16 }}>
-        <div className="row" style={{ gap: 12 }}>
-          <Avatar name={s.doctor.name} size={52} tone="ink" />
-          <div className="grow">
-            <div className="row" style={{ gap: 6 }}>
-              <strong className="display" style={{ fontSize: 17 }}>{s.doctor.name}</strong>
-              <Icon name="shield" size={16} color="var(--blue)" />
-            </div>
-            <div className="muted" style={{ fontSize: 12.5 }}>{s.doctor.specialty} · {s.doctor.years} yrs · ★ {s.doctor.rating} ({s.doctor.reviews})</div>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8, margin: '14px 0' }}>
-          <Stat label="Live wait" value={`${wait}m`} tone={wait <= 30 ? 'mint' : wait <= 60 ? 'blue' : 'amber'} />
-          <Stat label="In line" value={String(s.order.length)} />
-          <Stat label="Fee" value={`${s.doctor.fee}`} suffix="EGP" />
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <span className={`live-dot${s.doctorStatus.status === 'in' ? '' : ' amber'}`} />
-          <span className="grow" style={{ fontSize: 12.5, fontWeight: 600 }}>
-            {s.doctorStatus.status === 'in' ? 'Doctor in clinic · line moving' : s.doctorStatus.status === 'late' ? `Doctor running ${s.doctorStatus.lateMin} min late` : 'Doctor not arrived yet'}
-          </span>
-          {!entry && <button className="btn btn-primary btn-sm" onClick={() => go('book')}>Book</button>}
-        </div>
-      </article>
-
-      <div className="card" style={{ padding: 16 }}>
-        <div className="label" style={{ marginBottom: 10 }}>How dorak works</div>
-        {([['clock', 'Book a time range, not a fixed slot'], ['bell', 'Get a message 30 min before your turn'], ['walk', 'Running late? Push yourself back in one tap']] as [IconName, string][]).map(([i, t]) => (
-          <div key={t} className="row" style={{ padding: '7px 0' }}>
-            <span style={{ width: 34, height: 34, borderRadius: 11, background: 'var(--mint-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={i} size={18} color="var(--mint-ink)" /></span>
-            <span style={{ fontWeight: 600 }}>{t}</span>
-          </div>
-        ))}
+      <div className="board-cell">
+        <div className="board-k">{i.t('board.yourTurn')}</div>
+        <div className="board-v"><time>{w.ahead === 0 ? i.t('common.now') : i.clock(w.etaLow, tz)}</time></div>
+        <div className="board-s">{aheadText(w.ahead, i)}</div>
       </div>
     </div>
   );
 };
 
-const Stat = ({ label, value, suffix, tone }: { label: string; value: string; suffix?: string; tone?: 'mint' | 'blue' | 'amber' }) => (
-  <div style={{ background: tone ? `var(--${tone}-soft)` : 'var(--paper)', borderRadius: 14, padding: '10px 12px' }}>
-    <div className="display num" style={{ fontSize: 20, fontWeight: 800, color: tone ? `var(--${tone === 'mint' ? 'mint-ink' : tone === 'blue' ? 'blue-ink' : 'amber-ink'})` : 'var(--ink)' }}>
-      {value}{suffix && <span style={{ fontSize: 11, fontWeight: 700, marginLeft: 3 }}>{suffix}</span>}
-    </div>
-    <div className="muted" style={{ fontSize: 11, fontWeight: 600 }}>{label}</div>
+const HomeSkeleton = () => (
+  <div className="col" style={{ padding: '56px 16px 24px', gap: 16 }} aria-busy="true">
+    <div className="skel" style={{ height: 44, width: '60%' }} />
+    <div className="skel" style={{ height: 196, borderRadius: 22 }} />
+    <div className="skel" style={{ height: 150, borderRadius: 22 }} />
   </div>
 );
+
+// ---------------------------------------------------------------- home
+
+const greetingKey = () => {
+  const h = new Date().getHours();
+  return h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening';
+};
+
+const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; onChangeClinic?: () => void }) => {
+  const i = useT();
+  const tz = s.settings.timeZone;
+  const w = entry ? waitFor(s, entry.id, now) : null;
+  const doc = doctorLine(s, i);
+  const lineMin = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) * (1 + s.settings.bufferPct));
+  const next = availability(s, 'followup', now).find((a) => a.canFit);
+
+  return (
+    <div className="col rise" style={{ padding: '52px 16px 28px', gap: 18 }}>
+      <header className="row" style={{ gap: 12 }}>
+        <div className="grow">
+          <div className="kicker">{i.t(greetingKey())}</div>
+          <div className="display" style={{ fontSize: 26, fontWeight: 800, lineHeight: 1.1 }}>{me.name.split(' ')[0]}</div>
+        </div>
+        <LangSwitch />
+        <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" /></button>
+      </header>
+
+      {entry && w && entry.status === 'with_doctor' ? (
+        <button className="board" onClick={() => go('visit')} style={{ textAlign: 'start', background: 'var(--mint)', color: 'var(--bg)', border: 'none', padding: '18px 16px' }}>
+          <div className="kicker" style={{ color: 'rgba(6,26,46,0.75)' }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
+          <div className="display" style={{ fontSize: 38, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
+        </button>
+      ) : entry && w ? (
+        <section className="board" aria-label={i.t('board.yourTurn')}>
+          <div className="board-head">
+            <span className={`live-dot${doc.dot}`} />
+            <span className="grow">{i.t('board.live')} · {entry.name.split(' ')[0]}</span>
+            <span className="num" style={{ color: 'var(--muted)' }}>{i.t('board.token')} {entry.token}</span>
+          </div>
+          {entry.lateMoves > 0 && <div className="strip late" style={{ padding: '10px 16px 0' }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
+          <TurnCells s={s} e={entry} w={w} now={now} />
+          <button className="board-foot" onClick={() => go('visit')} style={{ width: '100%', background: 'none', border: 'none', borderTop: '1px solid var(--border)' }}>
+            <span className="grow" style={{ textAlign: 'start' }}>{i.t('board.track')}</span><Icon name="right" size={18} />
+          </button>
+        </section>
+      ) : (
+        <section className="board">
+          <div className="board-head"><span className="grow">{i.t('home.noVisit')}</span></div>
+          {next ? (
+            <div className="board-grid">
+              <div className="board-cell">
+                <div className="board-k">{i.t('home.nextFree')}</div>
+                <div className="board-v" style={{ fontSize: 28 }}><time>{i.range(next.range, tz)}</time></div>
+              </div>
+              <div className="board-cell">
+                <div className="board-k">{i.t('board.yourTurn')}</div>
+                <div className="board-v" style={{ fontSize: 28 }}><time>{i.clock(Math.max(next.estTurn, now), tz)}</time></div>
+                <div className="board-s">{i.t('board.estimate')}</div>
+              </div>
+            </div>
+          ) : (
+            <p style={{ margin: 0, padding: 16, color: 'var(--muted)', fontWeight: 600 }}>{i.t('home.full')}</p>
+          )}
+          <div style={{ padding: '0 16px 16px' }}>
+            <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => go('book')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
+          </div>
+        </section>
+      )}
+
+      <section className="col" style={{ gap: 10 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
+          {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={onChangeClinic}>{i.t('home.change')}</button>}
+        </div>
+        <article className="board">
+          <div className="row" style={{ gap: 12, padding: 16 }}>
+            <Avatar name={s.doctor.name} size={52} tone="mint" />
+            <div className="grow" style={{ minWidth: 0 }}>
+              <strong className="display ellipsis" style={{ display: 'block', fontSize: 18 }}>{s.doctor.name}</strong>
+              <div className="ellipsis" style={{ color: 'var(--muted)', fontSize: 13 }}>
+                {s.doctor.specialty} · {s.clinic.area}{s.doctor.rating > 0 ? <> · <span className="num">★ {s.doctor.rating}</span></> : null}
+              </div>
+              <div className="strip" style={{ marginTop: 6 }}><span className={`live-dot${doc.dot}`} />{doc.text}</div>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', borderTop: '1px solid var(--border)' }}>
+            {[
+              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), lineMin <= 30 ? 'var(--mint)' : lineMin <= 60 ? '#fff' : 'var(--amber-text)'],
+              [i.t('home.inLine'), String(s.order.length), '', '#fff'],
+              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), '#fff'],
+            ].map(([k, v, unit, color], n) => (
+              <div key={k} className="board-cell" style={{ borderInlineStart: n ? '1px solid var(--border)' : undefined, padding: '12px 14px' }}>
+                <div className="board-k" style={{ fontSize: 11 }}>{k}</div>
+                <div className="board-v" style={{ fontSize: 24, color }}><span className="num">{v}</span>{unit && <span style={{ fontSize: 12, fontWeight: 700, marginInlineStart: 4, color: 'var(--muted)' }}>{unit}</span>}</div>
+              </div>
+            ))}
+          </div>
+        </article>
+      </section>
+    </div>
+  );
+};
 
 // ---------------------------------------------------------------- booking
 
@@ -179,18 +245,19 @@ type Send = ReturnType<typeof useCommand>['send'];
 const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
 
 const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; back: () => void; onBooked: () => void; send: Send }) => {
+  const i = useT();
+  const tz = s.settings.timeZone;
   const people = [me.name, ...me.family.map((f) => f.name)];
-  const [who, setWho] = useState(me.family[0]?.name ?? me.name);
+  const [who, setWho] = useState(me.name);
   const [reason, setReason] = useState<Reason>('new');
   const [note, setNote] = useState('');
   const avail = useMemo(() => availability(s, reason, now).filter((a) => a.range.end > now), [s, reason, now]);
-  const firstFit = avail.find((a) => a.canFit)?.range.id;
-  const [rangeId, setRangeId] = useState<string | undefined>(firstFit);
+  const [rangeId, setRangeId] = useState<string | undefined>(undefined);
   const chosen = avail.find((a) => a.range.id === rangeId && a.canFit) ?? avail.find((a) => a.canFit);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
-    if (!chosen) return;
+    if (!chosen || busy) return;
     setBusy(true);
     const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: note.trim(), source: 'app' });
     setBusy(false);
@@ -198,87 +265,88 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
   };
 
   return (
-    <div style={{ paddingBottom: 110 }}>
-      <div style={{ background: 'var(--ink)', color: '#fff', padding: '54px 20px 22px', borderRadius: '0 0 28px 28px' }}>
-        <div className="row">
-          <button className="icon-btn" aria-label="Back" onClick={back} style={{ background: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)', color: '#fff' }}><Icon name="back" /></button>
-          <span className="display" style={{ fontSize: 18, fontWeight: 700 }}>Book a visit</span>
+    <div style={{ paddingBottom: 120 }}>
+      <header className="row" style={{ padding: '48px 12px 14px', gap: 10, borderBottom: '1px solid var(--border)' }}>
+        <button className="icon-btn" aria-label={i.t('common.back')} onClick={back}><Icon name="back" /></button>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>{i.t('book.title')}</div>
+          <div className="ellipsis" style={{ fontSize: 13, color: 'var(--muted)' }}>{s.doctor.name} · {s.clinic.area}</div>
         </div>
-        <div className="row" style={{ marginTop: 16 }}>
-          <Avatar name={s.doctor.name} size={46} tone="mint" />
-          <div>
-            <div className="display" style={{ fontWeight: 800, fontSize: 17 }}>{s.doctor.name}</div>
-            <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.75)' }}>{s.doctor.specialty} · {s.clinic.area} · EGP {s.doctor.fee}</div>
-          </div>
-        </div>
-      </div>
+      </header>
 
-      <div className="col" style={{ padding: 20, gap: 20 }}>
-        <section className="col" style={{ gap: 8 }}>
-          <div className="label">Who is the visit for?</div>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-            {people.map((p) => (
-              <button key={p} onClick={() => setWho(p)} aria-pressed={who === p} className="btn btn-sm"
-                style={{ background: who === p ? 'var(--ink)' : '#fff', color: who === p ? '#fff' : 'var(--ink)', borderColor: who === p ? 'var(--ink)' : 'var(--line-2)', borderRadius: 999 }}>
-                {p.split(' ')[0]}{p === me.name ? ' (me)' : ''}
+      <div className="col" style={{ padding: 16, gap: 24 }}>
+        {people.length > 1 && (
+          <section className="col" style={{ gap: 10 }}>
+            <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.who')}</h2>
+            <div className="seg">
+              {people.map((p) => (
+                <button key={p} onClick={() => setWho(p)} aria-pressed={who === p}>
+                  {p.split(' ')[0]}{p === me.name ? ` (${i.t('book.me')})` : ''}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="col" style={{ gap: 10 }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.why')}</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
+            {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => (
+              <button key={r} className="choice col" style={{ gap: 6, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
+                <Icon name={REASON_ICON[r]} size={22} color={reason === r ? 'var(--mint)' : '#fff'} />
+                <strong style={{ fontSize: 15 }}>{i.reason(r)}</strong>
+                <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.t('book.about', { n: expectedFor(s, r) })}</span>
               </button>
             ))}
           </div>
         </section>
 
-        <section className="col" style={{ gap: 8 }}>
-          <div className="label">What is the visit for?</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
-            {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => {
-              const on = reason === r;
-              return (
-                <button key={r} onClick={() => setReason(r)} aria-pressed={on}
-                  style={{ textAlign: 'left', padding: 12, borderRadius: 16, border: on ? '2px solid var(--blue)' : '1px solid var(--line-2)', background: on ? 'var(--blue-soft)' : '#fff', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <Icon name={REASON_ICON[r]} size={20} color={on ? 'var(--blue)' : 'var(--ink)'} />
-                  <strong style={{ fontSize: 13.5 }}>{REASONS[r].label}</strong>
-                  <span className="muted num" style={{ fontSize: 11.5 }}>about {expectedFor(s, r)} min with the doctor</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
         <label className="field">
-          <span>What’s the problem? <span className="faint" style={{ fontWeight: 500 }}>(helps the doctor plan)</span></span>
-          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder="e.g. fever for 3 days, not eating" />
+          <span>{i.t('book.problem')} <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({i.t('book.problemHint')})</span></span>
+          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder={i.t('book.problemPh')} dir="auto" />
         </label>
 
-        <section className="col" style={{ gap: 8 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="label">Today · choose a time range</div>
-          </div>
+        <section className="col" style={{ gap: 10 }} role="radiogroup" aria-label={i.t('book.when')}>
+          <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.when')}</h2>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{i.t('book.whenHint')}</p>
+          {avail.length === 0 && (
+            <div className="state" style={{ padding: '24px 12px' }}>
+              <span className="state-icon"><Icon name="clock" size={30} /></span>
+              <h2>{i.t('book.noTimes')}</h2>
+              <p>{i.t('book.noTimesHint')}</p>
+            </div>
+          )}
           {avail.map((a) => {
             const on = chosen?.range.id === a.range.id;
             return (
-              <button key={a.range.id} disabled={!a.canFit} onClick={() => setRangeId(a.range.id)} role="radio" aria-checked={on}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', padding: '13px 14px', borderRadius: 18, border: on ? '2px solid var(--blue)' : a.canFit ? '1px solid var(--line-2)' : '1px dashed var(--line-2)', background: on ? 'var(--blue-soft)' : a.canFit ? '#fff' : 'var(--paper)', opacity: a.canFit ? 1 : 0.6 }}>
-                <span style={{ width: 22, height: 22, borderRadius: 999, border: on ? '7px solid var(--blue)' : '2px solid var(--line-2)', background: '#fff', flexShrink: 0 }} />
+              <button key={a.range.id} className="choice row" style={{ gap: 12, minHeight: 64 }} disabled={!a.canFit}
+                onClick={() => setRangeId(a.range.id)} role="radio" aria-checked={on}>
+                <span className="radio" />
                 <span className="grow">
-                  <strong className="display num" style={{ fontSize: 16 }}>{fmtRange(a.range, s.settings.timeZone)}</strong>
-                  <span className="muted num" style={{ display: 'block', fontSize: 12 }}>{a.canFit ? `Estimated turn around ${fmtClock(Math.max(a.estTurn, now), s.settings.timeZone)}` : 'Full · try another range'}</span>
+                  <strong className="display" style={{ fontSize: 19, display: 'block' }}><time>{i.range(a.range, tz)}</time></strong>
+                  <span style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)' }}>
+                    {a.canFit ? i.t('book.estTurn', { time: i.clock(Math.max(a.estTurn, now), tz) }) : i.t('book.full')}
+                  </span>
                 </span>
-                <span className={`pill ${!a.canFit ? 'pill-grey' : a.spotsLeft <= 1 ? 'pill-amber' : 'pill-mint'}`}>{a.canFit ? `${a.spotsLeft} left` : 'Full'}</span>
+                <span className={`pill ${!a.canFit ? 'pill-grey' : a.spotsLeft <= 1 ? 'pill-amber' : 'pill-mint'}`}>
+                  {a.canFit ? <span className="num">{i.t('book.left', { n: a.spotsLeft })}</span> : i.t('book.full')}
+                </span>
               </button>
             );
           })}
-          <p className="row muted" style={{ fontSize: 12, margin: '2px 2px 0', alignItems: 'flex-start' }}>
-            <Icon name="shield" size={16} /> Every hour keeps {s.settings.bufferMinPerHour} minutes free for late arrivals and emergencies, so your time holds.
+          <p className="row" style={{ fontSize: 12.5, margin: 0, alignItems: 'flex-start', color: 'var(--muted)' }}>
+            <Icon name="shield" size={16} /> {i.t('book.buffer', { n: s.settings.bufferMinPerHour })}
           </p>
         </section>
       </div>
 
-      <footer style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '14px 20px 26px', background: '#fff', borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div>
-          <div className="muted" style={{ fontSize: 12 }}>{who.split(' ')[0]} · {REASONS[reason].label}</div>
-          <div className="display num" style={{ fontSize: 22, fontWeight: 800 }}>EGP {s.doctor.fee}</div>
+      <footer className="dk-sticky">
+        <div style={{ minWidth: 0 }}>
+          <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{who.split(' ')[0]} · {i.reason(reason)}</div>
+          <div className="display num" style={{ fontSize: 20, fontWeight: 800 }}>{s.doctor.fee} <span style={{ fontSize: 12 }}>{i.t('common.egp')}</span></div>
         </div>
-        <button className="btn btn-primary btn-lg grow" disabled={!chosen || busy} onClick={submit}>
-          {chosen ? `Book ${fmtRange(chosen.range, s.settings.timeZone)}` : 'Tonight is full'}
+        <button className="btn btn-primary btn-lg grow" disabled={!chosen || busy} onClick={submit} aria-busy={busy}>
+          {busy ? i.t('book.busy') : chosen ? i.t('book.cta', { range: i.range(chosen.range, tz) }) : i.t('book.ctaFull')}
         </button>
       </footer>
     </div>
@@ -288,143 +356,141 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
 // ---------------------------------------------------------------- live visit
 
 const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now: number; send: Send; go: (t: Tab) => void }) => {
+  const i = useT();
+  const [confirmCancel, setConfirmCancel] = useState(false);
   if (!entry || entry.status === 'no_show') {
     return (
-      <div className="col rise" style={{ padding: '120px 32px', alignItems: 'center', textAlign: 'center', gap: 12 }}>
-        <span style={{ width: 84, height: 84, borderRadius: 28, background: 'var(--mint-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="pulse" size={36} color="var(--mint-ink)" /></span>
-        <h2 className="display" style={{ margin: 0, fontSize: 24 }}>No visit tonight</h2>
-        <p className="muted" style={{ margin: 0 }}>Book a time range and your live place in line shows up here.</p>
-        <button className="btn btn-primary" onClick={() => go('book')}>Book a visit</button>
+      <div className="state rise" style={{ paddingTop: 120 }}>
+        <span className="state-icon"><Icon name="pulse" size={32} color="var(--mint)" /></span>
+        <h2>{i.t('visit.none')}</h2>
+        <p>{i.t('visit.noneHint')}</p>
+        <button className="btn btn-primary btn-lg" onClick={() => go('book')}>{i.t('home.book')}</button>
       </div>
     );
   }
   if (entry.status === 'done') {
     return (
-      <div className="col rise" style={{ padding: '110px 28px', alignItems: 'center', textAlign: 'center', gap: 12 }}>
-        <span style={{ width: 92, height: 92, borderRadius: 999, background: 'var(--mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={44} color="var(--ink)" stroke={3} /></span>
-        <h2 className="display" style={{ margin: 0, fontSize: 26 }}>Visit complete</h2>
-        <p className="muted" style={{ margin: 0 }}>Feel better, {entry.name.split(' ')[0]}. The visit is saved in your profile.</p>
+      <div className="state rise" style={{ paddingTop: 110 }}>
+        <span className="state-icon" style={{ background: 'var(--mint)', borderRadius: 999 }}><Icon name="check" size={36} color="var(--bg)" stroke={3} /></span>
+        <h2>{i.t('visit.done')}</h2>
+        <p>{i.t('visit.doneHint', { name: entry.name.split(' ')[0] ?? '' })}</p>
         <div className="row" style={{ gap: 8 }}>
-          <button className="btn btn-ghost" onClick={() => go('profile')}>See history</button>
-          <button className="btn btn-primary" onClick={() => go('book')}>Book again</button>
+          <button className="btn btn-ghost" onClick={() => go('profile')}>{i.t('visit.history')}</button>
+          <button className="btn btn-primary" onClick={() => go('book')}>{i.t('visit.again')}</button>
         </div>
       </div>
     );
   }
+
   const w = waitFor(s, entry.id, now);
   const tz = s.settings.timeZone;
   const withDoc = entry.status === 'with_doctor';
   const before = (s.nowId ? [s.nowId] : []).concat(s.order.slice(0, Math.max(0, s.order.indexOf(entry.id))));
   const needsAnswer = entry.status === 'booked' && entry.asked.check;
-  const secretaryOnly = s.settings.checkInBy === 'secretary';
+  const doc = doctorLine(s, i);
+  const first = entry.name.split(' ')[0] ?? '';
+  const range = s.ranges.find((r) => r.id === entry.rangeId);
 
   return (
     <div>
-      <div style={{ background: withDoc ? 'var(--mint)' : 'var(--ink)', color: withDoc ? 'var(--ink)' : '#fff', padding: '54px 20px 26px', borderRadius: '0 0 30px 30px' }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <span className="row" style={{ gap: 8, fontSize: 12, fontWeight: 800, letterSpacing: '0.08em' }}>
-            <span className={`live-dot${s.doctorStatus.status === 'in' ? '' : ' amber'}`} />
-            {withDoc ? 'YOUR TURN' : s.doctorStatus.status === 'in' ? 'LIVE · LINE MOVING' : s.doctorStatus.status === 'late' ? `DOCTOR ${s.doctorStatus.lateMin} MIN LATE` : 'DOCTOR NOT ARRIVED'}
-          </span>
-          <span className="pill num" style={{ background: withDoc ? 'rgba(6,26,46,0.1)' : 'rgba(255,255,255,0.1)', color: 'inherit' }}>Token #{entry.token}</span>
-        </div>
-        {withDoc ? (
-          <div className="rise" style={{ marginTop: 18 }}>
-            <div className="display" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>Go to {s.settings.room}</div>
-            <div style={{ marginTop: 6, fontWeight: 600 }}>{s.doctor.name} is ready for {entry.name.split(' ')[0]}.</div>
+      {withDoc ? (
+        <section style={{ background: 'var(--mint)', color: 'var(--bg)', padding: '60px 20px 28px' }} aria-live="polite">
+          <div className="kicker" style={{ color: 'rgba(6,26,46,0.75)' }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
+          <div className="display" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, marginTop: 10 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
+          <div style={{ marginTop: 8, fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: first })}</div>
+        </section>
+      ) : (
+        <section style={{ padding: '52px 16px 0' }} aria-live="polite">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className={`strip${s.doctorStatus.status === 'late' ? ' late' : ''}`}><span className={`live-dot${doc.dot}`} />{doc.text}</span>
+            <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
-        ) : (
-          <>
-            <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 14 }}>
-              <span className="display num" style={{ fontSize: 104, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{w?.ahead ?? '–'}</span>
-              <span style={{ paddingBottom: 8 }}>
-                <span className="display" style={{ display: 'block', fontSize: 21, fontWeight: 700, lineHeight: 1.1 }}>{w?.ahead === 1 ? 'patient ahead' : 'patients ahead'}<br />of {entry.name.split(' ')[0]}</span>
+          <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 18 }}>
+            <span className="display num" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{w?.ahead ?? '–'}</span>
+            <span className="display" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.15, paddingBottom: 6 }}>
+              {i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
+            </span>
+          </div>
+          {entry.lateMoves > 0 && <div className="strip late" style={{ marginTop: 12 }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
+          {w && <div className="board" style={{ marginTop: 18 }}><TurnCells s={s} e={entry} w={w} now={now} />
+            <div className="board-s" style={{ padding: '0 16px 12px' }}><time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></div>
+          </div>}
+          <div className="flaps" style={{ marginTop: 12 }} aria-hidden="true">
+            {before.slice(0, 4).map((id, n) => (
+              <span key={id} className={`flap${n === 0 && s.nowId ? ' now' : ''}`}>
+                <b>{s.entries[id]?.token}</b><span>{n === 0 && s.nowId ? i.t('board.inRoom') : i.t('board.waiting')}</span>
               </span>
-            </div>
-            <div className="row" style={{ gap: 6, marginTop: 16 }}>
-              {before.slice(0, 4).map((id, i) => (
-                <span key={id} className="num" style={{ flex: 1, padding: '8px 10px', borderRadius: 12, background: i === 0 && s.nowId ? '#fff' : 'rgba(255,255,255,0.1)', color: i === 0 && s.nowId ? 'var(--ink)' : '#fff', fontWeight: 800, fontSize: 14 }}>
-                  #{s.entries[id]?.token}<span style={{ display: 'block', fontSize: 10, fontWeight: 600, opacity: 0.7 }}>{i === 0 && s.nowId ? 'In room' : 'Waiting'}</span>
-                </span>
-              ))}
-              {before.length > 4 && <span style={{ fontWeight: 800, fontSize: 13, opacity: 0.8 }}>+{before.length - 4}</span>}
-              <span className="num" style={{ flex: 1, padding: '8px 10px', borderRadius: 12, background: 'var(--mint)', color: 'var(--ink)', fontWeight: 800, fontSize: 14 }}>
-                #{entry.token}<span style={{ display: 'block', fontSize: 10, fontWeight: 700, opacity: 0.7 }}>You</span>
-              </span>
-            </div>
-            {w && (
-              <div className="row" style={{ marginTop: 14, padding: '12px 14px', borderRadius: 16, background: 'rgba(255,255,255,0.08)' }}>
-                <div className="grow">
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>Estimated turn</div>
-                  <div className="display num" style={{ fontSize: 20, fontWeight: 800 }}>{fmtWait(w, tz)}</div>
-                </div>
-                <span className="pill" style={{ background: 'var(--mint)', color: 'var(--ink)' }}>
-                  <Icon name="nav" size={14} />{entry.status === 'checked_in' || entry.status === 'here_claimed' ? 'You’re here' : w.leaveInMin && w.leaveInMin > 0 ? `Leave in ${w.leaveInMin} min` : 'Head in now'}
-                </span>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+            ))}
+            {before.length > 4 && <span className="flap" style={{ flex: 0.6 }}><b>+{before.length - 4}</b><span>…</span></span>}
+            <span className="flap you"><b>{entry.token}</b><span>{i.t('board.you')}</span></span>
+          </div>
+        </section>
+      )}
 
-      <div className="col" style={{ padding: 18, gap: 12 }}>
+      <div className="col" style={{ padding: 16, gap: 12 }}>
         {needsAnswer && (
-          <section className="card rise" style={{ padding: 16, borderColor: 'var(--coral)', borderWidth: 1.5 }}>
-            <div className="row" style={{ alignItems: 'flex-start' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 13, background: 'var(--coral-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="bell" color="var(--coral-ink)" /></span>
-              <div className="grow">
-                <div className="label" style={{ color: 'var(--coral-ink)' }}>30-minute check</div>
-                <strong className="display" style={{ fontSize: 16 }}>Will you make it on time?</strong>
-                <div className="muted" style={{ fontSize: 12.5 }}>If not, push yourself back and keep your visit.</div>
+          <section className="board rise" style={{ borderColor: 'var(--coral)', borderWidth: 1.5 }}>
+            <div style={{ padding: 16 }}>
+              <div className="kicker" style={{ color: 'var(--coral-text)' }}>{i.t('visit.check')}</div>
+              <strong className="display" style={{ fontSize: 20, display: 'block', marginTop: 4 }}>{i.t('visit.checkQ')}</strong>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{i.t('visit.checkHint')}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 14 }}>
+                <button className="btn btn-mint" onClick={() => send({ type: 'coming', entryId: entry.id })}><Icon name="check" size={18} />{i.t('visit.onMyWay')}</button>
+                <button className="btn btn-ghost" disabled={entry.pushes >= s.settings.maxPushBacks} onClick={() => send({ type: 'pushBack', entryId: entry.id })}><Icon name="push" size={18} />{i.t('visit.pushMe')}</button>
               </div>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
-              <button className="btn btn-primary" onClick={() => send({ type: 'coming', entryId: entry.id })}><Icon name="check" size={18} />On my way</button>
-              <button className="btn btn-ghost" onClick={() => send({ type: 'pushBack', entryId: entry.id })}><Icon name="push" size={18} />Push me back</button>
             </div>
           </section>
         )}
 
         {(entry.status === 'booked' || entry.status === 'coming') && (
-          <button className="btn btn-ink btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}>
-            <Icon name="pin" size={18} /> I’m at the clinic
-          </button>
-        )}
-        {(entry.status === 'booked' || entry.status === 'coming') && secretaryOnly && (
-          <p className="muted" style={{ margin: '-4px 4px 0', fontSize: 12, textAlign: 'center' }}>The secretary confirms your check-in at the desk.</p>
+          <>
+            <button className="btn btn-ink btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}>
+              <Icon name="pin" size={18} /> {i.t('visit.here')}
+            </button>
+            {s.settings.checkInBy === 'secretary' && <p style={{ margin: '-2px 4px 0', fontSize: 12.5, textAlign: 'center', color: 'var(--muted)' }}>{i.t('visit.hereHint')}</p>}
+          </>
         )}
         {entry.status === 'here_claimed' && (
-          <div className="card rise" style={{ padding: 14, background: 'var(--amber-soft)', borderColor: '#ffe0a3' }}>
-            <strong>Say hello at the desk</strong>
-            <div style={{ fontSize: 12.5, color: 'var(--amber-ink)' }}>The secretary has been told you’re here and will check you in.</div>
+          <div className="board rise" style={{ padding: 14, borderColor: 'rgba(255,176,32,0.4)' }}>
+            <strong style={{ color: 'var(--amber-text)' }}>{i.t('visit.claimed')}</strong>
+            <div style={{ fontSize: 13, color: 'var(--muted)' }}>{i.t('visit.claimedHint')}</div>
           </div>
         )}
         {entry.status === 'checked_in' && (
-          <div className="card rise" style={{ padding: 14, background: 'var(--mint-soft)', borderColor: '#b6f2dc' }}>
-            <strong style={{ color: 'var(--mint-ink)' }}>Checked in. Relax, we’ll call you.</strong>
+          <div className="board rise" style={{ padding: 14, borderColor: 'rgba(25,227,166,0.4)' }}>
+            <strong style={{ color: 'var(--mint)' }}>{i.t('board.atDesk')}</strong>
           </div>
         )}
 
-        <section className="card" style={{ padding: 16 }}>
-          <div className="label" style={{ marginBottom: 8 }}>Visit</div>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+        <section className="board">
+          <div className="board-head"><span className="grow">{i.t('visit.details')}</span><span className="pill pill-grey">{i.reason(entry.reason)} · <span className="num">~{Math.round(entry.expectedMin)}{i.t('common.min')}</span></span></div>
+          <div style={{ padding: 16 }}>
             <strong>{entry.name}</strong>
-            <ReasonChip reason={entry.reason} min={entry.expectedMin} />
-          </div>
-          {entry.note && <p className="muted" style={{ margin: '6px 0 0', fontSize: 13 }}>“{entry.note}”</p>}
-          <div className="row muted" style={{ marginTop: 10, fontSize: 12.5 }}>
-            <Icon name="clock" size={16} />{fmtRange(s.ranges.find((r) => r.id === entry.rangeId) ?? s.ranges[0]!, tz)}
-            <span style={{ marginLeft: 'auto' }} className="row"><Icon name="link" size={16} />dorak.app/l/{entry.liveCode}</span>
+            {entry.note && <p dir="auto" style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>“{entry.note}”</p>}
+            <div className="row" style={{ marginTop: 10, fontSize: 13, color: 'var(--muted)', flexWrap: 'wrap' }}>
+              {range && <span className="row" style={{ gap: 6 }}><Icon name="clock" size={16} /><time>{i.range(range, tz)}</time></span>}
+              <span className="row" style={{ gap: 6, marginInlineStart: 'auto' }} dir="ltr"><Icon name="link" size={16} />dorak.app/l/{entry.liveCode}</span>
+            </div>
           </div>
         </section>
 
-        {!withDoc && (
+        {!withDoc && !confirmCancel && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button className="btn btn-ghost" disabled={entry.pushes >= s.settings.maxPushBacks} onClick={() => send({ type: 'pushBack', entryId: entry.id })}>
-              <Icon name="push" size={18} />Push back ({s.settings.maxPushBacks - entry.pushes})
+              <Icon name="push" size={18} /><span className="num">{i.t('visit.pushBack', { n: s.settings.maxPushBacks - entry.pushes })}</span>
             </button>
-            <button className="btn btn-ghost" style={{ color: 'var(--coral-ink)' }} onClick={() => send({ type: 'cancel', entryId: entry.id })}>Cancel visit</button>
+            <button className="btn btn-danger" onClick={() => setConfirmCancel(true)}>{i.t('visit.cancel')}</button>
           </div>
+        )}
+        {!withDoc && confirmCancel && (
+          <section className="board rise" style={{ padding: 16, borderColor: 'rgba(255,77,79,0.5)' }} role="alertdialog" aria-label={i.t('visit.cancelQ')}>
+            <strong className="display" style={{ fontSize: 18 }}>{i.t('visit.cancelQ')}</strong>
+            <p style={{ margin: '4px 0 12px', fontSize: 13, color: 'var(--muted)' }}>{i.t('visit.cancelHint')}</p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button className="btn btn-ghost" onClick={() => setConfirmCancel(false)}>{i.t('visit.keep')}</button>
+              <button className="btn btn-coral" onClick={() => { setConfirmCancel(false); void send({ type: 'cancel', entryId: entry.id }); }}>{i.t('visit.cancelYes')}</button>
+            </div>
+          </section>
         )}
       </div>
     </div>
@@ -440,24 +506,30 @@ const BUTTON_CMD = (id: string, entryId: string) =>
         : id === 'here' ? ({ type: 'claimHere', entryId, via: 'app' } as const)
           : null;
 
-const Updates = ({ s, me, entry, now, send }: { s: ClinicState; me: Profile; entry?: Entry; now: number; send: Send }) => {
+const Updates = ({ s, me, entry, send }: { s: ClinicState; me: Profile; entry?: Entry; send: Send }) => {
+  const i = useT();
   const items = s.messages.filter((m) => m.phone === me.phone && m.direction === 'out').slice(-25).reverse();
   return (
-    <div className="col rise" style={{ padding: '56px 18px 24px', gap: 10 }}>
-      <h1 className="display" style={{ margin: '0 2px 6px', fontSize: 26 }}>Updates</h1>
-      {items.length === 0 && <p className="muted">Messages about your visits will show up here.</p>}
-      {items.map((m, i) => (
-        <article key={m.id} className="card" style={{ padding: 14 }}>
+    <div className="col rise" style={{ padding: '52px 16px 24px', gap: 10 }}>
+      <h1 className="display" style={{ margin: '0 2px 6px', fontSize: 28 }}>{i.t('upd.title')}</h1>
+      {items.length === 0 && (
+        <div className="state" style={{ paddingTop: 60 }}>
+          <span className="state-icon"><Icon name="bell" size={30} /></span>
+          <p>{i.t('upd.empty')}</p>
+        </div>
+      )}
+      {items.map((m, n) => (
+        <article key={m.id} className="board" style={{ padding: 14 }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="row" style={{ gap: 6, fontSize: 12, fontWeight: 700 }}>
-              <Logo size={13} />
-              {m.by === 'desk' && <span className="pill pill-blue" style={{ padding: '2px 8px' }}>Clinic desk</span>}
+              <Logo size={13} light />
+              {m.by === 'desk' && <span className="pill pill-blue" style={{ padding: '2px 8px' }}>{i.t('upd.desk')}</span>}
             </span>
-            <span className="faint num" style={{ fontSize: 11.5 }}>{fmtClock(m.at, s.settings.timeZone)}</span>
+            <time className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.clock(m.at, s.settings.timeZone)}</time>
           </div>
-          <div style={{ fontSize: 13.5 }}>{m.text}</div>
-          {i === 0 && entry && m.buttons && m.entryId === entry.id && (
-            <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+          <div dir="auto" style={{ fontSize: 14 }}>{m.text}</div>
+          {n === 0 && entry && m.buttons && m.entryId === entry.id && (
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
               {m.buttons.map((b) => {
                 const cmd = BUTTON_CMD(b.id, entry.id);
                 return cmd ? <button key={b.id} className="btn btn-ghost btn-sm" onClick={() => send(cmd)}>{b.title}</button> : null;
@@ -473,8 +545,10 @@ const Updates = ({ s, me, entry, now, send }: { s: ClinicState; me: Profile; ent
 // ---------------------------------------------------------------- profile
 
 const PAPER_ICON: Record<string, IconName> = { prescription: 'pill', lab: 'flask', imaging: 'image', report: 'file', other: 'file' };
+const RELATIONS: [string, string][] = [['Son', 'ابن'], ['Daughter', 'بنت'], ['Mother', 'أم'], ['Father', 'أب'], ['Husband', 'زوج'], ['Wife', 'زوجة'], ['Other', 'قريب']];
 
 const ChipEditor = ({ label, items, tone, onChange }: { label: string; items: string[]; tone: string; onChange: (next: string[]) => void }) => {
+  const i = useT();
   const [draft, setDraft] = useState('');
   const add = () => {
     const v = draft.trim();
@@ -482,20 +556,20 @@ const ChipEditor = ({ label, items, tone, onChange }: { label: string; items: st
     setDraft('');
   };
   return (
-    <div className="col" style={{ gap: 6 }}>
-      <span style={{ fontSize: 12.5, fontWeight: 700 }}>{label}</span>
+    <div className="col" style={{ gap: 8 }}>
+      <span style={{ fontSize: 13, fontWeight: 700 }}>{label}</span>
       <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-        {items.length === 0 && <span className="faint" style={{ fontSize: 12.5 }}>None added</span>}
+        {items.length === 0 && <span style={{ fontSize: 13, color: 'var(--muted)' }}>{i.t('prof.none')}</span>}
         {items.map((it) => (
-          <span key={it} className={`pill ${tone}`}>
+          <span key={it} className={`pill ${tone}`} dir="auto">
             {it}
-            <button aria-label={`Remove ${it}`} onClick={() => onChange(items.filter((x) => x !== it))} style={{ border: 'none', background: 'none', padding: 0, display: 'flex', color: 'inherit' }}><Icon name="x" size={13} /></button>
+            <button aria-label={`× ${it}`} onClick={() => onChange(items.filter((x) => x !== it))} style={{ border: 'none', background: 'none', padding: 4, margin: -4, display: 'flex', color: 'inherit' }}><Icon name="x" size={14} /></button>
           </span>
         ))}
       </div>
-      <form className="row" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <input className="input" style={{ minHeight: 38, padding: '7px 12px' }} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} />
-        <button className="btn btn-ghost btn-sm" type="submit" disabled={!draft.trim()}>Add</button>
+      <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={label} dir="auto" />
+        <button className="btn btn-ghost" type="submit" disabled={!draft.trim()}>{i.t('common.add')}</button>
       </form>
     </div>
   );
@@ -504,135 +578,138 @@ const ChipEditor = ({ label, items, tone, onChange }: { label: string; items: st
 type Save = (run: (m: MeApi) => Promise<{ ok: boolean; error?: string }>, okText?: string) => Promise<{ ok: boolean; error?: string }>;
 
 const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Save; account?: MeApi['account'] }) => {
+  const i = useT();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ birthYear: String(me.birthYear ?? ''), bloodType: me.bloodType ?? '', emergencyContact: me.emergencyContact ?? '' });
   const [adding, setAdding] = useState(false);
   const [member, setMember] = useState({ name: '', relation: 'Son', birthYear: '' });
   const age = me.birthYear ? new Date().getFullYear() - me.birthYear : undefined;
+  const relation = (r: string) => (i.lang === 'ar' ? RELATIONS.find(([e]) => e === r)?.[1] ?? r : r);
 
   const save = async () => {
-    const r = await saveWith((m) => m.update({ birthYear: form.birthYear ? Number(form.birthYear) : undefined, bloodType: form.bloodType || undefined, emergencyContact: form.emergencyContact.trim() || undefined }), 'Profile saved');
+    const r = await saveWith((m) => m.update({ birthYear: form.birthYear ? Number(form.birthYear) : undefined, bloodType: form.bloodType || undefined, emergencyContact: form.emergencyContact.trim() || undefined }), i.t('prof.saved'));
     if (r.ok) setEditing(false);
   };
 
   return (
     <div className="rise">
-      <div style={{ background: 'var(--ink)', color: '#fff', padding: '56px 20px 22px', borderRadius: '0 0 30px 30px' }}>
+      <div style={{ padding: '52px 16px 20px', borderBottom: '1px solid var(--border)' }}>
         <div className="row" style={{ gap: 14 }}>
-          <Avatar name={me.name} size={64} tone="mint" />
-          <div className="grow">
-            <div className="display" style={{ fontSize: 23, fontWeight: 800 }}>{me.name}</div>
-            <div className="num" style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)' }}>{me.phone}</div>
+          <Avatar name={me.name} size={60} tone="mint" />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="display ellipsis" style={{ fontSize: 23, fontWeight: 800 }}>{me.name}</div>
+            <div className="num" dir="ltr" style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'start' }}>{me.phone}</div>
           </div>
+          <LangSwitch />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 8, marginTop: 16 }}>
-          {[['Age', age ? String(age) : '–'], ['Blood', me.bloodType ?? '–'], ['Visits', String(me.visits.length)]].map(([k, v]) => (
-            <div key={k} style={{ background: 'rgba(255,255,255,0.08)', borderRadius: 14, padding: '10px 12px' }}>
-              <div className="display num" style={{ fontSize: 20, fontWeight: 800, color: 'var(--mint)' }}>{v}</div>
-              <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{k}</div>
+        <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', marginTop: 16 }}>
+          {[[i.t('prof.age'), age ? String(age) : '–'], [i.t('prof.blood.short'), me.bloodType ?? '–'], [i.t('prof.visits'), String(me.visits.length)]].map(([k, v], n) => (
+            <div key={k} className="board-cell" style={{ borderInlineStart: n ? '1px solid var(--border)' : undefined, padding: '10px 14px' }}>
+              <div className="board-k" style={{ fontSize: 11 }}>{k}</div>
+              <div className="board-v" style={{ fontSize: 22, color: 'var(--mint)' }} dir="ltr">{v}</div>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="col" style={{ padding: 18, gap: 14 }}>
+      <div className="col" style={{ padding: 16, gap: 14 }}>
         <section className="card" style={{ padding: 16 }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-            <div className="label">Personal</div>
-            {editing ? <button className="btn btn-primary btn-sm" onClick={save}>Save</button> : <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit</button>}
+            <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.personal')}</h2>
+            {editing ? <button className="btn btn-primary btn-sm" onClick={save}>{i.t('common.save')}</button> : <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>{i.t('common.edit')}</button>}
           </div>
           {editing ? (
             <div className="col">
-              <label className="field"><span>Birth year</span><input className="input num" inputMode="numeric" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></label>
-              <label className="field"><span>Blood type</span>
+              <label className="field"><span>{i.t('prof.birthYear')}</span><input className="input num" inputMode="numeric" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></label>
+              <label className="field"><span>{i.t('prof.blood')}</span>
                 <select className="select" value={form.bloodType} onChange={(e) => setForm({ ...form, bloodType: e.target.value })}>
-                  <option value="">Not sure</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => <option key={b}>{b}</option>)}
+                  <option value="">{i.t('prof.notSure')}</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((b) => <option key={b}>{b}</option>)}
                 </select>
               </label>
-              <label className="field"><span>Emergency contact</span><input className="input" value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} /></label>
+              <label className="field"><span>{i.t('prof.emergency')}</span><input className="input" value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} dir="auto" /></label>
             </div>
           ) : (
-            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 14px', fontSize: 13.5 }}>
-              <dt className="muted">Birth year</dt><dd style={{ margin: 0 }} className="num">{me.birthYear ?? '–'}</dd>
-              <dt className="muted">Blood type</dt><dd style={{ margin: 0 }}>{me.bloodType ?? '–'}</dd>
-              <dt className="muted">Emergency</dt><dd style={{ margin: 0 }}>{me.emergencyContact ?? '–'}</dd>
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '10px 14px', fontSize: 14 }}>
+              <dt style={{ color: 'var(--muted)' }}>{i.t('prof.birthYear')}</dt><dd style={{ margin: 0 }} className="num">{me.birthYear ?? '–'}</dd>
+              <dt style={{ color: 'var(--muted)' }}>{i.t('prof.blood')}</dt><dd style={{ margin: 0 }} dir="ltr">{me.bloodType ?? '–'}</dd>
+              <dt style={{ color: 'var(--muted)' }}>{i.t('prof.emergency')}</dt><dd style={{ margin: 0 }} dir="auto">{me.emergencyContact ?? '–'}</dd>
             </dl>
           )}
         </section>
 
-        <section className="card col" style={{ padding: 16, gap: 14 }}>
-          <div className="label">Health · seen by your doctor</div>
-          <ChipEditor label="Allergies" items={me.allergies} tone="pill-coral" onChange={(allergies) => void saveWith((m) => m.update({ allergies }))} />
-          <ChipEditor label="Conditions" items={me.conditions} tone="pill-amber" onChange={(conditions) => void saveWith((m) => m.update({ conditions }))} />
-          <ChipEditor label="Medications" items={me.medications} tone="pill-blue" onChange={(medications) => void saveWith((m) => m.update({ medications }))} />
+        <section className="card col" style={{ padding: 16, gap: 16 }}>
+          <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.health')}</h2>
+          <ChipEditor label={i.t('prof.allergies')} items={me.allergies} tone="pill-coral" onChange={(allergies) => void saveWith((m) => m.update({ allergies }))} />
+          <ChipEditor label={i.t('prof.conditions')} items={me.conditions} tone="pill-amber" onChange={(conditions) => void saveWith((m) => m.update({ conditions }))} />
+          <ChipEditor label={i.t('prof.medications')} items={me.medications} tone="pill-blue" onChange={(medications) => void saveWith((m) => m.update({ medications }))} />
         </section>
 
         <section className="card" style={{ padding: 16 }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-            <div className="label">Family</div>
-            <button className="btn btn-ghost btn-sm" onClick={() => setAdding((a) => !a)}><Icon name="plus" size={15} />Add</button>
+            <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.family')}</h2>
+            <button className="btn btn-ghost btn-sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}><Icon name="plus" size={15} />{i.t('common.add')}</button>
           </div>
           {me.family.map((f) => (
-            <div key={f.id} className="row" style={{ padding: '10px 0', borderTop: '1px solid var(--line)', alignItems: 'flex-start' }}>
-              <Avatar name={f.name} size={38} tone="soft" />
+            <div key={f.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)', alignItems: 'flex-start' }}>
+              <Avatar name={f.name} size={40} tone="soft" />
               <div className="grow">
-                <strong>{f.name}</strong> <span className="muted" style={{ fontSize: 12 }}>· {f.relation}{f.birthYear ? `, ${new Date().getFullYear() - f.birthYear}y` : ''}</span>
-                <div className="row" style={{ flexWrap: 'wrap', gap: 5, marginTop: 5 }}>
-                  {(f.allergies ?? []).map((a) => <span key={a} className="pill pill-coral">Allergy: {a}</span>)}
-                  {(f.conditions ?? []).map((c) => <span key={c} className="pill pill-amber">{c}</span>)}
+                <strong dir="auto">{f.name}</strong> <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>· {relation(f.relation)}{f.birthYear ? <>, <span className="num">{new Date().getFullYear() - f.birthYear}</span></> : ''}</span>
+                <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {(f.allergies ?? []).map((a) => <span key={a} className="pill pill-coral" dir="auto">{i.t('prof.allergies')}: {a}</span>)}
+                  {(f.conditions ?? []).map((c) => <span key={c} className="pill pill-amber" dir="auto">{c}</span>)}
                 </div>
               </div>
             </div>
           ))}
           {adding && (
-            <form className="col" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }} onSubmit={async (e) => {
+            <form className="col" style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }} onSubmit={async (e) => {
               e.preventDefault();
               if (!member.name.trim()) return;
-              const r = await saveWith((m) => m.addFamily({ name: member.name.trim(), relation: member.relation, birthYear: member.birthYear ? Number(member.birthYear) : undefined }), 'Family member added');
+              const r = await saveWith((m) => m.addFamily({ name: member.name.trim(), relation: member.relation, birthYear: member.birthYear ? Number(member.birthYear) : undefined }), i.t('prof.memberAdded'));
               if (!r.ok) return;
               setMember({ name: '', relation: 'Son', birthYear: '' });
               setAdding(false);
             }}>
-              <label className="field"><span>Full name</span><input className="input" value={member.name} onChange={(e) => setMember({ ...member, name: e.target.value })} /></label>
+              <label className="field"><span>{i.t('prof.fullName')}</span><input className="input" value={member.name} onChange={(e) => setMember({ ...member, name: e.target.value })} dir="auto" /></label>
               <div className="row">
-                <label className="field grow"><span>Relation</span>
+                <label className="field grow"><span>{i.t('prof.relation')}</span>
                   <select className="select" value={member.relation} onChange={(e) => setMember({ ...member, relation: e.target.value })}>
-                    {['Son', 'Daughter', 'Mother', 'Father', 'Husband', 'Wife', 'Other'].map((r) => <option key={r}>{r}</option>)}
+                    {RELATIONS.map(([v]) => <option key={v} value={v}>{relation(v)}</option>)}
                   </select>
                 </label>
-                <label className="field" style={{ width: 110 }}><span>Birth year</span><input className="input num" inputMode="numeric" value={member.birthYear} onChange={(e) => setMember({ ...member, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></label>
+                <label className="field" style={{ width: 120 }}><span>{i.t('prof.birthYear')}</span><input className="input num" inputMode="numeric" value={member.birthYear} onChange={(e) => setMember({ ...member, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></label>
               </div>
-              <button className="btn btn-primary" type="submit" disabled={!member.name.trim()}>Save family member</button>
+              <button className="btn btn-primary" type="submit" disabled={!member.name.trim()}>{i.t('prof.saveMember')}</button>
             </form>
           )}
         </section>
 
         <section className="card" style={{ padding: 16 }}>
-          <div className="label" style={{ marginBottom: 6 }}>Visit history</div>
+          <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.history')}</h2>
           {me.visits.map((v) => (
-            <div key={v.id} className="row" style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-              <span style={{ width: 38, height: 38, borderRadius: 12, background: 'var(--blue-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="stetho" size={18} color="var(--blue)" /></span>
-              <div className="grow">
-                <strong style={{ fontSize: 13.5 }}>{v.forName.split(' ')[0]} · {v.doctor}</strong>
-                <div className="muted" style={{ fontSize: 12 }}>{REASONS[v.reason].label} · {v.date}{v.note ? ` · ${v.note}` : ''}</div>
+            <div key={v.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
+              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="stetho" size={18} color="var(--blue-text)" /></span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 14 }}>{v.forName.split(' ')[0]} · {v.doctor}</strong>
+                <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{i.reason(v.reason)} · <span className="num">{v.date}</span>{v.note ? ` · ${v.note}` : ''}</div>
               </div>
-              {v.waitedMin !== undefined && <span className="pill pill-mint num">waited {v.waitedMin}m</span>}
+              {v.waitedMin !== undefined && <span className="pill pill-mint num">{i.t('prof.waited', { n: v.waitedMin })}</span>}
             </div>
           ))}
         </section>
 
         <section className="card" style={{ padding: 16 }}>
-          <div className="label" style={{ marginBottom: 6 }}>Papers</div>
+          <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.papers')}</h2>
           {me.papers.map((p) => (
-            <div key={p.id} className="row" style={{ padding: '10px 0', borderTop: '1px solid var(--line)' }}>
-              <span style={{ width: 38, height: 38, borderRadius: 12, background: 'var(--mint-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint-ink)" /></span>
+            <div key={p.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
+              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint)" /></span>
               <div className="grow">
-                <strong style={{ fontSize: 13.5 }}>{p.title}</strong>
-                <div className="muted" style={{ fontSize: 12 }}>{p.forName.split(' ')[0]} · {p.date}</div>
+                <strong style={{ fontSize: 14 }} dir="auto">{p.title}</strong>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{p.forName.split(' ')[0]} · <span className="num">{p.date}</span></div>
               </div>
             </div>
           ))}
-          <p className="faint" style={{ fontSize: 11.5, margin: '8px 0 0' }}>Digital prescriptions from your doctor will appear here automatically.</p>
+          <p style={{ fontSize: 12.5, margin: '8px 0 0', color: 'var(--muted)' }}>{i.t('prof.papersHint')}</p>
         </section>
         {account && <AccountSection account={account} />}
         <span style={{ height: 6 }} />
@@ -644,37 +721,41 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 // ---------------------------------------------------------------- account
 
 const AccountSection = ({ account }: { account: NonNullable<MeApi['account']> }) => {
+  const i = useT();
+  const ar = i.lang === 'ar';
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   return (
-    <section className="card col" style={{ padding: 16, gap: 10 }}>
-      <div className="label">Account</div>
+    <section className="card col" style={{ padding: 16, gap: 12 }}>
+      <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.account')}</h2>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <a className="btn btn-ghost btn-sm" href="#privacy">Privacy policy</a>
-        <a className="btn btn-ghost btn-sm" href="#terms">Terms</a>
-        <button className="btn btn-ghost btn-sm" onClick={() => void account.logout()}>Sign out</button>
+        <a className="btn btn-ghost btn-sm" href="#privacy">{i.t('prof.privacy')}</a>
+        <a className="btn btn-ghost btn-sm" href="#terms">{i.t('prof.terms')}</a>
+        <button className="btn btn-ghost btn-sm" onClick={() => void account.logout()}>{i.t('common.signOut')}</button>
       </div>
       {!confirming ? (
-        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--coral-ink)', alignSelf: 'flex-start' }} onClick={() => setConfirming(true)}>Delete my account</button>
+        <button className="btn btn-danger btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirming(true)}>{i.t('prof.delete')}</button>
       ) : (
-        <form className="col" style={{ gap: 8, borderTop: '1px solid var(--line)', paddingTop: 10 }} onSubmit={async (e) => {
+        <form className="col" style={{ gap: 10, borderTop: '1px solid var(--border)', paddingTop: 12 }} onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
           const r = await account.deleteAccount();
           setBusy(false);
-          if (!r.ok) setError(errorText(r.error));
+          if (!r.ok) setError(errorText(r.error, i.lang));
         }}>
-          <p style={{ margin: 0, fontSize: 13.5 }}>
-            This deletes your profile, family members, papers and visit history, and cancels your upcoming visits. It can’t be undone.
-            Type <strong>DELETE</strong> to confirm.
+          <p style={{ margin: 0, fontSize: 14 }}>
+            {ar
+              ? 'ده هيمسح ملفك وأفراد عيلتك وأوراقك وكشوفاتك السابقة، ويلغي كشوفاتك الجاية. مينفعش ترجع فيه. اكتب '
+              : 'This deletes your profile, family members, papers and visit history, and cancels your upcoming visits. It can’t be undone. Type '}
+            <strong dir="ltr">DELETE</strong>{ar ? ' للتأكيد.' : ' to confirm.'}
           </p>
-          <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" autoCapitalize="characters" />
-          {error && <p style={{ margin: 0, color: 'var(--coral-ink)', fontSize: 13 }}>{error}</p>}
+          <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="DELETE" autoCapitalize="characters" dir="ltr" />
+          {error && <p role="alert" style={{ margin: 0, color: 'var(--coral-text)', fontSize: 13.5 }}>{error}</p>}
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn btn-ghost btn-sm" type="button" onClick={() => { setConfirming(false); setTyped(''); }}>Keep my account</button>
-            <button className="btn btn-sm" type="submit" disabled={typed.trim() !== 'DELETE' || busy} style={{ background: 'var(--coral)', color: '#fff' }}>{busy ? 'Deleting…' : 'Delete forever'}</button>
+            <button className="btn btn-ghost" type="button" onClick={() => { setConfirming(false); setTyped(''); }}>{ar ? 'خلّي حسابي' : 'Keep my account'}</button>
+            <button className="btn btn-coral" type="submit" disabled={typed.trim() !== 'DELETE' || busy}>{busy ? '…' : ar ? 'امسح نهائياً' : 'Delete forever'}</button>
           </div>
         </form>
       )}

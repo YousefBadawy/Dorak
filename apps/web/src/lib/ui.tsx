@@ -42,9 +42,11 @@ const PATHS = {
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
 } as const;
 export type IconName = keyof typeof PATHS;
+/** Arrows that point "forward" or "back" mirror in right-to-left layouts. */
+const DIRECTIONAL = new Set<IconName>(['right', 'back']);
 
 export const Icon = ({ name, size = 20, color = 'currentColor', stroke = 2 }: { name: IconName; size?: number; color?: string; stroke?: number }) => (
-  <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+  <svg aria-hidden="true" className={DIRECTIONAL.has(name) ? 'ic-dir' : undefined} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
     <path d={PATHS[name]} />
   </svg>
 );
