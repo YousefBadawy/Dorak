@@ -5,11 +5,12 @@ import { remoteBackend } from '../lib/backend';
 import { BackendContext, MeContext, errorText, useClinic, type MeApi } from '../lib/hooks';
 import { registerPush } from '../lib/push';
 import { useSession } from '../lib/session';
-import { Avatar, Icon, Logo } from '../lib/ui';
+import { Icon, Logo } from '../lib/ui';
 import { AdminApp } from './Admin';
 import { DeskApp } from './Desk';
 import { DoctorApp } from './Doctor';
 import { PatientApp } from './Patient';
+import { PatientLanding } from './PatientLanding';
 import { WhatsAppSim } from './WhatsApp';
 
 type Mode =
@@ -217,7 +218,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
   };
 
-  if (!clinicId) return <ClinicPicker onPick={pick} onSwitch={onSwitch} />;
+  if (!clinicId) return <PatientLanding me={me} onPick={pick} onSwitch={onSwitch} />;
   if (error) return <Connecting text={error} />;
   if (!day) return <Connecting />;
   return (
@@ -227,44 +228,5 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
         {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>
-  );
-};
-
-const ClinicPicker = ({ onPick, onSwitch }: { onPick: (id: string) => void; onSwitch?: () => void }) => {
-  const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
-  const [q, setQ] = useState('');
-  const [error, setError] = useState('');
-  useEffect(() => {
-    api.clinics().then((r) => setClinics(r.clinics), () => setError(errorText('network')));
-  }, []);
-  const needle = q.trim().toLowerCase();
-  const shown = (clinics ?? []).filter((c) =>
-    !needle || [c.name, c.area, c.doctor.name, c.doctor.specialty].some((s) => s.toLowerCase().includes(needle)));
-  return (
-    <div style={{ minHeight: '100vh', background: 'var(--paper)', paddingTop: 'var(--sat)' }}>
-      <div style={{ background: 'var(--ink)', color: '#fff', padding: '40px 20px 22px', borderRadius: '0 0 28px 28px' }}>
-        <Logo light />
-        <div className="display" style={{ fontSize: 26, fontWeight: 800, marginTop: 14 }}>Find your doctor</div>
-        <input className="input" style={{ marginTop: 12, background: 'rgba(255,255,255,0.08)', color: '#fff', borderColor: 'rgba(255,255,255,0.2)' }}
-          placeholder="Doctor, specialty or area" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search clinics" />
-      </div>
-      <main className="col" style={{ padding: 18, gap: 10, maxWidth: 640, margin: '0 auto' }}>
-        {error && <p style={{ color: 'var(--coral-ink)' }}>{error}</p>}
-        {clinics === null && !error && <p className="muted">Loading clinics…</p>}
-        {shown.map((c) => (
-          <button key={c.id} className="card row" style={{ padding: 14, textAlign: 'left', gap: 12, width: '100%' }} onClick={() => onPick(c.id)}>
-            <Avatar name={c.doctor.name} size={48} tone="ink" />
-            <span className="grow">
-              <strong className="display" style={{ fontSize: 16 }}>{c.doctor.name}</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 12.5 }}>{c.doctor.specialty} · {c.area} · {c.doctor.fee} EGP</span>
-              <span className="faint" style={{ display: 'block', fontSize: 12 }}>{c.name}</span>
-            </span>
-            <Icon name="right" size={18} />
-          </button>
-        ))}
-        {clinics && !shown.length && <p className="muted">No clinics match.</p>}
-        {onSwitch && <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={onSwitch}>Switch</button>}
-      </main>
-    </div>
   );
 };

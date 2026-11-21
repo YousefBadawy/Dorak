@@ -1,5 +1,5 @@
 import type { ClinicState, Entry } from './types';
-import { fmtWait, waitFor } from './estimate';
+import { availability, fmtWait, startDelayMin, waitFor } from './estimate';
 
 export type Role = 'desk' | 'doctor' | 'patient';
 
@@ -50,3 +50,22 @@ export const liveStatus = (state: ClinicState, code: string, now: number) => {
     room: state.settings.room,
   };
 };
+
+/**
+ * A clinic's evening at a glance, for the public clinic list: how long the line is right now and
+ * the next range a new visit still fits in. No names or tokens.
+ */
+export const clinicPulse = (state: ClinicState, now: number) => {
+  const inLine = state.order.length + (state.nowId ? 1 : 0);
+  const queuedMin = state.order.reduce((m, id) => m + (state.entries[id]?.expectedMin ?? 0), 0);
+  const waitMin = Math.round((startDelayMin(state, now) + queuedMin) * (1 + state.settings.bufferPct));
+  const next = availability(state, 'followup', now).find((a) => a.canFit);
+  return {
+    inLine,
+    waitMin,
+    doctorStatus: state.doctorStatus.status,
+    lateMin: state.doctorStatus.lateMin,
+    next: next ? { start: next.range.start, end: next.range.end, spotsLeft: next.spotsLeft, estTurn: Math.max(next.estTurn, now) } : null,
+  };
+};
+export type ClinicPulse = ReturnType<typeof clinicPulse>;

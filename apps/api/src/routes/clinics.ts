@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, liveStatus, rangesFor, viewFor, type Command } from '@dorak/core';
+import { addDays, clinicPulse, liveStatus, rangesFor, viewFor, type Command } from '@dorak/core';
 import type { ClinicRecord } from '../db/repos';
 import { authorize, commandSchema } from '../commands';
 import { HttpError, optionalUser, parse, requireUser, roleAt, type AppCtx } from '../http';
@@ -36,7 +36,14 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
 
   app.get('/api/clinics', async () => {
     const list = await repos.clinics.list();
-    return { ok: true, clinics: list.map((c) => publicClinic(c, evenings.currentDay(c, ctx.now()), ctx.config.bookingDaysAhead)) };
+    const now = ctx.now();
+    const clinics = await Promise.all(list.map(async (c) => {
+      const day = evenings.currentDay(c, now);
+      // Tonight's line, if the evening exists yet (reading never creates one).
+      const row = await repos.evenings.get(c.clinic.id, day);
+      return { ...publicClinic(c, day, ctx.config.bookingDaysAhead), live: row ? clinicPulse(row.state, now) : null };
+    }));
+    return { ok: true, clinics };
   });
 
   app.get('/api/clinics/:id', async (req) => {

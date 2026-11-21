@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  apply, availability, classify, createDemoState, waitFor, type ClinicState, type Command,
+  apply, availability, classify, clinicPulse, createDemoState, waitFor, type ClinicState, type Command,
 } from '../src';
 
 const T0 = Date.UTC(2026, 10, 19, 16, 5); // 6:05 PM Cairo
@@ -179,5 +179,17 @@ describe('WhatsApp assistant', () => {
     expect(s.entries.e21!.pushes).toBe(0);
     s = apply(fresh(), { type: 'inbound', phone: '+201234445556', text: "I'm stuck in traffic, 45 min late" }, T0).state; // Hany, near
     expect(s.entries.e20!.pushes).toBe(1);
+  });
+});
+
+describe('clinic pulse (public clinic list)', () => {
+  it('sums the line with the buffer and names the next range a visit still fits in', () => {
+    const s = fresh();
+    const p = clinicPulse(s, T0);
+    expect(p.inLine).toBe(s.order.length + (s.nowId ? 1 : 0));
+    const queued = s.order.reduce((m, id) => m + s.entries[id]!.expectedMin, 0);
+    expect(p.waitMin).toBeGreaterThanOrEqual(Math.round(queued * (1 + s.settings.bufferPct)));
+    expect(p.next?.start).toBe(availability(s, 'followup', T0).find((a) => a.canFit)!.range.start);
+    expect(JSON.stringify(p)).not.toMatch(/Laila|Mariam|\+20/); // no names or phones
   });
 });

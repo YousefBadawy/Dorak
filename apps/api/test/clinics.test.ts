@@ -38,6 +38,7 @@ describe('clinic setup', () => {
     expect(c.doctor.name).toBe('Dr. Test');
     expect(c.doctor.phone).toBeUndefined();
     expect(c.openDays).toContain(day);
+    expect(c).toHaveProperty('live'); // tonight's line, or null before the evening exists
   });
 
   it('staff roles come back on login', async () => {
