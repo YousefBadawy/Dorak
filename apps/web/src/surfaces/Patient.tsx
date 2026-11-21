@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   availability, expectedFor, isActive, waitFor,
   type ClinicState, type Entry, type Profile, type Reason, type Wait,
@@ -30,7 +30,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div className="dk lt dk-screen" dir={i.dir} lang={i.lang}>
+        <div className="dk lt ap dk-screen" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
@@ -95,6 +95,9 @@ const doctorLine = (s: ClinicState, i: I18n) =>
       : s.doctorStatus.status === 'done' ? { text: i.t('doc.done'), dot: ' amber' }
         : { text: i.t('doc.notArrived'), dot: ' amber' };
 
+/** "in 25 min", or "in 3 h 10 min" once it is more than 90 minutes away. */
+const inTime = (n: number, i: I18n) => (n > 90 ? i.t('board.inHours', { h: Math.floor(n / 60), m: n % 60 }) : i.t('board.inMin', { n }));
+
 const aheadText = (n: number, i: I18n) => (n === 0 ? i.t('board.ahead0') : n === 1 ? i.t('board.ahead1') : i.t('board.ahead', { n }));
 
 /**
@@ -115,7 +118,7 @@ const TurnCells = ({ s, e, w, now }: { s: ClinicState; e: Entry; w: Wait; now: n
         ) : leave !== null && leave <= 0 ? (
           <div className="board-v mint">{i.t('board.leaveNow')}</div>
         ) : leave !== null ? (
-          <><div className="board-v"><time>{i.clock(now + leave * 60_000, tz)}</time></div><div className="board-s">{i.t('board.inMin', { n: leave })}</div></>
+          <><div className="board-v"><time>{i.clock(now + leave * 60_000, tz)}</time></div><div className="board-s">{inTime(leave, i)}</div></>
         ) : (
           <div className="board-v" style={{ color: 'var(--muted)' }}>–</div>
         )}
@@ -124,6 +127,51 @@ const TurnCells = ({ s, e, w, now }: { s: ClinicState; e: Entry; w: Wait; now: n
         <div className="board-k">{i.t('board.yourTurn')}</div>
         <div className="board-v"><time>{w.ahead === 0 ? i.t('common.now') : i.clock(w.etaLow, tz)}</time></div>
         <div className="board-s">{aheadText(w.ahead, i)}</div>
+      </div>
+    </div>
+  );
+};
+
+/** When to leave home, as one value plus a small line under it. */
+const leaveInfo = (s: ClinicState, e: Entry, w: Wait, now: number, i: I18n) => {
+  const here = e.status === 'checked_in' || e.status === 'here_claimed';
+  const leave = w.leaveInMin;
+  if (here) return { v: i.t('board.youreHere'), sub: '', good: true, small: true };
+  if (leave !== null && leave <= 0) return { v: i.t('board.leaveNow'), sub: '', good: true, small: false };
+  if (leave !== null) return { v: i.clock(now + leave * 60_000, s.settings.timeZone), sub: inTime(leave, i), good: false, small: false };
+  return { v: '–', sub: '', good: false, small: false };
+};
+
+/**
+ * Activity-style ring that fills as the line moves toward you: 1 / (ahead + 1), so it is half
+ * full with one person ahead and closes when it's your turn. The arc springs to each new value.
+ */
+const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; label: string }) => {
+  const i = useT();
+  const stroke = Math.round(size * 0.12);
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const target = ahead <= 0 ? 1 : 1 / (ahead + 1);
+  const [p, setP] = useState(0);
+  useEffect(() => { const t = requestAnimationFrame(() => setP(target)); return () => cancelAnimationFrame(t); }, [target]);
+  const gid = `ring${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const mid = size / 2;
+  return (
+    <div className="ring" style={{ width: size, height: size }} role="img" aria-label={label}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" style={{ stopColor: 'var(--ring-a)' }} />
+            <stop offset="1" style={{ stopColor: 'var(--ring-b)' }} />
+          </linearGradient>
+        </defs>
+        <circle cx={mid} cy={mid} r={r} fill="none" stroke="var(--ring-track)" strokeWidth={stroke} />
+        <circle className="ring-arc" cx={mid} cy={mid} r={r} fill="none" stroke={`url(#${gid})`} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - p)} transform={`rotate(-90 ${mid} ${mid})`} />
+      </svg>
+      <div className="ring-center">
+        <span key={ahead} className="ring-num num flip-in" style={{ fontSize: Math.round(size * 0.34) }}>{ahead <= 0 ? '✓' : ahead}</span>
+        <span className="ring-cap">{ahead <= 0 ? i.t('ring.next') : i.t('ring.ahead')}</span>
       </div>
     </div>
   );
@@ -151,58 +199,67 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
   const doc = doctorLine(s, i);
   const lineMin = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) * (1 + s.settings.bufferPct));
   const next = availability(s, 'followup', now).find((a) => a.canFit);
+  const date = new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(now);
+  const first = me.name.split(' ')[0] ?? '';
+  const leave = entry && w ? leaveInfo(s, entry, w, now, i) : null;
 
   return (
-    <div className="rise">
-      <header className="row lt-hero" style={{ gap: 12, padding: '52px 16px 64px', alignItems: 'flex-start' }}>
-        <div className="grow">
-          <div className="kicker">{i.t(greetingKey())}</div>
-          <div className="display" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.1 }}>{me.name.split(' ')[0]}</div>
+    <div className="col ap-page" style={{ gap: 20 }}>
+      <header className="ap-large">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="ap-date">{date}</div>
+          <h1 className="ap-title">{i.t(greetingKey())}{i.lang === 'ar' ? '، ' : ', '}{first}</h1>
         </div>
         <LangSwitch />
         <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" /></button>
       </header>
-      <div className="col lt-sheet lt-lift" style={{ padding: '0 16px 28px', gap: 18 }}>
 
       {entry && w && entry.status === 'with_doctor' ? (
-        <button className="board" onClick={() => go('visit')} style={{ textAlign: 'start', background: 'var(--mint)', color: 'var(--on-fill)', border: 'none', padding: '18px 16px' }}>
-          <div className="kicker" style={{ color: 'var(--on-fill)', opacity: 0.85 }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
-          <div className="display" style={{ fontSize: 38, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
+        <button className="ap-hero ap-go tap" onClick={() => go('visit')} aria-live="polite">
+          <span className="ap-go-pulse" aria-hidden="true" />
+          <div className="ap-hero-k">{i.t('board.yourTurn')} · {i.t('board.token')} <span className="num">{entry.token}</span></div>
+          <div className="ap-go-title">{i.t('board.goTo', { room: s.settings.room })}</div>
+          <div className="ap-hero-s" style={{ fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: entry.name.split(' ')[0] ?? '' })}</div>
         </button>
-      ) : entry && w ? (
-        <section className="board" aria-label={i.t('board.yourTurn')}>
-          <div className="board-head">
-            <span className={`live-dot${doc.dot}`} />
-            <span className="grow">{i.t('board.live')} · {entry.name.split(' ')[0]}</span>
-            <span className="num" style={{ color: 'var(--muted)' }}>{i.t('board.token')} {entry.token}</span>
+      ) : entry && w && leave ? (
+        <button className="ap-hero tap" onClick={() => go('visit')} aria-label={`${i.t('board.yourTurn')}: ${aheadText(w.ahead, i)}`}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="ap-hero-k"><span className={`live-dot${doc.dot}`} />{i.t('board.live')} · {entry.name.split(' ')[0]}</span>
+            <span className="ap-chip">{i.t('board.token')} <span className="num">{entry.token}</span></span>
           </div>
-          {entry.lateMoves > 0 && <div className="strip late" style={{ padding: '10px 16px 0' }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
-          <TurnCells s={s} e={entry} w={w} now={now} />
-          <button className="board-foot" onClick={() => go('visit')} style={{ width: '100%', background: 'none', border: 'none', borderTop: '1px solid var(--border)' }}>
-            <span className="grow" style={{ textAlign: 'start' }}>{i.t('board.track')}</span><Icon name="right" size={18} />
-          </button>
-        </section>
-      ) : (
-        <section className="board">
-          <div className="board-head"><span className="grow">{i.t('home.noVisit')}</span></div>
-          {next ? (
-            <div className="board-grid">
-              <div className="board-cell">
-                <div className="board-k">{i.t('home.nextFree')}</div>
-                <div className="board-v" style={{ fontSize: 28 }}><time>{i.range(next.range, tz)}</time></div>
+          <div className="ap-hero-body">
+            <TurnRing ahead={w.ahead} size={128} label={aheadText(w.ahead, i)} />
+            <div className="col" style={{ gap: 14, minWidth: 0 }}>
+              <div>
+                <div className="ap-hero-k">{i.t('board.leaveHome')}</div>
+                <div className={`ap-hero-v${leave.small ? ' sm' : ''}`}><time>{leave.v}</time></div>
+                {leave.sub && <div className="ap-hero-s">{leave.sub}</div>}
               </div>
-              <div className="board-cell">
-                <div className="board-k">{i.t('board.yourTurn')}</div>
-                <div className="board-v" style={{ fontSize: 28 }}><time>{i.clock(Math.max(next.estTurn, now), tz)}</time></div>
-                <div className="board-s">{i.t('board.estimate')}</div>
+              <div>
+                <div className="ap-hero-k">{i.t('board.yourTurn')}</div>
+                <div className="ap-hero-v"><time>{w.ahead === 0 ? i.t('common.now') : i.clock(w.etaLow, tz)}</time></div>
               </div>
             </div>
-          ) : (
-            <p style={{ margin: 0, padding: 16, color: 'var(--muted)', fontWeight: 600 }}>{i.t('home.full')}</p>
-          )}
-          <div style={{ padding: '0 16px 16px' }}>
-            <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => go('book')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
           </div>
+          {entry.lateMoves > 0 && <div className="ap-hero-s" style={{ marginTop: 10 }}><Icon name="alert" size={15} /> {i.t('visit.late')}</div>}
+          <div className="ap-hero-foot"><span>{i.t('board.track')}</span><Icon name="right" size={18} /></div>
+        </button>
+      ) : (
+        <section className="ap-card col" style={{ gap: 14 }}>
+          <div className="row" style={{ gap: 12 }}>
+            <span className="ap-ico c-teal"><Icon name="clock" size={20} color="#fff" /></span>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: 17 }}>{i.t('home.noVisit')}</div>
+              <div style={{ color: 'var(--muted)', fontSize: 14 }}>{next ? i.t('home.nextFree') : i.t('home.full')}</div>
+            </div>
+          </div>
+          {next && (
+            <div className="ap-split">
+              <div><div className="ap-k">{i.t('home.nextFree')}</div><div className="ap-v"><time>{i.range(next.range, tz)}</time></div></div>
+              <div><div className="ap-k">{i.t('board.yourTurn')}</div><div className="ap-v"><time>{i.clock(Math.max(next.estTurn, now), tz)}</time></div><div className="ap-k" style={{ marginTop: 2 }}>{i.t('board.estimate')}</div></div>
+            </div>
+          )}
+          <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => go('book')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
         </section>
       )}
 
@@ -211,32 +268,32 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
           {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={onChangeClinic}>{i.t('home.change')}</button>}
         </div>
-        <article className="board">
+        <article className="ap-card" style={{ padding: 0 }}>
           <div className="row" style={{ gap: 12, padding: 16 }}>
             <Avatar name={s.doctor.name} size={52} tone="mint" />
             <div className="grow" style={{ minWidth: 0 }}>
-              <strong className="display ellipsis" style={{ display: 'block', fontSize: 18 }}>{s.doctor.name}</strong>
-              <div className="ellipsis" style={{ color: 'var(--muted)', fontSize: 13 }}>
+              <strong className="ellipsis" style={{ display: 'block', fontSize: 17 }}>{s.doctor.name}</strong>
+              <div className="ellipsis" style={{ color: 'var(--muted)', fontSize: 13.5 }}>
                 {s.doctor.specialty} · {s.clinic.area}{s.doctor.rating > 0 ? <> · <span className="num">★ {s.doctor.rating}</span></> : null}
               </div>
               <div className="strip" style={{ marginTop: 6 }}><span className={`live-dot${doc.dot}`} />{doc.text}</div>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', borderTop: '1px solid var(--border)' }}>
-            {[
-              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), lineMin <= 30 ? 'var(--mint-ink)' : lineMin <= 60 ? 'var(--text)' : 'var(--amber-text)'],
-              [i.t('home.inLine'), String(s.order.length), '', 'var(--text)'],
-              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'var(--text)'],
-            ].map(([k, v, unit, color], n) => (
-              <div key={k} className="board-cell" style={{ borderInlineStart: n ? '1px solid var(--border)' : undefined, padding: '12px 14px' }}>
-                <div className="board-k" style={{ fontSize: 11 }}>{k}</div>
-                <div className="board-v" style={{ fontSize: 24, color }}><span className="num">{v}</span>{unit && <span style={{ fontSize: 12, fontWeight: 700, marginInlineStart: 4, color: 'var(--muted)' }}>{unit}</span>}</div>
+          <div className="ap-stats">
+            {([
+              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), 'clock', 'c-teal'],
+              [i.t('home.inLine'), String(s.order.length), '', 'family', 'c-blue'],
+              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'file', 'c-orange'],
+            ] as [string, string, string, IconName, string][]).map(([k, v, unit, icon, tone]) => (
+              <div key={k} className="ap-stat">
+                <span className={`ap-ico sm ${tone}`}><Icon name={icon} size={15} color="#fff" /></span>
+                <div className="ap-v" style={{ fontSize: 22 }}><span className="num">{v}</span>{unit && <span className="ap-unit">{unit}</span>}</div>
+                <div className="ap-k">{k}</div>
               </div>
             ))}
           </div>
         </article>
       </section>
-      </div>
     </div>
   );
 };
@@ -245,6 +302,7 @@ const Home = ({ s, me, entry, now, go, onChangeClinic }: { s: ClinicState; me: P
 
 type Send = ReturnType<typeof useCommand>['send'];
 const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
+const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue', results: 'c-pink', procedure: 'c-orange', urgent: 'c-red' };
 
 const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; back: () => void; onBooked: () => void; send: Send }) => {
   const i = useT();
@@ -268,11 +326,12 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
 
   return (
     <div style={{ paddingBottom: 120 }}>
-      <header className="row" style={{ padding: '48px 12px 14px', gap: 10, borderBottom: '1px solid var(--border)' }}>
-        <button className="icon-btn" aria-label={i.t('common.back')} onClick={back}><Icon name="back" /></button>
-        <div className="grow" style={{ minWidth: 0 }}>
-          <div className="display" style={{ fontSize: 20, fontWeight: 800 }}>{i.t('book.title')}</div>
-          <div className="ellipsis" style={{ fontSize: 13, color: 'var(--muted)' }}>{s.doctor.name} · {s.clinic.area}</div>
+      <header style={{ padding: '48px 16px 4px' }}>
+        <button className="ap-back" onClick={back}><Icon name="back" size={20} />{i.t('tab.home')}</button>
+        <h1 className="ap-title" style={{ marginTop: 10 }}>{i.t('book.title')}</h1>
+        <div className="row" style={{ gap: 10, marginTop: 10 }}>
+          <Avatar name={s.doctor.name} size={36} tone="mint" />
+          <div className="ellipsis" style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600 }}>{s.doctor.name} · {s.clinic.area}</div>
         </div>
       </header>
 
@@ -294,8 +353,8 @@ const Book = ({ s, me, now, back, onBooked, send }: { s: ClinicState; me: Profil
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.why')}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
             {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => (
-              <button key={r} className="choice col" style={{ gap: 6, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
-                <Icon name={REASON_ICON[r]} size={22} color={reason === r ? 'var(--mint-ink)' : 'var(--text)'} />
+              <button key={r} className="choice col" style={{ gap: 8, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
+                <span className={`ap-ico ${REASON_TONE[r]}`}><Icon name={REASON_ICON[r]} size={19} color="#fff" /></span>
                 <strong style={{ fontSize: 15 }}>{i.reason(r)}</strong>
                 <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.t('book.about', { n: expectedFor(s, r) })}</span>
               </button>
@@ -407,10 +466,10 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             <span className={`strip${s.doctorStatus.status === 'late' ? ' late' : ''}`}><span className={`live-dot${doc.dot}`} />{doc.text}</span>
             <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
-          <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 18 }}>
-            <span key={w?.ahead ?? -1} className="display num flip-in" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint-ink)' }}>{w?.ahead ?? '–'}</span>
-            <span className="display" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.15, paddingBottom: 6 }}>
-              {i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
+          <div className="col" style={{ alignItems: 'center', gap: 10, marginTop: 14 }}>
+            {w && <TurnRing ahead={w.ahead} size={208} label={aheadText(w.ahead, i)} />}
+            <span style={{ fontSize: 17, fontWeight: 700, textAlign: 'center' }}>
+              {w && w.ahead === 0 ? i.t('board.ahead0') : i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
             </span>
           </div>
           {entry.lateMoves > 0 && <div className="strip late" style={{ marginTop: 12 }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
@@ -524,7 +583,7 @@ const Updates = ({ s, me, entry, send }: { s: ClinicState; me: Profile; entry?: 
         <article key={m.id} className="board" style={{ padding: 14 }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="row" style={{ gap: 6, fontSize: 12, fontWeight: 700 }}>
-              <Logo size={13} light />
+              <Logo size={13} />
               {m.by === 'desk' && <span className="pill pill-blue" style={{ padding: '2px 8px' }}>{i.t('upd.desk')}</span>}
             </span>
             <time className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.clock(m.at, s.settings.timeZone)}</time>

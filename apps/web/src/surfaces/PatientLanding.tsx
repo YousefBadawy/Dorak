@@ -101,11 +101,11 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const hello = i.t(h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening');
 
   return (
-    <div className="dk lt" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingBottom: 'var(--sab)' }}>
+    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingBottom: 'var(--sab)' }}>
       <div className="lt-hero" style={{ paddingTop: 'var(--sat)' }}>
-      <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '16px 16px 28px', gap: 22 }}>
+      <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '16px 16px 6px', gap: 22 }}>
         <header className="row" style={{ justifyContent: 'space-between', minHeight: 48 }}>
-          <Logo light />
+          <Logo />
           <div className="row" style={{ gap: 8 }}>
             {onSwitch && <button className="dk-langbtn" onClick={onSwitch}>{i.t('common.switch')}</button>}
             <LangSwitch />
@@ -115,9 +115,9 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
         <section className="col" style={{ gap: 14 }}>
           <div>
             <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
-            <h1 className="display" style={{ margin: '4px 0 0', fontSize: 30, fontWeight: 800, lineHeight: 1.1 }}>{tx('title')}</h1>
+            <h1 className="ap-title" style={{ marginTop: 4 }}>{tx('title')}</h1>
           </div>
-          <div className="row lt-ink" style={{ gap: 0, background: 'var(--surface)', border: 'none', boxShadow: 'var(--shadow-2)', borderRadius: 18, paddingInlineStart: 14, minHeight: 56 }}>
+          <div className="row lt-ink" style={{ gap: 0, border: 'none', boxShadow: 'none', background: 'rgba(118,118,128,0.12)', borderRadius: 14, paddingInlineStart: 12, minHeight: 50 }}>
             <Icon name="search" size={20} color="var(--muted)" />
             <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={tx('search')} placeholder={tx('search')} dir="auto"
               style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', color: 'var(--text)', fontSize: 16, fontWeight: 600, padding: '0 10px', minHeight: 52 }} />
@@ -183,7 +183,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           )}
           {clinics === null && !error && [0, 1, 2].map((n) => <div key={n} className="skel" style={{ height: 88, borderRadius: 18 }} />)}
           {clinics && shown.length > 0 && (
-            <div className="board">
+            <div className="ap-card" style={{ padding: 0, overflow: 'hidden' }}>
               {shown.map((c, n) => <DoctorRow key={c.id} c={c} now={now} first={n === 0} tx={tx} onPick={() => onPick(c.id)} />)}
             </div>
           )}
@@ -212,10 +212,13 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
   let big: string;
   let small: string;
   let mint = false;
-  if (live && next) {
+  if (live && next && live.waitMin <= 120) {
     mint = true;
     big = noLine ? i.t('common.now') : String(Math.max(5, live.waitMin));
     small = noLine ? tx('noLine') : tx('wait');
+  } else if (live && next) {
+    big = i.clock(Math.max(next.estTurn, now), c.timeZone);
+    small = tx('opens');
   } else if (schedule) {
     big = i.clock(Math.max(schedule.start, now), c.timeZone);
     small = tx('opens');
@@ -239,7 +242,7 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
         </span>
         {status && <span className="strip" style={{ marginTop: 5, fontSize: 12.5 }}><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} /><span className="ellipsis">{status.text}</span></span>}
       </span>
-      <span style={{ textAlign: 'end', flexShrink: 0, paddingInlineStart: 12, borderInlineStart: '1px solid var(--border)' }}>
+      <span className={mint ? 'ap-wait' : undefined} style={{ textAlign: 'center', flexShrink: 0, minWidth: 64 }}>
         <span className="display num" style={{ display: 'block', fontSize: big.length > 5 ? 18 : 26, fontWeight: 800, color: mint ? 'var(--mint-ink)' : 'var(--text)', lineHeight: 1.05 }}>{big}</span>
         <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', fontWeight: 700 }}>{small}</span>
         <span className="num" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>{c.doctor.fee} {i.t('common.egp')}</span>
