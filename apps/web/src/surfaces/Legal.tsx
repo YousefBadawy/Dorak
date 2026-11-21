@@ -27,7 +27,7 @@ const Page = ({ title, titleAr, children }: { title: string; titleAr: string; ch
 
 const H = ({ children }: { children: ReactNode }) => <h2 className="display" style={{ fontSize: 19, margin: '14px 0 0' }}>{children}</h2>;
 const Ar = ({ children }: { children: ReactNode }) => (
-  <p dir="rtl" lang="ar" style={{ margin: 0, fontFamily: '"Noto Sans Arabic", sans-serif', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '12px 14px' }}>{children}</p>
+  <p dir="rtl" lang="ar" style={{ margin: 0, fontFamily: 'var(--arabic)', background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 14, padding: '12px 14px' }}>{children}</p>
 );
 
 export const PrivacyPage = () => (

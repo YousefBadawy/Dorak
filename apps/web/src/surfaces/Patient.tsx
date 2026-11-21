@@ -406,7 +406,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
           <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 18 }}>
-            <span className="display num" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{w?.ahead ?? '–'}</span>
+            <span key={w?.ahead ?? -1} className="display num flip-in" style={{ fontSize: 112, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{w?.ahead ?? '–'}</span>
             <span className="display" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.15, paddingBottom: 6 }}>
               {i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
             </span>

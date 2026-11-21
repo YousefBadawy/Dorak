@@ -113,7 +113,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
 
         <section className="col" style={{ gap: 14 }}>
           <div>
-            <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14 }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
+            <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
             <h1 className="display" style={{ margin: '4px 0 0', fontSize: 30, fontWeight: 800, lineHeight: 1.1 }}>{tx('title')}</h1>
           </div>
           <div className="row" style={{ gap: 0, background: 'var(--surface)', border: '1.5px solid var(--border-2)', borderRadius: 16, paddingInlineStart: 14, minHeight: 56 }}>
