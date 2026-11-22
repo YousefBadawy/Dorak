@@ -1486,3 +1486,8 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .bk .bk-signin-title ~ * { transition-delay: 120ms; }
 .splashing .bk-signin-title, .splashing .bk-signin-title ~ *, .splashing .bk-onb > * { opacity: 0; transform: translateY(18px); }
 .splash-logo.flying { animation: none; }
+
+/* score: ring and heart overlap (an old layer stacked them) */
+.score-heart > .score-ring { position: absolute; inset: 0; }
+/* glance tiles: the wave sits beside the icon, clear of the number and label */
+.bento-wave { top: 16px; bottom: auto; inset-inline-start: 60px; inset-inline-end: 14px; height: 30px; opacity: 0.45; }
