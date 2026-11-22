@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // Live reload: `npm run emulator:android` (or :ios) points the app at the Vite dev server.
 const config: CapacitorConfig = {
   appId: 'app.dorak.clinic',
-  appName: 'dorak',
+  appName: 'Drak',
   webDir: 'dist',
   backgroundColor: '#061A2E',
   // The app only talks to the API over https; live reload sets its own exception.

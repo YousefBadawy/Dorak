@@ -16,8 +16,3 @@ The sign-in screen uses a drawn silk ribbon (`SilkWave` in `apps/web/src/lib/ui.
 Only add pictures you have the rights to use in a published app (written permission or a licence that covers app stores).
 Keep the originals' licence notes next to the files or in this document, and update the store listings' screenshots after adding them.
 
-## 3D renders (Bold edition)
-`apps/web/public/renders/` holds `dna`, `hourglass`, `tokens`, `cell`, `bottle` and `stethoscope` (.jpg). They are the
-preview-size images from the "Dorak · Bold edition" design file (336–600 px). Drop the full-size renders in with the same
-names (about 1200 px, light background) and the app uses them; they are blended into the page with `mix-blend-mode:
-multiply` and a soft radial mask, so a plain light background works best. Confirm you hold the rights before publishing.

@@ -32,7 +32,7 @@ export const scheduleReminders = async (list: MedReminder[], lang: 'en' | 'ar') 
           title: r.vital
             ? (lang === 'ar' ? `وقت قياس ${VITAL_AR[r.vital] ?? ''}` : `Time to measure your ${VITAL_EN[r.vital] ?? 'reading'}`)
             : (lang === 'ar' ? `ميعاد ${r.name}` : `Time for ${r.name}`),
-          body: [r.dose, r.forName].filter(Boolean).join(' · ') || (lang === 'ar' ? 'افتح دورك وعلّم إنك خدته.' : 'Open Dorak to mark it taken.'),
+          body: [r.dose, r.forName].filter(Boolean).join(' · ') || (lang === 'ar' ? 'افتح دورك وعلّم إنك خدته.' : 'Open Drak to mark it taken.'),
           schedule: { on: { hour, minute }, allowWhileIdle: true },
         };
       }),

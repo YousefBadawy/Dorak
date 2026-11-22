@@ -37,7 +37,7 @@ export const PrivacyPage = () => (
       وبيشاركها بس مع العيادة اللي انت حاجز عندها. تقدر تمسح حسابك وكل بياناتك في أي وقت من صفحة البروفايل.
     </Ar>
     <p>
-      {COMPANY} (“dorak”, “we”) runs the dorak apps, the dorak WhatsApp booking assistant and the clinic tools. This policy explains
+      {COMPANY} (“Drak”, “we”) runs the Drak apps, the Drak WhatsApp booking assistant and the clinic tools. This policy explains
       what we collect, why, who sees it and the choices you have. Contact: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>, {ADDRESS}.
     </p>
     <H>What we collect</H>
@@ -45,7 +45,7 @@ export const PrivacyPage = () => (
       <li><strong>Account:</strong> your mobile number and name. We sign you in with a one-time code; we never ask for a password.</li>
       <li><strong>Bookings:</strong> the clinic, day and time range, the reason for the visit and the short note you write, your place in line and when you arrive.</li>
       <li><strong>Health details you choose to add:</strong> birth year, sex, blood type, allergies, conditions, medications, emergency contact, family members and their health details, papers (titles of prescriptions and tests) and your visit history.</li>
-      <li><strong>Messages:</strong> WhatsApp messages you send to a clinic’s dorak number, and the updates we send you.</li>
+      <li><strong>Messages:</strong> WhatsApp messages you send to a clinic’s Drak number, and the updates we send you.</li>
       <li><strong>Device:</strong> a push-notification token if you allow notifications. We do not collect location, contacts or advertising identifiers, and we do not use analytics or advertising SDKs.</li>
     </ul>
     <H>Why we use it</H>
@@ -77,11 +77,11 @@ export const TermsPage = () => (
     <Ar>
       دورك أداة حجز ومتابعة دور في العيادة، ومش بديل عن الطبيب أو الطوارئ. في حالة طارئة اتصل بـ ١٢٣ أو روح أقرب مستشفى.
     </Ar>
-    <p>These terms are an agreement between you and {COMPANY}. By using dorak you accept them.</p>
+    <p>These terms are an agreement between you and {COMPANY}. By using Drak you accept them.</p>
     <H>The service</H>
-    <p>dorak lets you book a time range at a clinic, follow your place in line and keep your health record. Times are estimates: doctors run late, urgent cases come first and visits take as long as they need. The clinic, not dorak, provides medical care and is responsible for it.</p>
+    <p>Drak lets you book a time range at a clinic, follow your place in line and keep your health record. Times are estimates: doctors run late, urgent cases come first and visits take as long as they need. The clinic, not Drak, provides medical care and is responsible for it.</p>
     <H>Not for emergencies</H>
-    <p>Do not use dorak for emergencies. Call 123 (ambulance) or go to the nearest emergency department.</p>
+    <p>Do not use Drak for emergencies. Call 123 (ambulance) or go to the nearest emergency department.</p>
     <H>Your account</H>
     <p>Use your own mobile number and keep sign-in codes private. Tell us if you think someone else used your account. You are responsible for the details you enter, including for family members you add with their permission.</p>
     <H>Bookings and the line</H>
@@ -89,7 +89,7 @@ export const TermsPage = () => (
     <H>Fair use</H>
     <p>Don’t book visits you don’t intend to keep, abuse clinic staff, or try to break or overload the service. We may suspend accounts that do.</p>
     <H>Liability</H>
-    <p>dorak is provided as is. To the extent Egyptian law allows, we are not liable for waiting times, a clinic’s decisions or medical outcomes.</p>
+    <p>Drak is provided as is. To the extent Egyptian law allows, we are not liable for waiting times, a clinic’s decisions or medical outcomes.</p>
     <H>Law</H>
     <p>These terms are governed by the laws of the Arab Republic of Egypt. Contact: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.</p>
   </Page>
@@ -98,7 +98,7 @@ export const TermsPage = () => (
 export const DeleteAccountPage = () => (
   <Page title="Delete your account" titleAr="مسح الحساب">
     <Ar>من التطبيق: البروفايل ← مسح حسابي ← اكتب DELETE. أو ابعتلنا إيميل من رقمك المسجل وهنمسحه خلال ٣٠ يوم.</Ar>
-    <p><strong>In the app:</strong> open dorak, sign in, go to <strong>Profile → Delete my account</strong> and type DELETE to confirm.</p>
+    <p><strong>In the app:</strong> open Drak, sign in, go to <strong>Profile → Delete my account</strong> and type DELETE to confirm.</p>
     <p><strong>Without the app:</strong> email <a href={`mailto:${CONTACT}?subject=Delete%20my%20dorak%20account`}>{CONTACT}</a> from any address with the mobile number of your account. We will confirm by sending a code to that number and delete the account within 30 days.</p>
     <H>What is deleted</H>
     <p>Your profile and health details, family members, papers, visit history, push tokens and sessions. Upcoming visits are cancelled. Your mobile number is freed, so you can sign up again later with a fresh account.</p>

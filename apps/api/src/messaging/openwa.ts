@@ -14,7 +14,7 @@ import type { InboundMessage, WhatsApp } from './whatsapp';
  * in memory (one API instance, as everywhere else); after a restart a bare number just reaches the
  * assistant as text.
  *
- * Each clinic's "WhatsApp number ID" holds its OpenWA session id; OPENWA_SESSION_ID is Dorak's own
+ * Each clinic's "WhatsApp number ID" holds its OpenWA session id; OPENWA_SESSION_ID is Drak's own
  * session, used for login codes and clinics without one.
  */
 
@@ -119,7 +119,7 @@ export const openwaWhatsApp = (env: OpenWaEnv): WhatsApp => {
     },
     sendAuthCode: async (phone, code) => {
       if (!allowed(phone)) return false; // falls back to SMS (or the on-screen code in development)
-      await sendText(env.sessionId, phone, `Your Dorak code is ${code}. It expires in 5 minutes. Do not share it.\nكود دورك: ${code}`);
+      await sendText(env.sessionId, phone, `Your Drak code is ${code}. It expires in 5 minutes. Do not share it.\nكود دورك: ${code}`);
       return true;
     },
     buttonFor: (phone, text) => {

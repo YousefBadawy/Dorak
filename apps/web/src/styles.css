@@ -1419,3 +1419,42 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 /* softer cards everywhere */
 .score-card, .insights, .glass-card, .hx-glass { box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 12px 30px -20px rgba(14, 27, 61, 0.25); }
 .bk-rcard { box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 10px 28px -18px rgba(14, 27, 61, 0.22); }
+
+/* ================================================================ Drak: elegant pass (no renders, no illustrations)
+   Type, white space, thin structure, one blue. */
+
+/* wordmark: "Dr" bold blue, "ak" light navy */
+.drk-logo { display: inline-flex; align-items: baseline; font-family: 'Inter', -apple-system, system-ui, sans-serif; line-height: 1; letter-spacing: -0.045em; }
+.drk-dr { font-weight: 800; }
+.drk-ak { font-weight: 400; }
+.bk-wordmark .drk-logo { font-size: 28px; }
+
+/* onboarding: the watermark whispers */
+.bk-ghost-ar { color: rgba(37, 99, 255, 0.045); }
+.bk-onb-body { margin-top: auto; padding-bottom: 8px; }
+.bk-signin-title { margin-top: 120px; }
+
+/* doctor cards without a photo: a clean monogram */
+.doc-mono-clean { position: absolute; inset-inline-end: 18px; top: 18px; width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center;
+  font: 600 22px 'Inter', system-ui, sans-serif; letter-spacing: -0.02em; color: #fff; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.35); }
+
+/* home: plain score mark */
+.glass-heart { width: 58px; height: 58px; background: #eef3ff; box-shadow: none; }
+.glass-heart svg { animation: none; filter: none; width: 26px; height: 26px; }
+
+/* home: record / doctor cards with a small chip */
+.bk-rcard { height: 104px; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; }
+.bk-rcard .bento-ico { position: static; }
+
+/* visit: position inside the turn ring */
+.drk-position { position: relative; display: grid; place-items: center; margin: 14px 0 6px; }
+.drk-position-label { display: none; }
+
+/* health: three reading cards in a calm row */
+.hx-stage { height: auto; margin-top: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hx-glass { position: static; width: auto; max-width: none; inset: auto; padding: 12px; border-radius: 20px; background: #fff; border: 1px solid rgba(14, 27, 61, 0.05);
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.hx-glass .row { flex-direction: column; align-items: flex-start; gap: 8px !important; }
+.hx-v { font-size: 19px; }
+.hx-k { font-size: 12px; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .hx-glass { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }

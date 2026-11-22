@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
-import { Icon, Logo, Render } from '../lib/ui';
+import { Icon, Logo } from '../lib/ui';
 
 const INTRO_KEY = 'dorak-intro-seen';
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
@@ -83,9 +83,6 @@ export const Login = () => {
       <AuthShell logo={false}>
         <div className="bk-onb">
           <span className="bk-ghost-ar" aria-hidden="true">دورك</span>
-          {intro === 0
-            ? <Render name="dna" className="bk-r-dna float-a" />
-            : <Render name="hourglass" className="bk-r-hourglass" />}
           <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
             <span className="bk-kicker num">0{intro + 1} / 03</span>
             <button className="bk-skip" onClick={skip}>Skip · تخطي</button>
@@ -112,8 +109,7 @@ export const Login = () => {
 
   return (
     <AuthShell logo={false}>
-      <Render name="tokens" className="bk-r-tokens float-a" />
-      <div className="bk-wordmark">dorak<span className="blue">.</span></div>
+      <div className="bk-wordmark"><Logo size={26} /></div>
       <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
       <p className="bk-ar" dir="rtl" lang="ar">اتخطى الطابور</p>
       {step === 'phone' ? (
@@ -199,7 +195,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
 
   return (
     <AuthShell>
-      <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Welcome to dorak</div>
+      <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Welcome to Drak</div>
       <form className="col" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <label className="field">
           <span style={{ color: 'var(--muted)' }}>Your full name · الاسم بالكامل</span>
@@ -207,7 +203,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
         </label>
         {box('terms', <>I agree to the <a href="#terms" style={{ color: 'var(--mint-ink)' }}>terms of use</a>.</>)}
         {box('privacy', <>I have read the <a href="#privacy" style={{ color: 'var(--mint-ink)' }}>privacy policy</a>.</>)}
-        {box('health_data', <>I agree that dorak stores the health details I enter (allergies, conditions, visit reasons) and shares them only with the clinics I book.</>)}
+        {box('health_data', <>I agree that Drak stores the health details I enter (allergies, conditions, visit reasons) and shares them only with the clinics I book.</>)}
         <label className="row" style={{ alignItems: 'flex-start', gap: 10, fontSize: 14 }}>
           <input type="checkbox" checked={updates} onChange={(e) => setUpdates(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
           <span>Send my visit updates on WhatsApp too (optional).</span>

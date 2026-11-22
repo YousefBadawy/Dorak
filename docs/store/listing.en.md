@@ -5,7 +5,7 @@ Graphics are in `apps/web/store/` (regenerate with `npm run assets --workspace @
 
 | Field | Limit | Text |
 |---|---|---|
-| App name | Play 30 / Apple 30 | dorak: Doctor Queue & Booking |
+| App name | Play 30 / Apple 30 | Drak: Doctor Queue & Booking |
 | Apple subtitle | 30 | Your turn at the clinic, live |
 | Play short description | 80 | Book your doctor, wait at home and see your live place in line. |
 | Apple promotional text | 170 | Book a time range with your doctor, stay home, and come in when it’s your turn. Live place in line, reminders before your turn, and your family’s health file in one place. |
@@ -21,7 +21,7 @@ Graphics are in `apps/web/store/` (regenerate with `npm run assets --workspace @
 
 Skip the waiting room.
 
-dorak lets you book your doctor for a time range, wait comfortably at home, and come in when it’s your turn. Your place in line updates live, and we message you before you need to leave.
+Drak lets you book your doctor for a time range, wait comfortably at home, and come in when it’s your turn. Your place in line updates live, and we message you before you need to leave.
 
 **Book in seconds**
 • Find your doctor and choose a time range that suits you
@@ -40,12 +40,12 @@ dorak lets you book your doctor for a time range, wait comfortably at home, and 
 • Visit history and papers in one place
 
 **Works on WhatsApp too**
-Not everyone in the family uses apps. Clinics on dorak can take bookings and send updates on WhatsApp in Arabic or English.
+Not everyone in the family uses apps. Clinics on Drak can take bookings and send updates on WhatsApp in Arabic or English.
 
 **Private by design**
 Other patients only see token numbers, never your name. Your health details are shared only with the clinic you book. No ads, no tracking. Delete your account any time from your profile.
 
-dorak is a booking and queue tool. It does not give medical advice and is not for emergencies; in an emergency call 123.
+Drak is a booking and queue tool. It does not give medical advice and is not for emergencies; in an emergency call 123.
 
 ## What’s new (first release)
 

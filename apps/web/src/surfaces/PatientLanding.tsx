@@ -238,10 +238,7 @@ const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: 
     <button onClick={onPick} className="doc-card tap" aria-label={`${c.doctor.name}, ${c.doctor.specialty}, ${big} ${small}`}>
       {c.doctor.photo
         ? <img className="doc-photo" src={c.doctor.photo} alt="" loading="lazy" />
-        : <span className="doc-mono doc-illus" aria-hidden="true">
-            <img src={`${import.meta.env.BASE_URL}doctors/doctor.svg`} alt="" loading="lazy" />
-            <b className="doc-initials">{initials}</b>
-          </span>}
+        : <span className="doc-mono-clean" aria-hidden="true">{initials}</span>}
       <span className="doc-pill"><span className="doc-dot" />{c.doctor.specialty}</span>
       <span className="doc-name" dir="auto">{c.doctor.name}</span>
       <span className="doc-cred" dir="auto">{[c.doctor.credentials, c.area].filter(Boolean).join(' · ')}</span>

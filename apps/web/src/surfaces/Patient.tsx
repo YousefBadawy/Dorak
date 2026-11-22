@@ -5,7 +5,7 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Art, Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
+import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
 import { useCountUp } from '../lib/viz';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
@@ -198,7 +198,6 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
   const shown = useCountUp(w.ahead, 1000);
   return (
     <section className="bk-turn" aria-live="polite">
-      <Render name="tokens" className="bk-r-home" />
       <div className="bk-turn-body">
         <div className="bk-label">{hx('peopleAhead')}</div>
         <button className="bk-huge num tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}>{String(shown).padStart(2, '0')}</button>
@@ -376,11 +375,11 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
 
       <div className="bk-rcards">
         <button className="bk-rcard tap" onClick={() => go('profile')}>
-          <Render name="bottle" className="bk-r-in" />
+          <span className="bento-ico g-amber"><Icon name="file" size={18} weight="fill" /></span>
           <b>{hx('papers')}</b><small>{hx('papersN', { n: me.papers.length })}</small>
         </button>
         <button className="bk-rcard tap" onClick={() => (onChangeClinic ? onChangeClinic() : book('clinic'))}>
-          <Render name="stethoscope" className="bk-r-in" />
+          <span className="bento-ico g-blue"><Icon name="stetho" size={18} weight="fill" /></span>
           <b>{hx('doctors')}</b><small>{hx('doctorsSub')}</small>
         </button>
       </div>
@@ -688,10 +687,9 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
           </div>
           {w && entry.mode !== 'video' ? (
             <>
-              <div className="bk-cellstage">
-                <div className="bk-outline-num num" aria-hidden="true">#{w.ahead + 1}</div>
-                <Render name="cell" className="bk-r-cell" />
-                <div className="bk-cell-label"><b className="num">#{w.ahead + 1}</b><small>{hx('inLine')}</small></div>
+              <div className="drk-position">
+                <TurnRing ahead={w.ahead} size={200} label={aheadText(w.ahead, i)} />
+                <div className="drk-position-label"><b className="num">#{w.ahead + 1}</b><small>{hx('inLine')}</small></div>
               </div>
               <QueueTimeline e={entry} />
             </>

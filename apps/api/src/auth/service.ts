@@ -44,7 +44,7 @@ export const authService = (deps: { db: Db; config: Config; whatsapp: WhatsApp; 
       deps.log(`[otp] WhatsApp failed for ${maskPhone(phone)}: ${(err as Error).message}; trying SMS`);
     }
     if (deps.sms) {
-      await deps.sms.send(phone, `Your Dorak code is ${code}. It expires in 5 minutes. Do not share it.\nكود دورك: ${code}`);
+      await deps.sms.send(phone, `Your Drak code is ${code}. It expires in 5 minutes. Do not share it.\nكود دورك: ${code}`);
       return deps.sms.name === 'console' ? 'console' : 'sms';
     }
     if (!config.isProd) return 'none';

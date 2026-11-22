@@ -4,7 +4,7 @@ import type { MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { remindersSupported, scheduleReminders } from '../lib/reminders';
 import { Icon, type IconName } from '../lib/ui';
-import { AnatomyHeart, Segmented } from '../lib/viz';
+import { Segmented } from '../lib/viz';
 import { InsightsCard, TrendsView } from './Insights';
 
 /**
@@ -20,7 +20,7 @@ const TEXT = {
     medPh: 'e.g. Panadol', dose: 'Dose', dosePh: 'e.g. 1 tablet after food', times: 'Remind me at', save: 'Save', cancel: 'Cancel',
     take: 'Take', taken: 'Taken', missed: 'Missed', due: 'Now', upcoming: 'Later', remove: 'Remove',
     noMeds: 'No medicines yet. Add one and we’ll remind you every day.', remindHint: 'Reminders ring on this phone even when the app is closed.',
-    webHint: 'Phone reminders ring in the Dorak app for Android and iPhone.', addReading: 'Add reading', noReading: 'No reading yet',
+    webHint: 'Phone reminders ring in the Drak app for Android and iPhone.', addReading: 'Add reading', noReading: 'No reading yet',
     normal: 'Normal', high: 'High', low: 'Low', upper: 'Upper', lower: 'Lower', value: 'Reading', saved: 'Saved', nextDose: 'Next dose',
     allDone: 'All of today’s doses are taken', setupMeds: 'Never miss a dose', setupMedsSub: 'Add your medicines and get a daily reminder.',
     vitalsSub: 'Log readings at home; your doctor can see the trend at your visit.', for: 'For', me: 'Me',
@@ -391,15 +391,12 @@ const Wave = ({ values }: { values: number[] }) => {
   );
 };
 
-const ownLast = (vitals: VitalReading[], k: VitalKind) => vitals.filter((r) => r.kind === k && !r.forName).slice(-1)[0];
-
 /** The top of the Health tab: the lungs drawing with three frosted reading cards floating over it. */
 const HealthStage = ({ vitals, onLog }: { vitals: VitalReading[]; onLog: (k: VitalKind) => void }) => {
   const hx = useHx();
   const kinds: VitalKind[] = ['spo2', 'pulse', 'bp'];
   return (
     <div className="hx-stage">
-      <span className="hx-lungs"><AnatomyHeart size={250} bpm={ownLast(vitals, 'pulse')?.value ?? 72} /></span>
       {kinds.map((k, n) => {
         const mine = vitals.filter((r) => r.kind === k && !r.forName);
         const last = mine[mine.length - 1];

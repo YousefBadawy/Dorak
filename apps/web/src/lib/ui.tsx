@@ -92,12 +92,8 @@ export const Icon = ({ name, size = 20, color = 'currentColor', stroke, weight }
 // ---------------------------------------------------------------- brand
 
 export const Logo = ({ light = false, size = 22 }: { light?: boolean; size?: number }) => (
-  <span className="row" style={{ gap: 7 }} aria-label="dorak">
-    <svg width={size * 1.2} height={size} viewBox="0 0 30 24" aria-hidden="true">
-      <rect x="0" y="0" width="30" height="24" rx="8" fill={light ? '#19E3A6' : '#061A2E'} />
-      <path d="M4 13h5l2-5 3 9 2-4h10" fill="none" stroke={light ? '#061A2E' : '#19E3A6'} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-    <span className="display" style={{ fontWeight: 800, fontSize: size, color: light ? '#fff' : 'var(--ink)', letterSpacing: '-0.04em' }}>dorak</span>
+  <span className="drk-logo" style={{ fontSize: size, color: light ? '#fff' : 'var(--text, #0e1b3d)' }} aria-label="Drak">
+    <span className="drk-dr" style={{ color: light ? '#9fc0ff' : '#2563ff' }}>Dr</span><span className="drk-ak">ak</span>
   </span>
 );
 
