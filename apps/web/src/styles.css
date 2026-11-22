@@ -1461,3 +1461,28 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 
 /* accent word: solid blue (outlines show the font's overlapping contours) */
 .bk-outline { -webkit-text-stroke: 0; color: var(--accent, #2563ff); }
+
+/* ================================================================ Opening animation: Dr. → Dorak → Skip the line */
+.splash { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #f6f8fc; cursor: pointer;
+  transition: background-color 600ms ease 150ms; }
+.splash-logo { font-size: 76px; white-space: nowrap; transform-origin: 0 0; animation: sp-in 800ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.splash .drk-dr { color: #2563ff; }
+.splash .drk-ak { color: var(--text, #0e1b3d); }
+.sp-x { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 0; opacity: 0;
+  transition: max-width 750ms cubic-bezier(0.65, 0, 0.35, 1), opacity 500ms ease 200ms; }
+.sp-dot { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 0.4em;
+  transition: max-width 600ms cubic-bezier(0.65, 0, 0.35, 1), opacity 250ms ease; }
+.splash-grow .sp-o, .splash-fly .sp-o { max-width: 0.7em; opacity: 1; }
+.splash-grow .sp-ak, .splash-fly .sp-ak { max-width: 1.3em; opacity: 1; }
+.splash-grow .sp-dot, .splash-fly .sp-dot { max-width: 0; opacity: 0; }
+.splash-fly { background-color: rgba(246, 248, 252, 0); pointer-events: none; }
+.splash-logo.flying { transition: transform 700ms cubic-bezier(0.65, 0, 0.35, 1); }
+.splash-fly .splash-logo:not(.flying) { opacity: 0; transition: opacity 500ms ease; }
+@keyframes sp-in { from { opacity: 0; transform: translateY(14px) scale(0.96); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+
+/* what sits underneath waits, then rises in as the word lands */
+.sp-hold-mark .bk-wordmark { visibility: hidden; }
+.bk .bk-signin-title, .bk .bk-signin-title ~ *, .bk .bk-onb > * { transition: opacity 650ms ease, transform 650ms cubic-bezier(0.22, 1, 0.36, 1); }
+.bk .bk-signin-title ~ * { transition-delay: 120ms; }
+.splashing .bk-signin-title, .splashing .bk-signin-title ~ *, .splashing .bk-onb > * { opacity: 0; transform: translateY(18px); }
+.splash-logo.flying { animation: none; }

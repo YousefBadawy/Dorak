@@ -8,14 +8,54 @@ const INTRO_KEY = 'dorak-intro-seen';
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
 
 /** Full-screen light page used by sign-in, consent and other account screens. */
-export const AuthShell = ({ children, logo = true }: { children: ReactNode; logo?: boolean }) => (
-  <div className="dk lt ap bk" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
+export const AuthShell = ({ children, logo = true, className = '' }: { children: ReactNode; logo?: boolean; className?: string }) => (
+  <div className={`dk lt ap bk ${className}`} style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
     <div className="col" style={{ width: '100%', maxWidth: 420, minHeight: '100vh', padding: '36px 22px', gap: 18, position: 'relative', overflow: 'hidden' }}>
       {logo && <Logo />}
       {children}
     </div>
   </div>
 );
+
+/* ---------------------------------------------------------------- opening animation
+   "Dr." in the middle of the screen, the dot drops, "o" and "ak" slide in to spell Dorak,
+   then the word glides into the sign-in wordmark. Plays once per app launch; tap to skip. */
+let splashPlayed = false;
+const reduceMotion = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+type SplashPhase = 'in' | 'grow' | 'fly' | 'done';
+
+const useSplash = () => {
+  const [phase, setPhase] = useState<SplashPhase>(() => (splashPlayed || reduceMotion() ? 'done' : 'in'));
+  useEffect(() => {
+    if (phase === 'done') return;
+    splashPlayed = true;
+    const t = [setTimeout(() => setPhase('grow'), 900), setTimeout(() => setPhase('fly'), 2100), setTimeout(() => setPhase('done'), 2850)];
+    return () => t.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return [phase, setPhase] as const;
+};
+
+const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) => {
+  const logo = useRef<HTMLSpanElement>(null);
+  const [fly, setFly] = useState<string | undefined>();
+  useEffect(() => {
+    if (phase !== 'fly' || !logo.current) return;
+    const target = document.querySelector('.bk-wordmark .drk-logo');
+    if (!target) return; // first launch: the welcome steps sit underneath, just fade
+    const a = logo.current.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    setFly(`translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.height / a.height})`);
+  }, [phase]);
+  if (phase === 'done') return null;
+  return (
+    <div className={`splash splash-${phase}`} onClick={onSkip} aria-hidden="true">
+      <span ref={logo} className={`drk-logo splash-logo ${fly ? 'flying' : ''}`} style={fly ? { transform: fly } : undefined}>
+        <span className="drk-dr">D</span><span className="sp-x sp-o drk-ak">o</span><span className="drk-dr">r</span><span className="sp-dot drk-dr">.</span><span className="sp-x sp-ak drk-ak">ak</span>
+      </span>
+    </div>
+  );
+};
 
 const Err = ({ text }: { text: string }) =>
   text ? <p role="alert" style={{ margin: 0, color: '#ffb4b4', fontSize: 13.5 }}>{text}</p> : null;
@@ -36,6 +76,9 @@ export const Login = () => {
   const [resendIn, setResendIn] = useState(0);
   const [intro, setIntro] = useState(introSeen() ? 2 : 0);
   const codeRef = useRef<HTMLInputElement>(null);
+  const [splash, setSplash] = useSplash();
+  const splashCls = splash === 'done' ? '' : splash === 'fly' ? 'sp-hold-mark' : 'splashing sp-hold-mark';
+  const skipSplash = () => setSplash('done');
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -80,7 +123,8 @@ export const Login = () => {
     const next = () => { const n = intro + 1; setIntro(n); if (n >= 2) { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } } };
     const skip = () => { setIntro(2); try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } };
     return (
-      <AuthShell logo={false}>
+      <AuthShell logo={false} className={splashCls}>
+        <Splash phase={splash} onSkip={skipSplash} />
         <div className="bk-onb">
           <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
             <span className="bk-kicker num">0{intro + 1} / 03</span>
@@ -106,7 +150,8 @@ export const Login = () => {
   }
 
   return (
-    <AuthShell logo={false}>
+    <AuthShell logo={false} className={splashCls}>
+      <Splash phase={splash} onSkip={skipSplash} />
       <div className="bk-wordmark"><Logo size={26} /></div>
       <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
       {step === 'phone' ? (
