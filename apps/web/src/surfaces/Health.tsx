@@ -20,7 +20,7 @@ const TEXT = {
     medPh: 'e.g. Panadol', dose: 'Dose', dosePh: 'e.g. 1 tablet after food', times: 'Remind me at', save: 'Save', cancel: 'Cancel',
     take: 'Take', taken: 'Taken', missed: 'Missed', due: 'Now', upcoming: 'Later', remove: 'Remove',
     noMeds: 'No medicines yet. Add one and we’ll remind you every day.', remindHint: 'Reminders ring on this phone even when the app is closed.',
-    webHint: 'Phone reminders ring in the Drak app for Android and iPhone.', addReading: 'Add reading', noReading: 'No reading yet',
+    webHint: 'Phone reminders ring in the Dorak app for Android and iPhone.', addReading: 'Add reading', noReading: 'No reading yet',
     normal: 'Normal', high: 'High', low: 'Low', upper: 'Upper', lower: 'Lower', value: 'Reading', saved: 'Saved', nextDose: 'Next dose',
     allDone: 'All of today’s doses are taken', setupMeds: 'Never miss a dose', setupMedsSub: 'Add your medicines and get a daily reminder.',
     vitalsSub: 'Log readings at home; your doctor can see the trend at your visit.', for: 'For', me: 'Me',

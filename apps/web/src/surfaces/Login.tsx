@@ -82,10 +82,9 @@ export const Login = () => {
     return (
       <AuthShell logo={false}>
         <div className="bk-onb">
-          <span className="bk-ghost-ar" aria-hidden="true">دورك</span>
           <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
             <span className="bk-kicker num">0{intro + 1} / 03</span>
-            <button className="bk-skip" onClick={skip}>Skip · تخطي</button>
+            <button className="bk-skip" onClick={skip}>Skip</button>
           </div>
           <div className="bk-onb-body" key={intro}>
             {intro === 0 ? (
@@ -96,7 +95,6 @@ export const Login = () => {
                 <p className="bk-lede">We message you on WhatsApp 30 minutes before your turn. Leave when we say.</p>
               </>
             )}
-            <p className="bk-ar" dir="rtl" lang="ar">{intro === 0 ? 'دورك، مش صالة الانتظار.' : 'استنى في البيت، واحنا نقولك امتى تنزل.'}</p>
           </div>
           <div className="row bk-onb-foot">
             <div className="bk-dots" aria-hidden="true">{[0, 1, 2].map((n) => <i key={n} className={n === intro ? 'on' : ''} />)}</div>
@@ -111,7 +109,6 @@ export const Login = () => {
     <AuthShell logo={false}>
       <div className="bk-wordmark"><Logo size={26} /></div>
       <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
-      <p className="bk-ar" dir="rtl" lang="ar">اتخطى الطابور</p>
       {step === 'phone' ? (
         <form className="col" style={{ gap: 12, position: 'relative', zIndex: 2 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="bk-phonefield">
@@ -195,7 +192,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
 
   return (
     <AuthShell>
-      <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Welcome to Drak</div>
+      <div className="display" style={{ fontSize: 26, fontWeight: 800 }}>Welcome to Dorak</div>
       <form className="col" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <label className="field">
           <span style={{ color: 'var(--muted)' }}>Your full name · الاسم بالكامل</span>
@@ -203,7 +200,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
         </label>
         {box('terms', <>I agree to the <a href="#terms" style={{ color: 'var(--mint-ink)' }}>terms of use</a>.</>)}
         {box('privacy', <>I have read the <a href="#privacy" style={{ color: 'var(--mint-ink)' }}>privacy policy</a>.</>)}
-        {box('health_data', <>I agree that Drak stores the health details I enter (allergies, conditions, visit reasons) and shares them only with the clinics I book.</>)}
+        {box('health_data', <>I agree that Dorak stores the health details I enter (allergies, conditions, visit reasons) and shares them only with the clinics I book.</>)}
         <label className="row" style={{ alignItems: 'flex-start', gap: 10, fontSize: 14 }}>
           <input type="checkbox" checked={updates} onChange={(e) => setUpdates(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1 }} />
           <span>Send my visit updates on WhatsApp too (optional).</span>

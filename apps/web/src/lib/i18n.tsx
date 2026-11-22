@@ -299,8 +299,11 @@ const ar: Record<Key, string> = {
 
 const DICT: Record<Lang, Record<string, string>> = { en, ar };
 const KEY = 'dorak-lang';
+/** Arabic is switched off for now: the app runs in English and the language switch is hidden. Flip to bring it back. */
+export const ARABIC_ENABLED = false;
 
 const initial = (): Lang => {
+  if (!ARABIC_ENABLED) return 'en';
   try {
     const v = localStorage.getItem(KEY);
     if (v === 'ar' || v === 'en') return v;
@@ -369,6 +372,7 @@ export const useT = (): I18n => useContext(Ctx) ?? make('en', () => {});
 /** The small EN / عربي switch used in headers. */
 export const LangSwitch = ({ className = 'dk-langbtn' }: { className?: string }) => {
   const { lang, setLang, t } = useT();
+  if (!ARABIC_ENABLED) return null;
   return (
     <button className={className} onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} aria-label={t('lang.switchLabel')} lang={lang === 'ar' ? 'en' : 'ar'}>
       {t('lang.switch')}

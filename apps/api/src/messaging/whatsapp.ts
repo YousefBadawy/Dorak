@@ -3,7 +3,7 @@ import type { Notice } from '@dorak/core';
 
 /**
  * WhatsApp delivery. Every clinic has its own WhatsApp number (clinics.wa_phone_number_id);
- * Drak's own number (WA_PHONE_NUMBER_ID) sends login codes and is the fallback sender.
+ * Dorak's own number (WA_PHONE_NUMBER_ID) sends login codes and is the fallback sender.
  */
 export interface WhatsApp {
   /** openwa is the trial-only unofficial gateway (messaging/openwa.ts). */

@@ -92,8 +92,8 @@ export const Icon = ({ name, size = 20, color = 'currentColor', stroke, weight }
 // ---------------------------------------------------------------- brand
 
 export const Logo = ({ light = false, size = 22 }: { light?: boolean; size?: number }) => (
-  <span className="drk-logo" style={{ fontSize: size, color: light ? '#fff' : 'var(--text, #0e1b3d)' }} aria-label="Drak">
-    <span className="drk-dr" style={{ color: light ? '#9fc0ff' : '#2563ff' }}>Dr</span><span className="drk-ak">ak</span>
+  <span className="drk-logo" style={{ fontSize: size, color: light ? '#fff' : 'var(--text, #0e1b3d)' }} aria-label="Dorak">
+    <span className="drk-dr" style={{ color: light ? '#9fc0ff' : '#2563ff' }}>D</span><span className="drk-ak">o</span><span className="drk-dr" style={{ color: light ? '#9fc0ff' : '#2563ff' }}>r</span><span className="drk-ak">ak</span>
   </span>
 );
 

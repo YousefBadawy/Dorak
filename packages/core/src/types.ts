@@ -1,4 +1,4 @@
-// Shared domain types for every Drak surface (patient app, WhatsApp, desk, doctor, live link).
+// Shared domain types for every Dorak surface (patient app, WhatsApp, desk, doctor, live link).
 
 export type Reason = 'new' | 'followup' | 'results' | 'procedure' | 'urgent';
 

@@ -14,7 +14,7 @@ const TEXT = {
   en: {
     score: 'Your health score', of100: '/100', vsLast: '{d} vs last week', scoreHint: 'Medicines taken, readings in range and how often you measure.',
     scoreEmpty: 'Log a reading or add a medicine to see your score.', meds: 'Medicines', inRange: 'In range', logging: 'Measuring',
-    insights: 'Drak insights', thinking: 'Looking at your readings', guide: 'A guide from your own readings, not a diagnosis.',
+    insights: 'Dorak insights', thinking: 'Looking at your readings', guide: 'A guide from your own readings, not a diagnosis.',
     trends: 'Trends', week: 'Week', month: 'Month', year: 'Year', scoreTrend: 'Health score', noTrend: 'Not enough readings yet for this period.',
     upper: 'upper number', overview: 'Health overview', seeAll: 'See all', glance: 'Today at a glance', dosesToday: 'Doses today', tapLog: 'Tap to log', addMed: 'Add a medicine', allTaken: 'All taken',
     bpVeryHigh: 'Your last blood pressure was {v}, which is very high. Rest 5 minutes and measure again. If it stays this high, or you have chest pain, shortness of breath, weakness or a bad headache, go to the emergency room now.',
@@ -31,7 +31,7 @@ const TEXT = {
     medsGood: 'You took {n}% of your doses this week. Keep it up!',
     logAgain: 'No readings for {d} days. A quick measurement keeps your doctor up to date.',
     allNormal: 'Your latest readings are all in the normal range.',
-    start: 'Log a reading or add a medicine and Drak will start spotting patterns for you.',
+    start: 'Log a reading or add a medicine and Dorak will start spotting patterns for you.',
   },
   ar: {
     score: 'مؤشر صحتك', of100: '/100', vsLast: '{d} عن الأسبوع اللي فات', scoreHint: 'الأدوية اللي اتاخدت، والقياسات الطبيعية، وكل قد إيه بتقيس.',

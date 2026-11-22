@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 /**
- * Drak's visual building blocks: score ring, self-drawing trend charts, the anatomical heart,
+ * Dorak's visual building blocks: score ring, self-drawing trend charts, the anatomical heart,
  * the rotating DNA, the insights orb and a segmented control. All SVG + CSS (light, no 3D engine),
  * and every animation stops under "reduce motion".
  */

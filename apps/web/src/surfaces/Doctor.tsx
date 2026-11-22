@@ -27,7 +27,7 @@ const TEXT = {
     tabRoom: 'Room', tabLine: 'Line', tabFollow: 'Follow-up',
     plan: 'Home plan', planSub: 'Daily reminders on {name}’s phone. They tick each dose and log each reading.', track: 'Track every day', meds: 'Medicines',
     medName: 'Medicine', dosePh: 'Dose', add: 'Add', at: 'At', forDays: 'For', days: '{n} days', sendPlan: 'Send to {name}’s phone', sending: 'Sending…',
-    planSent: 'Plan sent to {name}', notOnApp: '{name} isn’t on the Drak app yet, so a home plan can’t be sent.',
+    planSent: 'Plan sent to {name}', notOnApp: '{name} isn’t on the Dorak app yet, so a home plan can’t be sent.',
     follow: 'Follow-up', followSub: 'Patients on a home plan from you: their readings and the doses they took this week.',
     followNone: 'No one is on a home plan yet. Send one from the Room tab while a patient is with you.', dosesWeek: '{a} of {b} doses this week', ended: 'Plan ended',
     noReadings: 'No readings yet', loadErr: 'Couldn’t load follow-ups.', retry: 'Try again',
