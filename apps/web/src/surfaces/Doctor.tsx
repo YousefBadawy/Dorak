@@ -80,7 +80,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   const shell = (body: ReactNode, footer?: ReactNode) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device dark>
-        <div className="dk dk-screen" dir={i.dir} lang={i.lang}>
+        <div className="dk lt ap dk-screen" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll">{body}</div>
@@ -162,7 +162,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           </div>
         </section>
       ) : (
-        <section className="board" style={cur ? { borderColor: 'rgba(25,227,166,0.45)' } : undefined} aria-live="polite">
+        <section className="board" style={cur ? { boxShadow: '0 0 0 2px var(--mint), var(--card-shadow)' } : undefined} aria-live="polite">
           <div className="board-head"><span className="live-dot" /><span className="grow">{cur ? tx('nowWithYou') : tx('roomFree')}</span></div>
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
@@ -176,7 +176,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
                 </div>
               </div>
               {h.allergies.length > 0 && (
-                <div role="alert" style={{ background: 'var(--coral)', color: 'var(--bg)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div role="alert" style={{ background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Icon name="alert" size={18} />{tx('allergy')}: <span dir="auto">{h.allergies.join(' · ')}</span>
                 </div>
               )}
@@ -200,7 +200,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
               )}
               <div>
                 <div className="row" style={{ justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
-                  <span className="num" style={{ color: over ? 'var(--coral-text)' : '#fff' }}>{tx('inRoom', { n: Math.floor(elapsed) })}</span>
+                  <span className="num" style={{ color: over ? 'var(--coral-text)' : 'var(--text)' }}>{tx('inRoom', { n: Math.floor(elapsed) })}</span>
                   <span className="num" style={{ color: 'var(--muted)' }}>{tx('planned', { n: Math.round(cur.expectedMin) })}</span>
                 </div>
                 <div style={{ height: 8, borderRadius: 999, background: 'var(--surface-2)', marginTop: 6, overflow: 'hidden' }} aria-hidden="true">
@@ -253,7 +253,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <strong dir="auto">{e.name}</strong>
-                  {hh.allergies.length > 0 && <span className="pill" style={{ background: 'var(--coral)', color: 'var(--bg)', padding: '2px 8px', fontSize: 11 }}>{tx('allergyShort')}</span>}
+                  {hh.allergies.length > 0 && <span className="pill" style={{ background: 'var(--coral)', color: 'var(--on-fill)', padding: '2px 8px', fontSize: 11 }}>{tx('allergyShort')}</span>}
                 </div>
                 <div dir="auto" className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{e.note || (i.lang === 'ar' ? i.reason(e.reason) : REASONS[e.reason].hint)}</div>
               </div>

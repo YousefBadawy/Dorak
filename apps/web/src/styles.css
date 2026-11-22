@@ -594,15 +594,15 @@ a.btn, a.icon-btn { text-decoration: none; }
 .ap .lt-hero .icon-btn, .ap .lt-hero .dk-langbtn { background: rgba(118, 118, 128, 0.12); color: var(--text); }
 
 /* frosted tab bar and booking bar, like iOS; solid where blur isn't supported */
-.ap .dk-tabbar {
+.pt-app > .dk-tabbar {
   position: absolute; inset-inline: 0; bottom: 0; z-index: 5; margin: 0; border: none; border-radius: 0; box-shadow: 0 -0.5px 0 rgba(60, 60, 67, 0.25);
   background: rgba(249, 249, 251, 0.96); padding: 4px 6px calc(4px + var(--sab));
 }
 .ap .dk-sticky { border-radius: 0; box-shadow: 0 -0.5px 0 rgba(60, 60, 67, 0.25); background: rgba(255, 255, 255, 0.96); z-index: 5; }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .ap .dk-tabbar, .ap .dk-sticky { background: rgba(249, 249, 251, 0.78); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
+  .pt-app > .dk-tabbar, .ap .dk-sticky { background: rgba(249, 249, 251, 0.78); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); }
 }
-.ap .screen-scroll { padding-bottom: calc(76px + var(--sab)); }
+.pt-app > .screen-scroll { padding-bottom: calc(76px + var(--sab)); }
 .ap .dk-tab { min-height: 50px; font-size: 11px; font-weight: 600; color: var(--muted); gap: 2px; }
 .ap .dk-tab[aria-current='page'] { color: var(--mint-ink); }
 .ap .dk-tab[aria-current='page']::before { display: none; }
@@ -706,3 +706,9 @@ a.ap-hero { text-decoration: none; }
 /* five tabs */
 .ap .dk-tab { font-size: 10.5px; }
 @media (prefers-reduced-motion: reduce) { .ap-aurora span, .spark polyline { animation: none; stroke-dashoffset: 0; } }
+
+/* staff screens on the light theme */
+.ap .dk-tabbar { background: var(--surface); border-top: 0.5px solid var(--border-2); }
+.ap-pick { background: var(--surface); box-shadow: var(--card-shadow); min-height: 64px; font-size: 16px; }
+.ap .desk-main { background: transparent; }
+.desk-main > * { flex-shrink: 0; } /* the column scrolls; cards never squash */

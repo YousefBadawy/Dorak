@@ -107,7 +107,7 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
   const frame = { position: 'relative' as const, height: fullscreen ? '100vh' : 820, display: 'flex', flexDirection: 'column' as const, borderRadius: fullscreen ? 0 : 24, overflow: 'hidden', border: fullscreen ? 'none' : '1px solid var(--line)' };
   if (!s) {
     return (
-      <div className="dk" dir={i.dir} lang={i.lang} style={frame} aria-busy="true">
+      <div className="dk lt ap" dir={i.dir} lang={i.lang} style={frame} aria-busy="true">
         <div className="skel" style={{ height: 64, borderRadius: 0 }} />
         <div className="col" style={{ padding: 16, gap: 12 }}>
           <div className="skel" style={{ height: 130, borderRadius: 22 }} />
@@ -131,10 +131,10 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
   );
 
   return (
-    <div className="dk" dir={i.dir} lang={i.lang} style={frame}>
+    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={frame}>
       <Toast flash={flash} />
       <header className="row" style={{ background: 'var(--surface)', borderBottom: '1px solid var(--border)', padding: '10px 16px', paddingTop: fullscreen ? 'calc(10px + var(--sat))' : 10, gap: 12, flexWrap: 'wrap' }}>
-        <Logo light size={20} />
+        <Logo size={20} />
         <span style={{ width: 1, height: 24, background: 'var(--border-2)' }} />
         <div className="grow" style={{ minWidth: 150 }}>
           <div className="ellipsis" style={{ fontWeight: 800 }}>{s.clinic.name}</div>
@@ -149,10 +149,10 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
       {net !== 'live' && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
 
       {doctorCall && (
-        <div className="row rise" role="alert" style={{ background: 'var(--coral)', color: 'var(--bg)', padding: '10px 16px', fontWeight: 800, gap: 12, flexWrap: 'wrap' }}>
+        <div className="row rise" role="alert" style={{ background: 'var(--coral)', color: 'var(--on-fill)', padding: '10px 16px', fontWeight: 800, gap: 12, flexWrap: 'wrap' }}>
           <Icon name="stetho" size={20} />
           <span className="grow" dir="auto">{doctorCall.text} <span style={{ fontWeight: 600 }}>· {tx('ago', { t: minutesAgo(doctorCall.at, now) })}</span></span>
-          <button className="btn" style={{ background: 'var(--bg)', color: '#fff' }} onClick={() => send({ type: 'resolveAlert', alertId: doctorCall.id })}>{tx('onMyWay')}</button>
+          <button className="btn" style={{ background: 'var(--surface)', color: 'var(--text)' }} onClick={() => send({ type: 'resolveAlert', alertId: doctorCall.id })}>{tx('onMyWay')}</button>
         </div>
       )}
 
@@ -172,7 +172,7 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
               <button key={id} className="dk-tab" aria-current={pane === id ? 'page' : undefined} onClick={() => setPane(id)}>
                 <span style={{ position: 'relative', display: 'flex' }}>
                   <Icon name={icon} size={22} />
-                  {badge > 0 && <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -12, background: id === 'inbox' ? 'var(--coral)' : '#fff', color: 'var(--bg)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, padding: '0 4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{badge}</span>}
+                  {badge > 0 && <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -12, background: id === 'inbox' ? 'var(--coral)' : 'var(--invert)', color: id === 'inbox' ? 'var(--on-fill)' : 'var(--invert-text)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, padding: '0 4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{badge}</span>}
                 </span>
                 {label}
               </button>
@@ -190,7 +190,7 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
 const DoctorPill = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
   const d = s.doctorStatus;
   const [dot, text] = d.status === 'in' ? ['', tx('docIn')] : d.status === 'late' ? [' coral', tx('docLate', { n: d.lateMin })] : d.status === 'done' ? [' amber', tx('docDone')] : [' amber', tx('docOut')];
-  return <span className="pill" style={{ background: 'var(--surface-2)', color: '#fff', gap: 8, padding: '8px 12px', fontSize: 13 }}><span className={`live-dot${dot}`} />{text}</span>;
+  return <span className="pill" style={{ background: 'var(--surface-2)', color: 'var(--text)', gap: 8, padding: '8px 12px', fontSize: 13 }}><span className={`live-dot${dot}`} />{text}</span>;
 };
 
 // ---------------------------------------------------------------- chips (localised)
@@ -252,7 +252,7 @@ const Inbox = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; 
               const ai = t.msgs.some((m) => m.by === 'assistant');
               return (
                 <button key={t.phone} onClick={() => { setOpen(t.phone); void send({ type: 'markRead', phone: t.phone }); }}
-                  style={{ width: '100%', textAlign: 'start', border: 'none', borderBottom: '1px solid var(--border)', background: t.unread ? 'rgba(25,227,166,0.06)' : 'transparent', color: '#fff', padding: '12px 14px', display: 'flex', gap: 10, minHeight: 72 }}>
+                  style={{ width: '100%', textAlign: 'start', border: 'none', borderBottom: '1px solid var(--border)', background: t.unread ? 'var(--mint-soft)' : 'transparent', color: 'var(--text)', padding: '12px 14px', display: 'flex', gap: 10, minHeight: 72 }}>
                   <Avatar name={t.last.name} size={38} tone={t.last.channel === 'whatsapp' ? 'mint' : 'blue'} />
                   <span className="grow" style={{ minWidth: 0 }}>
                     <span className="row" style={{ gap: 6 }}>
@@ -438,9 +438,9 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
         const late = e.lateMoves > 0 || (n === 0 && s.doctorStatus.status === 'in' && needsCheckIn);
         const asking = confirm?.id === id ? confirm.kind : null;
         return (
-          <div key={id} style={{ borderTop: n ? '1px solid var(--border)' : 'none', background: e.status === 'here_claimed' ? 'rgba(25,227,166,0.07)' : e.urgent ? 'rgba(255,77,79,0.08)' : undefined }}>
+          <div key={id} style={{ borderTop: n ? '1px solid var(--border)' : 'none', background: e.status === 'here_claimed' ? 'var(--mint-soft)' : e.urgent ? 'var(--coral-soft)' : undefined }}>
             <div className="line-row">
-              <span className="display num" style={{ width: 52, height: 52, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 17, background: e.urgent ? 'var(--coral)' : n === 0 ? '#fff' : 'var(--surface-2)', color: e.urgent || n === 0 ? 'var(--bg)' : '#fff' }}>#{e.token}</span>
+              <span className="display num" style={{ width: 52, height: 52, borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 17, background: e.urgent ? 'var(--coral)' : n === 0 ? 'var(--invert)' : 'var(--surface-2)', color: e.urgent ? 'var(--on-fill)' : n === 0 ? 'var(--invert-text)' : 'var(--text)' }}>#{e.token}</span>
               <div style={{ minWidth: 0 }}>
                 <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 15 }} dir="auto">{e.name}</strong>
@@ -476,7 +476,7 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
             </div>
             {asking && (
               <div className="row rise" role="alertdialog" aria-label={asking === 'noShow' ? tx('confirmNoShow', { name: e.name }) : tx('confirmCancel', { name: e.name })}
-                style={{ margin: '0 14px 12px', padding: '10px 12px', borderRadius: 12, background: 'rgba(255,77,79,0.12)', border: '1px solid rgba(255,77,79,0.4)', gap: 8, flexWrap: 'wrap' }}>
+                style={{ margin: '0 14px 12px', padding: '10px 12px', borderRadius: 12, background: 'var(--coral-soft)', border: '1px solid var(--coral)', gap: 8, flexWrap: 'wrap' }}>
                 <strong className="grow" style={{ color: 'var(--coral-text)' }} dir="auto">{asking === 'noShow' ? tx('confirmNoShow', { name: e.name }) : tx('confirmCancel', { name: e.name })}</strong>
                 <button className="btn btn-sm btn-ghost" autoFocus onClick={() => setConfirm(null)}>{tx('no')}</button>
                 <button className="btn btn-sm btn-coral" onClick={() => { setConfirm(null); void send(asking === 'noShow' ? { type: 'markNoShow', entryId: id } : { type: 'cancel', entryId: id }); }}>{tx('yes')}</button>
@@ -490,7 +490,7 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
 };
 
 const MenuItem = ({ icon, text, onClick, danger }: { icon: IconName; text: string; onClick: () => void; danger?: boolean }) => (
-  <button role="menuitem" onClick={onClick} className="row desk-mi" style={{ border: 'none', background: 'none', padding: '0 10px', minHeight: 44, borderRadius: 10, fontSize: 13.5, fontWeight: 600, color: danger ? 'var(--coral-text)' : '#fff', textAlign: 'start' }}>
+  <button role="menuitem" onClick={onClick} className="row desk-mi" style={{ border: 'none', background: 'none', padding: '0 10px', minHeight: 44, borderRadius: 10, fontSize: 13.5, fontWeight: 600, color: danger ? 'var(--coral-text)' : 'var(--text)', textAlign: 'start' }}>
     <Icon name={icon} size={16} />{text}
   </button>
 );

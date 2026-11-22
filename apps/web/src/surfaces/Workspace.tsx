@@ -97,16 +97,16 @@ const MODE_LABEL = { patient: 'Book as a patient', desk: 'Secretary desk', docto
 const ModeChooser = ({ me, modes, choose }: { me: Me; modes: Mode[]; choose: (m: Mode) => void }) => {
   const { logout } = useSession();
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
+    <div className="dk lt ap" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 14 }}>
-        <Logo light />
-        <div className="display" style={{ fontSize: 24, fontWeight: 800 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
+        <Logo />
+        <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
         {modes.map((m) => (
-          <button key={modeKey(m)} className="btn btn-ghost-dark btn-lg btn-block" style={{ justifyContent: 'space-between' }} onClick={() => choose(m)}>
+          <button key={modeKey(m)} className="btn btn-ghost btn-lg btn-block ap-pick" style={{ justifyContent: 'space-between' }} onClick={() => choose(m)}>
             <span>{MODE_LABEL[m.kind]}{'clinicId' in m ? ` · ${m.clinicId}` : ''}</span><Icon name="right" size={18} />
           </button>
         ))}
-        <button className="btn btn-ghost-dark btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void logout()}>Sign out</button>
+        <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void logout()}>Sign out</button>
       </div>
     </div>
   );
@@ -129,7 +129,7 @@ const StaffBar = ({ onSwitch }: { onSwitch?: () => void }) => {
   const { logout } = useSession();
   const i = useT();
   return (
-    <nav className="dk row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
+    <nav className="dk lt ap row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
       <LangSwitch />
       {onSwitch && <button className="dk-langbtn" style={{ border: 'none' }} onClick={onSwitch}>{i.t('common.switch')}</button>}
       <button className="dk-langbtn" style={{ border: 'none' }} onClick={() => void logout()}>{i.t('common.signOut')}</button>
@@ -148,7 +148,7 @@ const Connecting = () => {
     return () => clearTimeout(t);
   }, []);
   return (
-    <div className="dk" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)' }} aria-busy="true">
+    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)' }} aria-busy="true">
       <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '56px 16px', gap: 16 }}>
         <div className="skel" style={{ height: 40, width: '55%' }} />
         <div className="skel" style={{ height: 190, borderRadius: 22 }} />
@@ -163,7 +163,7 @@ const Connecting = () => {
 const LoadError = ({ text, retry }: { text: string; retry: () => void }) => {
   const i = useT();
   return (
-    <div className="dk" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div className="state" role="alert">
         <span className="state-icon"><Icon name="alert" size={30} color="var(--amber)" /></span>
         <h2>{i.t('err.load')}</h2>
