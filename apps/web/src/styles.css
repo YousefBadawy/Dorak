@@ -1458,3 +1458,6 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .hx-v { font-size: 19px; }
 .hx-k { font-size: 12px; }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .hx-glass { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* accent word: solid blue (outlines show the font's overlapping contours) */
+.bk-outline { -webkit-text-stroke: 0; color: var(--accent, #2563ff); }
