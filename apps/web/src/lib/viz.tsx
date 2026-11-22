@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 
 /**
  * Dorak's visual building blocks: score ring, self-drawing trend charts, the anatomical heart,
@@ -206,6 +206,59 @@ export const InsightOrb = ({ busy = false, size = 64 }: { busy?: boolean; size?:
     <span className="orb-core" />
   </span>
 );
+
+/**
+ * Burst art: slowly turning sunburst rays, rings that pulse outwards and sparkles that twinkle.
+ * Sits behind a hero moment (queue number, health score). `tone` picks the colour family.
+ */
+export const Burst = ({ tone = 'blue', className = '' }: { tone?: 'blue' | 'violet' | 'coral' | 'mint' | 'light'; className?: string }) => (
+  <span className={`burst burst-${tone} ${className}`} aria-hidden="true">
+    <span className="burst-rays" />
+    <span className="burst-glow" />
+    <span className="burst-ring" /><span className="burst-ring r2" /><span className="burst-ring r3" />
+    {SPARKS.map(([x, y, s, d], n) => (
+      <svg key={n} className={`burst-spark${n % 3 === 0 ? ' plus' : ''}`} viewBox="0 0 24 24" style={{ left: `${x}%`, top: `${y}%`, width: s, height: s, animationDelay: `${d}s` }}>
+        {n % 3 === 0
+          ? <path d="M12 3v18M3 12h18" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+          : <path d="M12 0 L14.6 9.4 24 12 14.6 14.6 12 24 9.4 14.6 0 12 9.4 9.4Z" fill="currentColor" />}
+      </svg>
+    ))}
+  </span>
+);
+const SPARKS: [number, number, number, number][] = [[8, 18, 14, 0], [86, 12, 18, 0.7], [92, 70, 12, 1.3], [14, 78, 16, 0.4], [50, 4, 10, 1.8], [70, 88, 14, 1.1], [30, 40, 9, 2.2], [76, 40, 11, 0.9]];
+
+/**
+ * Tap bursts: pressing any button inside `root` throws a small ring of particles from the finger.
+ * Pure DOM (no re-render), removed after the animation; off under reduce motion.
+ */
+export const useTapBurst = (root: RefObject<HTMLElement | null>) => {
+  useEffect(() => {
+    const el = root.current;
+    if (!el || reduced()) return;
+    const colors = ['#2563ff', '#7c5cff', '#ff5d8f', '#18c79a', '#ffb020'];
+    const onDown = (e: PointerEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest('button, a, .tap');
+      if (!target || (target as HTMLButtonElement).disabled) return;
+      const box = document.createElement('span');
+      box.className = 'tapburst';
+      box.style.left = `${e.clientX}px`;
+      box.style.top = `${e.clientY}px`;
+      for (let n = 0; n < 10; n++) {
+        const p = document.createElement('i');
+        const a = (n / 10) * Math.PI * 2 + Math.random() * 0.4;
+        const d = 26 + Math.random() * 22;
+        p.style.setProperty('--dx', `${Math.cos(a) * d}px`);
+        p.style.setProperty('--dy', `${Math.sin(a) * d}px`);
+        p.style.background = colors[n % colors.length]!;
+        box.appendChild(p);
+      }
+      document.body.appendChild(box);
+      setTimeout(() => box.remove(), 650);
+    };
+    el.addEventListener('pointerdown', onDown);
+    return () => el.removeEventListener('pointerdown', onDown);
+  }, [root]);
+};
 
 /** Floating glass bubbles and plus signs for the page background. */
 export const Floaters = () => (

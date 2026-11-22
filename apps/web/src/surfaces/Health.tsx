@@ -36,7 +36,7 @@ const TEXT = {
     estTitle: 'Time with the doctor', estVal: 'about {n} min', docAvg: 'This doctor averages {n} min a visit', visitType: 'Type of visit',
     joinCall: 'Join the video call', joinSoon: 'The call opens when you’re next', ready: 'I’m ready for the call', videoVisit: 'Video visit',
     fromHome: 'From home', callNow: 'Your doctor is waiting on the call', quickBook: 'Book a visit', quickVideo: 'Video visit',
-    hello: 'Hello,', takeCare: 'Take care of yourself today.', quickCheck: 'Health check', quickResults: 'My records', overview: 'Health overview', seeAll: 'See all',
+    hello: 'Hello,', takeCare: 'Take care of yourself today.', quickCheck: 'Health check', quickResults: 'My records', glanceT: 'Today at a glance', overview: 'Health overview', seeAll: 'See all',
     quickMeds: 'Medicines', quickVitals: 'Vitals', avgVisit: 'Avg visit', perVisit: '{n} min / visit', tab: 'Health',
   },
   ar: {
@@ -60,7 +60,7 @@ const TEXT = {
     estTitle: 'وقتك مع الدكتور', estVal: 'حوالي {n} دقيقة', docAvg: 'متوسط الكشف عند الدكتور ده {n} دقيقة', visitType: 'نوع الكشف',
     joinCall: 'ادخل مكالمة الفيديو', joinSoon: 'المكالمة هتفتح لما تبقى اللي عليه الدور', ready: 'أنا جاهز للمكالمة', videoVisit: 'كشف أونلاين',
     fromHome: 'من البيت', callNow: 'الدكتور مستنيك في المكالمة', quickBook: 'احجز كشف', quickVideo: 'كشف أونلاين',
-    hello: 'أهلًا يا', takeCare: 'خلّي بالك من صحتك النهارده.', quickCheck: 'افحص نفسك', quickResults: 'ملفاتي', overview: 'نظرة على صحتك', seeAll: 'الكل',
+    hello: 'أهلًا يا', takeCare: 'خلّي بالك من صحتك النهارده.', quickCheck: 'افحص نفسك', quickResults: 'ملفاتي', glanceT: 'نظرة سريعة على النهارده', overview: 'نظرة على صحتك', seeAll: 'الكل',
     quickMeds: 'أدويتي', quickVitals: 'قياساتي', avgVisit: 'متوسط الكشف', perVisit: '{n} دقيقة للكشف', tab: 'صحتي',
   },
 } as const;

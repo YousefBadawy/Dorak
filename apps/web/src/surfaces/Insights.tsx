@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { healthScore, insightsFor, ownReadings, vitalStatus, vitalText, type Insight, type InsightId, type Profile, type VitalKind } from '@dorak/core';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
-import { AreaTrend, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
-import { useHx, VITALS } from './Health';
+import { AreaTrend, Burst, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
+import { todaysDoses, useHx, VITALS } from './Health';
 
 /**
  * Health score, plain-language insights and trends, all from the patient's own readings and doses.
@@ -16,7 +16,7 @@ const TEXT = {
     scoreEmpty: 'Log a reading or add a medicine to see your score.', meds: 'Medicines', inRange: 'In range', logging: 'Measuring',
     insights: 'Dorak insights', thinking: 'Looking at your readings', guide: 'A guide from your own readings, not a diagnosis.',
     trends: 'Trends', week: 'Week', month: 'Month', year: 'Year', scoreTrend: 'Health score', noTrend: 'Not enough readings yet for this period.',
-    upper: 'upper number', overview: 'Health overview', seeAll: 'See all',
+    upper: 'upper number', overview: 'Health overview', seeAll: 'See all', glance: 'Today at a glance', dosesToday: 'Doses today', tapLog: 'Tap to log', addMed: 'Add a medicine', allTaken: 'All taken',
     bpVeryHigh: 'Your last blood pressure was {v}, which is very high. Rest 5 minutes and measure again. If it stays this high, or you have chest pain, shortness of breath, weakness or a bad headache, go to the emergency room now.',
     bpHigh: 'Your last 3 blood pressure readings average {v}, above 135/85. Keep measuring and show this to your doctor.',
     bpLow: 'Your blood pressure was low ({v}). If you feel dizzy or faint, sit down and tell your doctor.',
@@ -38,7 +38,7 @@ const TEXT = {
     scoreEmpty: 'سجّل قياس أو ضيف دوا عشان تشوف المؤشر.', meds: 'الأدوية', inRange: 'طبيعي', logging: 'القياس',
     insights: 'ملاحظات دورك', thinking: 'بنراجع قياساتك', guide: 'إرشاد من قياساتك، مش تشخيص.',
     trends: 'التطور', week: 'أسبوع', month: 'شهر', year: 'سنة', scoreTrend: 'مؤشر الصحة', noTrend: 'مفيش قياسات كفاية للفترة دي.',
-    upper: 'الرقم العالي', overview: 'نظرة على صحتك', seeAll: 'الكل',
+    upper: 'الرقم العالي', overview: 'نظرة على صحتك', seeAll: 'الكل', glance: 'نظرة سريعة على النهارده', dosesToday: 'جرعات النهارده', tapLog: 'دوس وسجّل', addMed: 'ضيف دوا', allTaken: 'خدتها كلها',
     bpVeryHigh: 'آخر ضغط {v} وده عالي جدًا. ارتاح ٥ دقايق وقيس تاني. لو فضل عالي، أو عندك ألم في الصدر أو نهجان أو ضعف أو صداع شديد، روح الطوارئ فورًا.',
     bpHigh: 'متوسط آخر ٣ قياسات ضغط {v}، أعلى من ١٣٥/٨٥. كمّل قياس ووري الدكتور.',
     bpLow: 'ضغطك كان واطي ({v}). لو حاسس بدوخة اقعد وبلّغ الدكتور.',
@@ -93,6 +93,7 @@ export const HealthScoreCard = ({ me, onOpen }: { me: Profile; onOpen: () => voi
         <MiniWave values={s.score !== null ? daily : []} className="score-wave" />
       </div>
       <span className="score-heart" aria-hidden="true">
+        <Burst tone="blue" className="burst-sm" />
         {s.score !== null && <ScoreRing score={s.score} size={104} stroke={9} />}
         <span className="glass-heart"><Icon name="heart" size={40} weight="fill" /></span>
       </span>
@@ -123,6 +124,47 @@ export const OverviewTiles = ({ me, onOpen }: { me: Profile; onOpen: () => void 
           </button>
         );
       })}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------- today at a glance (Home)
+
+/** Bold colour tiles: today's doses as a ring, heart rate with a beating heart, blood pressure, oxygen. */
+export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
+  const ix = useIx();
+  const hx = useHx();
+  const doses = todaysDoses(me.reminders ?? []);
+  const taken = doses.filter((d) => d.state === 'taken').length;
+  const pct = doses.length ? Math.round((taken / doses.length) * 100) : 0;
+  const shown = useCountUp(taken, 700);
+  const tile = (k: VitalKind, grad: string, beat = false) => {
+    const rs = ownReadings(me.vitals, k);
+    const last = rs[rs.length - 1];
+    const meta = VITALS.find((v) => v.kind === k)!;
+    return (
+      <button key={k} className={`bento-tile ${grad} tap`} onClick={onOpen}>
+        <span className={`bento-ico${beat ? ' beat' : ''}`}><Icon name={meta.icon} size={20} weight="fill" /></span>
+        <span className="bento-v num">{last ? vitalText(last) : '—'}<small>{last ? meta.unit : ''}</small></span>
+        <span className="bento-k">{last ? hx(k) : `${hx(k)} · ${ix('tapLog')}`}</span>
+        <MiniWave values={rs.slice(-8).map((r) => r.value)} className="bento-wave" />
+      </button>
+    );
+  };
+  return (
+    <div className="bento">
+      <button className="bento-tile bento-tall g-violet tap" onClick={onOpen}>
+        <Burst tone="light" className="burst-tile" />
+        <span className="bento-ico"><Icon name="pill" size={20} weight="fill" /></span>
+        <span className="bento-ring">
+          <ScoreRing score={pct} size={96} stroke={9} />
+          <span className="bento-ring-v num">{doses.length ? <>{shown}<small>/{doses.length}</small></> : '+'}</span>
+        </span>
+        <span className="bento-k">{doses.length ? (taken === doses.length ? ix('allTaken') : ix('dosesToday')) : ix('addMed')}</span>
+      </button>
+      {tile('pulse', 'g-coral', true)}
+      {tile('bp', 'g-blue')}
+      {tile('spo2', 'g-mint')}
     </div>
   );
 };

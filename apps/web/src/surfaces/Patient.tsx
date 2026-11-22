@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   availability, expectedFor, isActive, waitFor,
   type ClinicState, type Entry, type Profile, type Reason, type Wait,
@@ -6,9 +6,9 @@ import {
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Art, Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
-import { useCountUp } from '../lib/viz';
+import { Burst, useCountUp, useTapBurst } from '../lib/viz';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
-import { HealthScoreCard, OverviewTiles } from './Insights';
+import { HealthScoreCard, TodayBento } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
 import type { VisitMode } from '@dorak/core';
 
@@ -32,12 +32,14 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const net = useConnection();
   const [tab, setTab] = useState<Tab>('home');
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
+  const rootRef = useRef<HTMLDivElement>(null);
+  useTapBurst(rootRef);
   const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div className="dk lt ap dk-screen pt-app" dir={i.dir} lang={i.lang}>
+        <div ref={rootRef} className="dk lt ap dk-screen pt-app" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
@@ -198,6 +200,7 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
   const shown = useCountUp(w.ahead, 1000);
   return (
     <section className="bk-turn" aria-live="polite">
+      <Burst tone="blue" className="burst-hero" />
       <Render name="tokens" className="bk-r-home" />
       <div className="bk-turn-body">
         <div className="bk-label">{hx('peopleAhead')}</div>
@@ -275,10 +278,10 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
 
   const quick: [string, IconName, string, () => void][] = [
-    [hx('quickBook'), 'calendar', 'c-teal', () => book('clinic')],
-    [hx('quickVideo'), 'video', 'c-blue', () => book('video')],
-    [hx('quickCheck'), 'firstaid', 'c-pink', () => go('health')],
-    [hx('quickResults'), 'file', 'c-orange', () => go('profile')],
+    [hx('quickBook'), 'calendar', 'g-blue', () => book('clinic')],
+    [hx('quickVideo'), 'video', 'g-violet', () => book('video')],
+    [hx('quickCheck'), 'firstaid', 'g-coral', () => go('health')],
+    [hx('quickResults'), 'file', 'g-amber', () => go('profile')],
   ];
 
   return (
@@ -366,7 +369,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       <nav className="ap-quick" aria-label={hx('tab')}>
         {quick.map(([label, icon, tone, run]) => (
           <button key={label} className="ap-quick-btn tap" onClick={run}>
-            <span className={`ap-ico ${tone}`} style={{ width: 52, height: 52, borderRadius: 16 }}><Icon name={icon} size={26} color="#fff" weight="fill" /></span>
+            <span className={`badge3d ${tone}`}><Icon name={icon} size={26} color="#fff" weight="fill" /></span>
             <span>{label}</span>
           </button>
         ))}
@@ -385,13 +388,13 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </button>
       </div>
 
-      {latest.length > 0 && (
+      {(
         <section className="col" style={{ gap: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 className="kicker" style={{ margin: 0 }}>{hx('overview')}</h2>
+            <h2 className="kicker" style={{ margin: 0 }}>{hx('glanceT')}</h2>
             <button className="btn btn-ghost btn-sm" onClick={() => go('health')}>{hx('seeAll')}<Icon name="right" size={15} /></button>
           </div>
-          <OverviewTiles me={me} onOpen={() => go('health')} />
+          <TodayBento me={me} onOpen={() => go('health')} />
         </section>
       )}
 

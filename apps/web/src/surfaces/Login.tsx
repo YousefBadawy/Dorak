@@ -3,6 +3,7 @@ import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
 import { Icon, Logo, Render } from '../lib/ui';
+import { Burst } from '../lib/viz';
 
 const INTRO_KEY = 'dorak-intro-seen';
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
@@ -83,6 +84,7 @@ export const Login = () => {
       <AuthShell logo={false}>
         <div className="bk-onb">
           <span className="bk-ghost-ar" aria-hidden="true">دورك</span>
+          <Burst tone="blue" className="burst-onb" />
           {intro === 0
             ? <Render name="dna" className="bk-r-dna float-a" />
             : <Render name="hourglass" className="bk-r-hourglass" />}
@@ -112,6 +114,7 @@ export const Login = () => {
 
   return (
     <AuthShell logo={false}>
+      <Burst tone="blue" className="burst-signin" />
       <Render name="tokens" className="bk-r-tokens float-a" />
       <div className="bk-wordmark">dorak<span className="blue">.</span></div>
       <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
