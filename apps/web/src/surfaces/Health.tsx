@@ -342,7 +342,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
                 <span className="row" style={{ gap: 8, width: '100%' }}>
                   <span className={`ap-ico sm ${v.tone}`}><Icon name={v.icon} size={15} color="#fff" weight="fill" /></span>
                   <span className="vital-k grow">{hx(v.kind)}</span>
-                  <Icon name="plus" size={16} color="var(--muted)" />
+                  <span className="vital-plus"><Icon name="plus" size={14} weight="bold" /></span>
                 </span>
                 {last ? (
                   <>
