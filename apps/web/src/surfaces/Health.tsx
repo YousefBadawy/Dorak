@@ -24,6 +24,7 @@ const TEXT = {
     vitalsSub: 'Log readings at home; your doctor can see the trend at your visit.', for: 'For', me: 'Me',
     bp: 'Blood pressure', pulse: 'Heart rate', temp: 'Temperature', sugar: 'Blood sugar', weight: 'Weight', spo2: 'Oxygen',
     morning: 'Morning', noon: 'Afternoon', evening: 'Evening', night: 'Bedtime', todayAt: 'today {t}',
+    titleA: 'Health', titleB: 'Status', feelA: 'How are you', feelB: 'feeling today?', bpChart: 'Your blood pressure', bpSub: 'Last {n} readings · upper and lower',
     log: 'Log', fromDr: 'From {n}', plan: 'Your home plan', planUntil: 'until {d}', measure: 'Measure',
     where: 'Where?', atClinic: 'At the clinic', videoCall: 'Video call', videoHint: 'See the doctor from home. Same fee; the call opens when your turn comes.',
     complaint: 'What are you feeling?', complaintHint: 'Pick all that apply. It tells the doctor how much time to keep for you.', since: 'Since when?',
@@ -43,6 +44,7 @@ const TEXT = {
     vitalsSub: 'سجّل قياساتك في البيت، والدكتور يشوف التطور في الكشف.', for: 'لمين', me: 'أنا',
     bp: 'الضغط', pulse: 'النبض', temp: 'الحرارة', sugar: 'السكر', weight: 'الوزن', spo2: 'الأكسجين',
     morning: 'الصبح', noon: 'الضهر', evening: 'بالليل', night: 'قبل النوم', todayAt: 'النهارده {t}',
+    titleA: 'حالتك', titleB: 'الصحية', feelA: 'عامل إيه', feelB: 'النهارده؟', bpChart: 'ضغطك', bpSub: 'آخر {n} قياسات · العالي والواطي',
     log: 'سجّل', fromDr: 'من {n}', plan: 'خطتك في البيت', planUntil: 'لحد {d}', measure: 'قيس',
     where: 'فين؟', atClinic: 'في العيادة', videoCall: 'مكالمة فيديو', videoHint: 'اكشف من البيت. نفس سعر الكشف، والمكالمة بتفتح لما ييجي دورك.',
     complaint: 'بتشتكي من إيه؟', complaintHint: 'اختار كل اللي عندك. ده بيعرّف الدكتور يحجزلك وقت قد إيه.', since: 'من امتى؟',
@@ -278,7 +280,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
       <header className="ap-large">
-        <div className="grow"><h1 className="ap-title">{hx('title')}</h1></div>
+        <div className="grow"><h1 className="ap-title">{hx('titleA')} <b>{hx('titleB')}</b></h1></div>
       </header>
 
       <section className="col" style={{ gap: 10 }} id="meds">
@@ -329,7 +331,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
             if (res.ok) { setAdding(null); setForDose(null); }
           }} />
         )}
-        <div className="vital-grid">
+        <div className="vital-grid vital-panel">
           {VITALS.map((v) => {
             const mine = vitals.filter((r) => r.kind === v.kind && !r.forName);
             const last = mine[mine.length - 1];
@@ -357,8 +359,44 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
             );
           })}
         </div>
+        <BpChart readings={vitals.filter((r) => r.kind === 'bp' && !r.forName)} />
       </section>
     </div>
+  );
+};
+
+/** Blood pressure as floating bars (lower to upper) for the latest readings, with the normal band marked. */
+const BpChart = ({ readings }: { readings: VitalReading[] }) => {
+  const i = useT();
+  const hx = useHx();
+  const last = readings.slice(-12);
+  if (last.length < 2) return null;
+  const lo = 50, hi = 190, H = 120, W = 300;
+  const y = (v: number) => H - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * H;
+  const step = W / last.length;
+  return (
+    <section className="ap-card bp-card" aria-label={hx('bpChart')}>
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <strong style={{ fontSize: 17 }}>{hx('bpChart')}</strong>
+        <span className="ap-k">{hx('bpSub', { n: last.length })}</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H + 22}`} width="100%" role="img" aria-label={last.map(vitalText).join(', ')} style={{ marginTop: 10, overflow: 'visible' }}>
+        <rect x="0" y={y(120)} width={W} height={y(80) - y(120)} rx="8" fill="rgba(37,99,235,0.08)" />
+        {last.map((r, n) => {
+          const x = n * step + step / 2;
+          const top = y(r.value), bottom = y(r.value2 ?? r.value - 30);
+          const high = vitalStatus(r) === 'high';
+          return (
+            <g key={r.id} className="bp-bar" style={{ animationDelay: `${n * 50}ms` }}>
+              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? '#dc2626' : n === last.length - 1 ? '#1d4ed8' : '#2563eb'} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
+              {n % Math.ceil(last.length / 6) === 0 && (
+                <text x={x} y={H + 18} textAnchor="middle" fontSize="11" fill="#64748b">{new Date(r.at).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'numeric' })}</text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </section>
   );
 };
 

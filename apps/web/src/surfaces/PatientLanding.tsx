@@ -27,6 +27,7 @@ const TEXT = {
   en: {
     title: 'Who do you need to see?', search: 'Doctor, specialty or area', today: 'Today', any: 'Any day',
     live: 'Your visit is live', track: 'Track my turn', listToday: 'Seeing patients today', listAll: 'All doctors',
+    specialists: 'Our specialist doctors', perVisitFee: 'per visit', reviews: '{n} reviews', newDoc: 'New', findCare: 'Find care by specialty',
     again: 'Book again', perVisit: '~{n} min per visit', videoToo: 'Video visits', wait: 'min wait', noLine: 'no line', opens: 'next', nextDay: 'next open', noHours: 'no hours',
     in: 'Doctor is in', late: 'Running {n} min late', visits: 'Visits {r}', none: 'No doctor matches that.',
     noneToday: 'No doctor is seeing patients today.', otherDays: 'Show other days ({n})', clear: 'Clear search', count: '{n} doctors',
@@ -34,6 +35,7 @@ const TEXT = {
   ar: {
     title: 'عايز تكشف عند مين؟', search: 'دكتور أو تخصص أو منطقة', today: 'النهارده', any: 'أي يوم',
     live: 'كشفك شغّال', track: 'تابع دورك', listToday: 'بيكشفوا النهارده', listAll: 'كل الدكاترة',
+    specialists: 'دكاترتنا', perVisitFee: 'سعر الكشف', reviews: '{n} تقييم', newDoc: 'جديد', findCare: 'دوّر حسب التخصص',
     again: 'احجز تاني', perVisit: '~{n} دقيقة للكشف', videoToo: 'كشف أونلاين', wait: 'دقيقة انتظار', noLine: 'مفيش دور', opens: 'أقرب ميعاد', nextDay: 'أقرب يوم', noHours: 'مفيش مواعيد',
     in: 'الدكتور موجود', late: 'متأخر {n} دقيقة', visits: 'الكشف {r}', none: 'مفيش دكتور بالاسم ده.',
     noneToday: 'مفيش دكاترة بيكشفوا النهارده.', otherDays: 'اعرض باقي الأيام ({n})', clear: 'امسح البحث', count: '{n} دكتور',
@@ -171,7 +173,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
 
         <section className="col" style={{ gap: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 className="kicker" style={{ margin: 0 }}>{today ? tx('listToday') : tx('listAll')}</h2>
+            <h2 className="kicker" style={{ margin: 0 }}>{tx('specialists')}</h2>
             {clinics && <span className="kicker num">{tx('count', { n: shown.length })}</span>}
           </div>
           {error && (
@@ -183,8 +185,8 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           )}
           {clinics === null && !error && [0, 1, 2].map((n) => <div key={n} className="skel" style={{ height: 88, borderRadius: 18 }} />)}
           {clinics && shown.length > 0 && (
-            <div className="ap-card" style={{ padding: 0, overflow: 'hidden' }}>
-              {shown.map((c, n) => <DoctorRow key={c.id} c={c} now={now} first={n === 0} tx={tx} onPick={() => onPick(c.id)} />)}
+            <div className="col" style={{ gap: 14 }}>
+              {shown.map((c) => <DoctorCard key={c.id} c={c} now={now} tx={tx} onPick={() => onPick(c.id)} />)}
             </div>
           )}
           {clinics && !error && !shown.length && (
@@ -200,8 +202,8 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   );
 };
 
-/** One departure row: who, where, status, and on the trailing edge the wait or the next time. */
-const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number; first: boolean; tx: Tx; onPick: () => void }) => {
+/** A specialist card: who and what, then frosted tiles for the fee, the rating and the wait right now. */
+const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: Tx; onPick: () => void }) => {
   const i = useT();
   const live = c.live;
   const next = live?.next ?? null;
@@ -231,25 +233,30 @@ const DoctorRow = ({ c, now, first, tx, onPick }: { c: PublicClinic; now: number
     : live?.doctorStatus === 'late' ? { dot: ' coral', text: tx('late', { n: live.lateMin }) }
       : range ? { dot: ' amber', text: tx('visits', { r: i.range(range, c.timeZone) }) } : null;
 
+  const initials = c.doctor.name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return (
-    <button onClick={onPick} className="row" aria-label={`${c.doctor.name}, ${c.doctor.specialty}`}
-      style={{ width: '100%', textAlign: 'start', gap: 12, border: 'none', borderTop: first ? 'none' : '1px solid var(--border)', background: 'none', color: 'var(--text)', padding: '14px 16px', minHeight: 88 }}>
-      <Avatar name={c.doctor.name} size={48} tone="mint" />
-      <span className="grow" style={{ minWidth: 0 }}>
-        <strong className="display ellipsis" style={{ display: 'block', fontSize: 17 }}>{c.doctor.name}</strong>
-        <span className="ellipsis" style={{ display: 'block', fontSize: 13, color: 'var(--muted)' }}>
-          {c.doctor.specialty} · {c.area}{c.doctor.rating > 0 ? <> · <span className="num">★ {c.doctor.rating}</span></> : null}
+    <button onClick={onPick} className="doc-card tap" aria-label={`${c.doctor.name}, ${c.doctor.specialty}, ${big} ${small}`}>
+      <span className="doc-mono" aria-hidden="true">{initials}<Icon name="stetho" size={30} weight="duotone" /></span>
+      <span className="doc-pill"><span className="doc-dot" />{c.doctor.specialty}</span>
+      <span className="doc-name" dir="auto">{c.doctor.name}</span>
+      <span className="doc-cred" dir="auto">{[c.doctor.credentials, c.area].filter(Boolean).join(' · ')}</span>
+      {status && <span className="doc-status"><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} />{status.text}</span>}
+      <span className="doc-tiles">
+        <span className="glass-tile">
+          <span className="gt-ico"><Icon name="coins" size={16} /></span>
+          <b className="num">{c.doctor.fee} <small>{i.t('common.egp')}</small></b>
+          <span>{tx('perVisitFee')}</span>
         </span>
-        <span className="row" style={{ gap: 10, marginTop: 5, fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>
-          {live && <span className="row" style={{ gap: 4 }}><Icon name="timer" size={14} />{tx('perVisit', { n: live.avgVisitMin })}</span>}
-          <span className="row" style={{ gap: 4 }}><Icon name="video" size={14} />{tx('videoToo')}</span>
+        <span className="glass-tile">
+          <span className="gt-ico"><Icon name="star" size={16} /></span>
+          <b className="num">{c.doctor.rating > 0 ? c.doctor.rating : tx('newDoc')}</b>
+          <span>{c.doctor.reviews > 0 ? tx('reviews', { n: c.doctor.reviews }) : tx('videoToo')}</span>
         </span>
-        {status && <span className="strip" style={{ marginTop: 5, fontSize: 12.5 }}><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} /><span className="ellipsis">{status.text}</span></span>}
-      </span>
-      <span className={mint ? 'ap-wait' : undefined} style={{ textAlign: 'center', flexShrink: 0, minWidth: 64 }}>
-        <span className="display num" style={{ display: 'block', fontSize: big.length > 5 ? 18 : 26, fontWeight: 800, color: mint ? 'var(--mint-ink)' : 'var(--text)', lineHeight: 1.05 }}>{big}</span>
-        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--muted)', fontWeight: 700 }}>{small}</span>
-        <span className="num" style={{ display: 'block', fontSize: 12, marginTop: 2 }}>{c.doctor.fee} {i.t('common.egp')}</span>
+        <span className={`glass-tile${mint ? ' now' : ''}`}>
+          <span className="gt-ico"><Icon name="timer" size={16} /></span>
+          <b className="num">{big}</b>
+          <span>{small}</span>
+        </span>
       </span>
     </button>
   );

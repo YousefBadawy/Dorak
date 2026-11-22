@@ -214,7 +214,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
   const lineMin = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) * (1 + s.settings.bufferPct));
   const next = availability(s, 'followup', now).find((a) => a.canFit);
   const date = new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(now);
-  const first = me.name.split(' ')[0] ?? '';
   const video = entry?.mode === 'video';
   const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
   const avg = s.settings.avgByReason;
@@ -234,14 +233,19 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
   return (
     <div className="col ap-page" style={{ gap: 20 }}>
       <div className="ap-aurora" aria-hidden="true"><span /><span /><span /></div>
-      <header className="ap-large">
+      <header className="ap-top">
+        <Avatar name={me.name} size={48} tone="mint" />
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="ap-date">{date}</div>
-          <h1 className="ap-title">{i.t(greetingKey())}{i.lang === 'ar' ? '، ' : ', '}{first}</h1>
+          <div className="ap-k">{i.t(greetingKey())}</div>
+          <strong className="ellipsis" style={{ display: 'block', fontSize: 18 }}>{me.name}</strong>
         </div>
         <LangSwitch />
         <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" size={22} /></button>
       </header>
+      <div>
+        <div className="ap-date">{date}</div>
+        <h1 className="ap-title ap-title-xl">{hx('feelA')} <b>{hx('feelB')}</b></h1>
+      </div>
 
       {entry && w && entry.status === 'with_doctor' ? (
         video ? (

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
-import { Ecg, Icon, Logo } from '../lib/ui';
+import { Icon, Logo } from '../lib/ui';
 
 /** Full-screen dark page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children }: { children: ReactNode }) => (
@@ -74,10 +74,8 @@ export const Login = () => {
 
   return (
     <AuthShell>
-      <div className="display" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.05 }}>
-        Your turn,<br /><span style={{ color: 'var(--mint-ink)' }}>on time.</span>
-      </div>
-      <Ecg opacity={0.6} />
+      <h1 className="ap-title ap-title-xl" style={{ margin: '8px 0 0' }}>From booking to <b>your turn,</b> all in one place.</h1>
+      <p className="ap-k" style={{ margin: 0, fontSize: 15 }} dir="rtl" lang="ar">من الحجز لحد دورك، في مكان واحد.</p>
       {step === 'phone' ? (
         <form className="col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="field">
@@ -86,7 +84,7 @@ export const Login = () => {
               value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
           </label>
           <Err text={error} />
-          <button className="btn btn-mint btn-lg btn-block" disabled={busy || phone.replace(/\D/g, '').length < 8}>
+          <button className="btn btn-ink btn-lg btn-block" disabled={busy || phone.replace(/\D/g, '').length < 8}>
             {busy ? 'Sending…' : 'Send me a code'} <Icon name="right" size={18} />
           </button>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--muted)' }}>
@@ -112,7 +110,7 @@ export const Login = () => {
             </button>
           )}
           <Err text={error} />
-          <button className="btn btn-mint btn-lg btn-block" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Sign in'}</button>
+          <button className="btn btn-ink btn-lg btn-block" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Sign in'}</button>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setStep('phone'); setCode(''); setError(''); }}>Change number</button>
             <button type="button" className="btn btn-ghost btn-sm" disabled={resendIn > 0 || busy} onClick={() => void send()}>
@@ -175,7 +173,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
           <span>Send my visit updates on WhatsApp too (optional).</span>
         </label>
         <Err text={error} />
-        <button className="btn btn-mint btn-lg btn-block" disabled={!ok || busy}>{busy ? 'Saving…' : 'Continue'}</button>
+        <button className="btn btn-ink btn-lg btn-block" disabled={!ok || busy}>{busy ? 'Saving…' : 'Continue'}</button>
       </form>
     </AuthShell>
   );

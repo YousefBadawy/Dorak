@@ -715,3 +715,137 @@ a.ap-hero { text-decoration: none; }
 
 .dose-btn.log { background: #2563eb; }
 .dose-btn.log.on { background: #16a34a; }
+
+/* ======================================================================================
+   BLUE CLINICAL LOOK (patient app, sign-in, staff): pale blue-grey ground, frosted white cards,
+   deep blue accent, black pill for the main step, light-and-bold titles, floating icon tab bar.
+   Contrast: text #0B1220 on #E9EEF5 16:1 · --muted #556274 5.6:1 on white, 5.0:1 on the ground ·
+   white on blue #2563EB 5.2:1, on #1D4ED8 6.7:1 · white on slate #475569 7.6:1.
+   ====================================================================================== */
+.dk.ap {
+  --apple: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Readex Pro', system-ui, sans-serif;
+  --rounded: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+  --arabic: -apple-system, BlinkMacSystemFont, 'Readex Pro', 'Inter', system-ui, sans-serif;
+  --bg: #e9eef5;
+  --surface: #ffffff;
+  --surface-2: #f2f5fa;
+  --surface-3: #e4eaf2;
+  --border: rgba(15, 23, 42, 0.07);
+  --border-2: rgba(15, 23, 42, 0.14);
+  --text: #0b1220;
+  --muted: #556274;
+  --faint: #556274;
+  --mint: #2563eb;
+  --mint-ink: #1d4ed8;
+  --mint-soft: #e5edff;
+  --invert: #0b1220;
+  --invert-text: #ffffff;
+  --ring-a: #60a5fa;
+  --ring-b: #2563eb;
+  --ring-track: #e4eaf2;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px rgba(15, 23, 42, 0.06);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0 1px, transparent 1px 72px),
+    linear-gradient(180deg, #eef2f7 0%, #e3e9f1 100%);
+  background-attachment: local;
+  letter-spacing: -0.01em;
+}
+.ap .ap-aurora { display: none; }
+
+/* light-and-bold titles */
+.ap .ap-title { font-weight: 500; letter-spacing: -0.035em; }
+.ap .ap-title b { font-weight: 800; }
+.ap .ap-title-xl { font-size: 36px; line-height: 1.08; margin: 2px 0 0; }
+.ap[dir='rtl'] .ap-title-xl { font-size: 32px; letter-spacing: 0; }
+.ap .ap-date { letter-spacing: 0.02em; }
+.ap-top { display: flex; align-items: center; gap: 12px; }
+
+/* frosted cards */
+.ap .ap-card, .ap .board, .ap .vital, .ap .ap-mini, .ap .ap-quick-btn, .ap .ap-stat, .ap .choice, .ap .ap-chipbtn:not([aria-pressed='true']) {
+  background: rgba(255, 255, 255, 0.82);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ap .ap-card, .ap .vital, .ap .ap-mini, .ap .ap-quick-btn { background: rgba(255, 255, 255, 0.66); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
+}
+.ap .ap-card, .ap .board { border-radius: 26px; }
+.ap .ap-stat { background: var(--surface-2); }
+
+/* one accent: soft blue icon circles instead of rainbow tiles */
+.pt-app .ap-ico, .pt-app .ap-ico.sm { background: #e5edff !important; border-radius: 999px; box-shadow: none !important; }
+.pt-app .ap-ico svg { color: #2563eb !important; }
+.pt-app .ap-quick-btn .ap-ico { width: 56px !important; height: 56px !important; }
+
+/* buttons: pills; blue for actions, black for the main step */
+.ap .btn { border-radius: 999px; }
+.ap .btn-primary, .ap .btn-mint { background: #2563eb; box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.75); }
+.ap .btn-primary:hover, .ap .btn-mint:hover { background: #1d4ed8; }
+.ap .btn-ink { background: #0b1220; color: #fff; box-shadow: 0 12px 24px -14px rgba(11, 18, 32, 0.8); }
+.ap .btn-ghost { background: rgba(255, 255, 255, 0.7); border: 1px solid var(--border); }
+.ap .icon-btn { background: rgba(255, 255, 255, 0.75); border: 1px solid var(--border); box-shadow: none; }
+.ap .dk-langbtn { background: rgba(255, 255, 255, 0.75); border: 1px solid var(--border); }
+.ap .seg button { background: rgba(255, 255, 255, 0.75); border: 1px solid var(--border); }
+.ap .seg button[aria-pressed='true'], .ap .ap-chipbtn[aria-pressed='true'] { background: #0b1220; border-color: #0b1220; color: #fff; box-shadow: none; }
+.ap .input, .ap .textarea, .ap .select { background: rgba(255, 255, 255, 0.8); border: 1px solid var(--border); }
+.ap .dose-btn { background: #2563eb; }
+.ap .dose-btn.log { background: #0b1220; }
+
+/* the turn card: deep blue like an appointment pass */
+.ap .ap-hero:not(.ap-go) {
+  --ring-a: #bfdbfe; --ring-b: #ffffff; --ring-track: rgba(255, 255, 255, 0.2);
+  background: radial-gradient(90% 90% at 100% 0%, rgba(147, 197, 253, 0.35), transparent 55%), linear-gradient(155deg, #2563eb 0%, #1d4ed8 60%, #1e40af 100%);
+  box-shadow: 0 24px 44px -20px rgba(29, 78, 216, 0.75);
+}
+
+/* floating tab bar: icon circles, the active one solid blue */
+.pt-app > .dk-tabbar {
+  inset-inline: 16px; bottom: calc(12px + var(--sab)); padding: 8px; gap: 6px; border-radius: 999px; justify-content: space-between;
+  background: rgba(255, 255, 255, 0.86); box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.35); border: 1px solid var(--border);
+}
+.pt-app > .dk-tabbar .dk-tab { font-size: 0; min-height: 0; flex: 0 0 auto; padding: 0; gap: 0; }
+.pt-app > .dk-tabbar .dk-tab > span:first-child { width: 52px; height: 52px; border-radius: 999px; align-items: center; justify-content: center; background: #eef2f8; color: #3b4658; transition: background-color 220ms, transform 320ms var(--spring); }
+.pt-app > .dk-tabbar .dk-tab[aria-current='page'] > span:first-child { background: #2563eb; color: #fff; transform: scale(1.06); box-shadow: 0 10px 20px -10px rgba(37, 99, 235, 0.9); }
+.pt-app > .screen-scroll { padding-bottom: calc(96px + var(--sab)); }
+
+/* vitals: a blue panel of frosted tiles */
+.vital-panel { padding: 12px; border-radius: 28px; background: radial-gradient(80% 60% at 100% 0%, rgba(147, 197, 253, 0.35), transparent 60%), linear-gradient(160deg, #2563eb, #1d4ed8); box-shadow: 0 24px 44px -22px rgba(29, 78, 216, 0.7); --muted: rgba(255, 255, 255, 0.92); }
+.ap .vital-panel .vital { background: rgba(255, 255, 255, 0.13); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; }
+.vital-panel .vital-k { color: #fff; }
+.vital-panel .ap-unit { color: rgba(255, 255, 255, 0.92); }
+.vital-panel .ap-ico { background: rgba(255, 255, 255, 0.2) !important; }
+.vital-panel .ap-ico svg { color: #fff !important; }
+.vital-panel .spark polyline { stroke: #fff !important; }
+.vital-panel .vital-empty { color: rgba(255, 255, 255, 0.92); }
+.bp-card { margin-top: 2px; }
+.bp-bar { animation: ap-rise-bar 700ms var(--spring) backwards; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes ap-rise-bar { from { transform: scaleY(0.2); opacity: 0; } }
+
+/* specialist cards (doctor list) */
+.doc-card {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; text-align: start;
+  border: none; border-radius: 30px; padding: 18px 18px 14px; color: #fff; min-height: 250px;
+  background: radial-gradient(70% 80% at 100% 20%, rgba(255, 255, 255, 0.22), transparent 60%), linear-gradient(160deg, #64748b 0%, #475569 55%, #334155 100%);
+  box-shadow: 0 24px 44px -24px rgba(15, 23, 42, 0.7);
+}
+.doc-mono { position: absolute; inset-inline-end: -26px; top: 18px; width: 170px; height: 170px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 52px; font-weight: 800; letter-spacing: -0.04em; color: rgba(255, 255, 255, 0.95); }
+.doc-mono svg { color: rgba(255, 255, 255, 0.8); }
+.doc-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.25); font-size: 12.5px; font-weight: 600; }
+.doc-dot { width: 5px; height: 5px; border-radius: 999px; background: #fff; }
+.doc-name { font-size: 28px; font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; max-width: 62%; margin-top: 8px; }
+.doc-cred { font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.95; max-width: 62%; }
+.ap[dir='rtl'] .doc-cred { text-transform: none; letter-spacing: 0; }
+.doc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.doc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; margin-top: auto; padding-top: 10px; position: relative; }
+.glass-tile { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.86); color: #0b1220; position: relative; min-width: 0; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass-tile { background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); } }
+.glass-tile b { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glass-tile b small { font-size: 11px; font-weight: 600; color: #556274; }
+.glass-tile > span:last-child { font-size: 11.5px; color: #556274; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glass-tile.now b { color: #1d4ed8; }
+.gt-ico { position: absolute; inset-inline-end: 8px; top: 8px; width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: #fff; color: #0b1220; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+.doc-card:nth-child(1) { animation: ap-pop-in 600ms var(--spring) 60ms backwards; }
+.doc-card:nth-child(2) { animation: ap-pop-in 600ms var(--spring) 140ms backwards; }
+.doc-card:nth-child(n + 3) { animation: ap-pop-in 600ms var(--spring) 220ms backwards; }
+.ap .state-icon { background: #e5edff; color: #2563eb; }
+.glass-tile { padding-top: 44px; }
+.gt-ico { top: 10px; inset-inline-start: 10px; inset-inline-end: auto; }
+.vital .vital-k { min-width: 0; overflow-wrap: anywhere; }
