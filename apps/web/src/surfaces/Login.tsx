@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
@@ -57,6 +57,14 @@ const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) =
   );
 };
 
+/** A big headline whose lines slide up one after another. Each item is one line. */
+const Lines = ({ lines, className = 'bk-giant', style }: { lines: ReactNode[]; className?: string; style?: CSSProperties }) => (
+  <h1 className={className} style={style}>
+    {lines.map((l, n) => <span key={n} className="ln"><span style={{ animationDelay: `${150 + n * 120}ms` }}>{l}</span></span>)}
+  </h1>
+);
+const Accent = ({ children }: { children: ReactNode }) => <em className="bk-serif">{children}</em>;
+
 const Err = ({ text }: { text: string }) =>
   text ? <p role="alert" style={{ margin: 0, color: '#ffb4b4', fontSize: 13.5 }}>{text}</p> : null;
 
@@ -79,6 +87,15 @@ export const Login = () => {
   const [splash, setSplash] = useSplash();
   const splashCls = splash === 'done' ? '' : splash === 'fly' ? 'sp-hold-mark' : 'splashing sp-hold-mark';
   const skipSplash = () => setSplash('done');
+  useEffect(() => {
+    if (intro >= 2 || splash !== 'done' || reduceMotion()) return;
+    const t = setTimeout(() => {
+      const n = intro + 1;
+      setIntro(n);
+      if (n >= 2) { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } }
+    }, 6000);
+    return () => clearTimeout(t);
+  }, [intro, splash]);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -132,16 +149,16 @@ export const Login = () => {
           </div>
           <div className="bk-onb-body" key={intro}>
             {intro === 0 ? (
-              <h1 className="bk-giant">Your<br />turn.<br /><span className="blue">Not the<br />waiting<br />room.</span></h1>
+              <Lines lines={['Your', 'turn.', <Accent>Not the</Accent>, <Accent>waiting</Accent>, <Accent>room.</Accent>]} />
             ) : (
               <>
-                <h1 className="bk-giant" style={{ fontSize: 'clamp(44px, 13vw, 54px)' }}>Wait<br />at <span className="blue">home.</span></h1>
+                <Lines style={{ fontSize: 'clamp(44px, 13vw, 54px)' }} lines={['Wait', <>at <Accent>home.</Accent></>]} />
                 <p className="bk-lede">We message you on WhatsApp 30 minutes before your turn. Leave when we say.</p>
               </>
             )}
           </div>
           <div className="row bk-onb-foot">
-            <div className="bk-dots" aria-hidden="true">{[0, 1, 2].map((n) => <i key={n} className={n === intro ? 'on' : ''} />)}</div>
+            <div className="bk-dots" aria-hidden="true">{[0, 1, 2].map((n) => <i key={`${n}-${intro}`} className={n === intro ? 'on' : n < intro ? 'done' : ''} />)}</div>
             <button className="bk-roundgo" onClick={next} aria-label="Next"><Icon name="right" size={22} weight="bold" /></button>
           </div>
         </div>
@@ -153,7 +170,7 @@ export const Login = () => {
     <AuthShell logo={false} className={splashCls}>
       <Splash phase={splash} onSkip={skipSplash} />
       <div className="bk-wordmark"><Logo size={26} /></div>
-      <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
+      <Lines className="bk-giant bk-signin-title" lines={['Skip', 'the', <Accent>line.</Accent>]} />
       {step === 'phone' ? (
         <form className="col" style={{ gap: 12, position: 'relative', zIndex: 2 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="bk-phonefield">

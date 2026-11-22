@@ -6,7 +6,6 @@ import {
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
-import { useCountUp } from '../lib/viz';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
@@ -195,12 +194,12 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
   const i = useT();
   const hx = useHx();
   const tz = s.settings.timeZone;
-  const shown = useCountUp(w.ahead, 1000);
+  const left = Math.max(0, Math.min(1, (w.leaveInMin ?? 0) / 60));
   return (
     <section className="bk-turn" aria-live="polite">
       <div className="bk-turn-body">
         <div className="bk-label">{hx('peopleAhead')}</div>
-        <button className="bk-huge num tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}>{String(shown).padStart(2, '0')}</button>
+        <button className="bk-huge num tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}><span key={w.ahead} className="odo-in">{String(Math.max(0, w.ahead)).padStart(2, '0')}</span></button>
         <span className="bk-badge"><span className="num">{i.t('board.yourTurn')} <time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></span></span>
       </div>
       <div className="bk-leave">
@@ -208,6 +207,7 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
           <div className="bk-leave-k">{i.t('board.leaveHome')}</div>
           <div className="bk-leave-v"><time>{leave.v}</time></div>
           {leave.sub && <div className="bk-leave-s">{leave.sub}</div>}
+          <div className="leavebar" aria-hidden="true"><i style={{ transform: `scaleX(${left})` }} /></div>
         </div>
         {e.status === 'booked'
           ? <button className="btn bk-white" onClick={() => void send({ type: 'coming', entryId: e.id })}>{hx('imComing')}</button>

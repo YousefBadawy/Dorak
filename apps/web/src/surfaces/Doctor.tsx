@@ -188,7 +188,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
               <div className="row" style={{ alignItems: 'center', gap: 14 }}>
-                <span className="bk-doc-token num">{cur.token}</span>
+                <span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span>
                 <div style={{ minWidth: 0 }}>
                   <div className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }} dir="auto">{cur.name}</div>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>
@@ -196,6 +196,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
                   </div>
                 </div>
               </div>
+              <svg className="ecg" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 H70 L78 8 L86 32 L94 4 L102 26 L110 20 H180 L188 10 L196 30 L204 6 L212 24 L220 20 H300" /></svg>
               {h.allergies.length > 0 && (
                 <div role="alert" style={{ background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Icon name="alert" size={18} />{tx('allergy')}: <span dir="auto">{h.allergies.join(' · ')}</span>
