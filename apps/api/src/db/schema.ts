@@ -236,4 +236,9 @@ ALTER TABLE patient_profiles ADD COLUMN vitals JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE patient_profiles ADD COLUMN reminders JSONB NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    id: 3,
+    name: 'doctor_photo',
+    sql: `ALTER TABLE doctors ADD COLUMN photo_url TEXT;`,
+  },
 ];

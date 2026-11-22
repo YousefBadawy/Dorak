@@ -27,6 +27,7 @@ const doctorFields = z.object({
   reviews: z.number().int().min(0).default(0),
   years: z.number().int().min(0).max(80).default(0),
   credentials: str(300).default(''),
+  photo: z.union([z.literal(''), z.string().trim().max(500).regex(/^(https:\/\/[^\s]+|\/doctors\/[\w.-]+\.(jpe?g|png|webp))$/i)]).optional(),
 });
 const settingsFields = z
   .object({

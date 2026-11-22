@@ -157,6 +157,8 @@ export interface Doctor {
   reviews: number;
   years: number;
   credentials: string;
+  /** Portrait: an https URL, or a file shipped with the app under /doctors/. */
+  photo?: string;
 }
 
 export interface Clinic {

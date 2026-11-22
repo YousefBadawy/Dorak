@@ -147,6 +147,7 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [add, setAdd] = useState({ phone: '', name: '', role: 'secretary' as StaffRow['role'] });
   const [wa, setWa] = useState(record.waPhoneNumberId ?? '');
+  const [photo, setPhoto] = useState(record.doctor.photo ?? '');
   const [note, setNote] = useState('');
 
   const loadStaff = useCallback(async () => {
@@ -236,6 +237,16 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
         </form>
       </section>
 
+      <section className="col" style={{ gap: 8 }}>
+        <div className="label">Doctor photo</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {photo && <img src={photo} alt="" width={44} height={44} style={{ borderRadius: 999, objectFit: 'cover' }} />}
+          <input className="input" style={{ width: 320, minHeight: 38 }} placeholder="https://… or /doctors/mona.jpg" value={photo} onChange={(e) => setPhoto(e.target.value)} />
+          <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { doctor: { ...docFields(record.doctor), photo: photo.trim() } }), 'Photo saved.')}>Save</button>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Use only photos you have the rights to. Put app-bundled files in apps/web/public/doctors/.</p>
+      </section>
+
       {isAdmin && (
         <section className="col" style={{ gap: 8 }}>
           <div className="label">WhatsApp and visibility</div>
@@ -252,3 +263,6 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
     </div>
   );
 };
+
+/** The doctor fields the admin API accepts (everything but the id). */
+const docFields = ({ id: _id, ...d }: Doctor) => d;

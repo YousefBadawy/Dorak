@@ -26,6 +26,15 @@ afterAll(() => t.close());
 const cmd = (token: string, command: unknown, d = day) => t.call('POST', `/api/clinics/c-test/evenings/${d}/commands`, { command }, token);
 
 describe('clinic setup', () => {
+  it('stores a doctor photo (https or an app file only) and shows it to patients', async () => {
+    const base = { name: 'Dr. Test', specialty: 'GP', fee: 300 };
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { doctor: { ...base, photo: 'javascript:alert(1)' } }, admin.accessToken)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { doctor: { ...base, photo: '/doctors/test.jpg' } }, admin.accessToken)).status).toBe(200);
+    const list = await t.call('GET', '/api/clinics');
+    expect(list.body.clinics.find((c: any) => c.id === 'c-test').doctor.photo).toBe('/doctors/test.jpg');
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { doctor: { ...base, photo: '' } }, admin.accessToken)).status).toBe(200);
+  });
+
   it('only admins create clinics', async () => {
     const r = await t.call('POST', '/api/admin/clinics', { clinic: { name: 'X', area: '', address: '', deskPhone: '' }, doctor: { name: 'D', specialty: '', fee: 0 } }, patient.accessToken);
     expect(r.status).toBe(403);

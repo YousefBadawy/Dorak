@@ -3,6 +3,7 @@ import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
 import { Icon, Logo } from '../lib/ui';
+import { Art } from '../lib/ui';
 
 /** Full-screen dark page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children }: { children: ReactNode }) => (
@@ -74,6 +75,7 @@ export const Login = () => {
 
   return (
     <AuthShell>
+      <Art name="login.png" className="ap-art-login" />
       <h1 className="ap-title ap-title-xl" style={{ margin: '8px 0 0' }}>From booking to <b>your turn,</b> all in one place.</h1>
       <p className="ap-k" style={{ margin: 0, fontSize: 15 }} dir="rtl" lang="ar">من الحجز لحد دورك، في مكان واحد.</p>
       {step === 'phone' ? (

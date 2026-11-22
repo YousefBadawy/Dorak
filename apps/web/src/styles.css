@@ -849,3 +849,12 @@ a.ap-hero { text-decoration: none; }
 .glass-tile { padding-top: 44px; }
 .gt-ico { top: 10px; inset-inline-start: 10px; inset-inline-end: auto; }
 .vital .vital-k { min-width: 0; overflow-wrap: anywhere; }
+
+/* licensed photos and artwork */
+.doc-photo { position: absolute; inset-inline-end: 0; bottom: 0; height: 92%; max-width: 55%; object-fit: cover; object-position: top; border-start-start-radius: 120px 160px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.ap-art-wrap { position: relative; }
+.ap-art { position: absolute; inset-inline-end: -16px; top: -24px; width: 52%; max-width: 240px; pointer-events: none; z-index: -1; animation: ap-float 7s ease-in-out infinite alternate; }
+.ap-art-login { width: 100%; max-height: 340px; object-fit: contain; animation: ap-pop-in 700ms var(--spring) backwards; }
+@keyframes ap-float { to { transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .ap-art { animation: none; } }

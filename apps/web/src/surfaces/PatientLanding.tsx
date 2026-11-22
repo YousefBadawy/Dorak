@@ -236,7 +236,9 @@ const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: 
   const initials = c.doctor.name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return (
     <button onClick={onPick} className="doc-card tap" aria-label={`${c.doctor.name}, ${c.doctor.specialty}, ${big} ${small}`}>
-      <span className="doc-mono" aria-hidden="true">{initials}<Icon name="stetho" size={30} weight="duotone" /></span>
+      {c.doctor.photo
+        ? <img className="doc-photo" src={c.doctor.photo} alt="" loading="lazy" />
+        : <span className="doc-mono" aria-hidden="true">{initials}<Icon name="stetho" size={30} weight="duotone" /></span>}
       <span className="doc-pill"><span className="doc-dot" />{c.doctor.specialty}</span>
       <span className="doc-name" dir="auto">{c.doctor.name}</span>
       <span className="doc-cred" dir="auto">{[c.doctor.credentials, c.area].filter(Boolean).join(' · ')}</span>

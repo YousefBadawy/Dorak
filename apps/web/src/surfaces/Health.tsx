@@ -3,7 +3,7 @@ import type { Entry, MedReminder, Profile, Reason, VitalKind, VitalReading } fro
 import type { MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { remindersSupported, scheduleReminders } from '../lib/reminders';
-import { Icon, type IconName } from '../lib/ui';
+import { Art, Icon, type IconName } from '../lib/ui';
 
 /**
  * The patient's Health tab: home vitals (blood pressure, sugar, ...) with a trend line each, and
@@ -279,8 +279,9 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
 
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
-      <header className="ap-large">
-        <div className="grow"><h1 className="ap-title">{hx('titleA')} <b>{hx('titleB')}</b></h1></div>
+      <header className="ap-large ap-art-wrap">
+        <Art name="health.png" className="ap-art" />
+        <div className="grow"><h1 className="ap-title ap-title-xl">{hx('titleA')}<br /><b>{hx('titleB')}</b></h1></div>
       </header>
 
       <section className="col" style={{ gap: 10 }} id="meds">

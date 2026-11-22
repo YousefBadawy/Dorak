@@ -146,7 +146,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   return shell(
     <div className="col" style={{ padding: '52px 16px 24px', gap: 14 }}>
       <header className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-        <Avatar name={s.doctor.name} size={44} tone="mint" />
+        <Avatar name={s.doctor.name} size={44} tone="mint" photo={s.doctor.photo} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="display ellipsis" style={{ fontSize: 19, fontWeight: 800 }}>{s.doctor.name}</div>
           <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.clinic.area} · {s.settings.room} · <time className="num">{i.clock(now, tz)}</time></div>

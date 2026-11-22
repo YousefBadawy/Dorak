@@ -211,17 +211,18 @@ type ClinicRow = {
   id: string; name: string; area: string; address: string; desk_phone: string; settings: ClinicConfig['settings']; sessions: Session[];
   range_minutes: number; wa_phone_number_id: string | null; active: boolean;
   d_id: string | null; d_name: string | null; specialty: string | null; fee: number | null; d_phone: string | null; rating: number | null;
-  reviews: number | null; years: number | null; credentials: string | null;
+  reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null;
 };
 const CLINIC_SELECT = `
   SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
-         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials
+         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url
   FROM clinics c LEFT JOIN doctors d ON d.clinic_id = c.id`;
 const toClinic = (r: ClinicRow): ClinicRecord => ({
   clinic: { id: r.id, name: r.name, area: r.area, address: r.address, deskPhone: r.desk_phone },
   doctor: {
     id: r.d_id ?? '', name: r.d_name ?? '', specialty: r.specialty ?? '', fee: r.fee ?? 0, phone: r.d_phone ?? '',
     rating: r.rating ?? 0, reviews: r.reviews ?? 0, years: r.years ?? 0, credentials: r.credentials ?? '',
+    ...(r.photo_url ? { photo: r.photo_url } : {}),
   },
   settings: r.settings,
   sessions: r.sessions,
@@ -259,9 +260,9 @@ const clinics = (db: Db) => ({
     );
     const d = n.doctor;
     await db.query(
-      `INSERT INTO doctors (clinic_id, name, specialty, fee, phone, rating, reviews, years, credentials)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [c!.id, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials],
+      `INSERT INTO doctors (clinic_id, name, specialty, fee, phone, rating, reviews, years, credentials, photo_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [c!.id, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials, d.photo || null],
     );
     return c!.id;
   },
@@ -282,8 +283,8 @@ const clinics = (db: Db) => ({
   updateDoctor: (clinicId: string, d: Omit<ClinicConfig['doctor'], 'id'>, userId?: string | null) =>
     db.query(
       `UPDATE doctors SET name = $2, specialty = $3, fee = $4, phone = $5, rating = $6, reviews = $7, years = $8, credentials = $9,
-         user_id = COALESCE($10, user_id) WHERE clinic_id = $1`,
-      [clinicId, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials, userId ?? null],
+         user_id = COALESCE($10, user_id), photo_url = $11 WHERE clinic_id = $1`,
+      [clinicId, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials, userId ?? null, d.photo || null],
     ),
 
   addStaff: (clinicId: string, userId: string, role: StaffRole) =>

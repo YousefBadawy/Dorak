@@ -137,7 +137,8 @@ export const SourceChip = ({ source }: { source: Entry['source'] }) => {
   return <span className={`pill ${c}`} style={{ fontSize: 11, padding: '3px 8px' }}>{t}</span>;
 };
 
-export const Avatar = ({ name, size = 44, tone = 'blue' }: { name: string; size?: number; tone?: 'blue' | 'mint' | 'ink' | 'coral' | 'soft' }) => {
+export const Avatar = ({ name, size = 44, tone = 'blue', photo }: { name: string; size?: number; tone?: 'blue' | 'mint' | 'ink' | 'coral' | 'soft'; photo?: string }) => {
+  if (photo) return <img src={photo} alt="" width={size} height={size} loading="lazy" style={{ width: size, height: size, borderRadius: 999, objectFit: 'cover', flexShrink: 0, background: 'var(--surface-3)' }} />;
   const initials = name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const bg = { blue: 'var(--blue)', mint: 'var(--mint)', ink: 'var(--ink)', coral: 'var(--coral)', soft: 'var(--blue-soft)' }[tone];
   const fg = tone === 'mint' ? 'var(--on-fill, var(--ink))' : tone === 'soft' ? 'var(--blue-ink)' : '#fff';
@@ -170,3 +171,11 @@ export const minutesAgo = (at: number, now: number) => {
   if (m < 60) return `${m}m`;
   return `${Math.round(m / 60)}h`;
 };
+
+/**
+ * A picture slot for licensed artwork shipped in apps/web/public/art/ (e.g. art/health.png).
+ * Shows nothing until the file exists, so the layout never depends on it.
+ */
+export const Art = ({ name, className, alt = '' }: { name: string; className?: string; alt?: string }) => (
+  <img src={`${import.meta.env.BASE_URL}art/${name}`} alt={alt} className={className} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+);

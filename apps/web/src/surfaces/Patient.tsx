@@ -5,7 +5,7 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
+import { Art, Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { scheduleReminders } from '../lib/reminders';
 import type { VisitMode } from '@dorak/core';
@@ -242,7 +242,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
         <LangSwitch />
         <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" size={22} /></button>
       </header>
-      <div>
+      <div className="ap-art-wrap">
+        <Art name="home.png" className="ap-art" />
         <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl">{hx('feelA')} <b>{hx('feelB')}</b></h1>
       </div>
@@ -357,7 +358,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
         </div>
         <article className="ap-card" style={{ padding: 0 }}>
           <div className="row" style={{ gap: 12, padding: 16 }}>
-            <Avatar name={s.doctor.name} size={52} tone="mint" />
+            <Avatar name={s.doctor.name} size={52} tone="mint" photo={s.doctor.photo} />
             <div className="grow" style={{ minWidth: 0 }}>
               <strong className="ellipsis" style={{ display: 'block', fontSize: 17 }}>{s.doctor.name}</strong>
               <div className="ellipsis" style={{ color: 'var(--muted)', fontSize: 13.5 }}>
@@ -425,7 +426,7 @@ const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: Clin
         <button className="ap-back" onClick={back}><Icon name="back" size={20} />{i.t('tab.home')}</button>
         <h1 className="ap-title" style={{ marginTop: 10 }}>{i.t('book.title')}</h1>
         <div className="row" style={{ gap: 10, marginTop: 10 }}>
-          <Avatar name={s.doctor.name} size={36} tone="mint" />
+          <Avatar name={s.doctor.name} size={36} tone="mint" photo={s.doctor.photo} />
           <div className="ellipsis" style={{ fontSize: 14, color: 'var(--muted)', fontWeight: 600 }}>{s.doctor.name} · {s.clinic.area}</div>
         </div>
       </header>
