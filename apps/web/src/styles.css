@@ -1367,3 +1367,55 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
   .burst-ring { opacity: 0.25; }
   .burst-spark { opacity: 0.7; }
 }
+
+/* ================================================================ Clean & elegant (overrides the louder layers above)
+   White space, navy type, one blue accent. Colour lives only in small icon chips, rings and status.
+   No stripes, no gloss, no sparkles; motion is slow and small. */
+
+/* calm page */
+.dk.ap { background: linear-gradient(180deg, #f6f8fc 0%, #eef2fa 100%); background-attachment: local; }
+
+/* blue panels: one smooth gradient, no texture */
+.ap .ap-hero:not(.ap-go), .vital-panel, .doc-card {
+  background: linear-gradient(160deg, #3b74ff 0%, #2563ff 60%, #1f50d6 100%);
+  box-shadow: 0 18px 36px -22px rgba(37, 99, 255, 0.6);
+}
+
+/* quick actions: quiet tiles, small solid icon chip */
+.ap-quick-btn { min-height: 100px; background: #fff; box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 8px 24px -16px rgba(14, 27, 61, 0.18); }
+.badge3d { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(145deg, var(--g1), var(--g2)); box-shadow: 0 6px 14px -8px var(--gs); }
+.badge3d::before { display: none; }
+.badge3d svg { filter: none; width: 22px; height: 22px; }
+.ap-quick-btn:hover .badge3d { transform: none; }
+.ap-quick-btn:active .badge3d { transform: scale(0.94); }
+
+/* today at a glance: white cards, colour only in the chip and the ring */
+.bento { grid-auto-rows: 124px; }
+.bento-tile { background: #fff; color: var(--text); border: 1px solid rgba(14, 27, 61, 0.05);
+  box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 10px 28px -18px rgba(14, 27, 61, 0.22); }
+.bento-tile::after { display: none; }
+.bento-ico { width: 34px; height: 34px; border-radius: 11px; color: #fff; background: linear-gradient(145deg, var(--g1), var(--g2)); box-shadow: none; }
+.bento-ico.beat svg { animation: none; }
+.bento-v { font-weight: 700; font-size: 24px; }
+.bento-v small { color: var(--muted); opacity: 1; }
+.bento-k { color: var(--muted); opacity: 1; font-weight: 500; }
+.bento-wave { color: var(--g2); opacity: 0.35; bottom: 30px; }
+.bento-tile .mini-wave.ghost { color: rgba(14, 27, 61, 0.12); }
+.bento-ring .score-ring circle:first-child { stroke: rgba(124, 92, 255, 0.12); }
+.bento-ring .score-ring circle:last-child { stroke: #7c5cff; }
+.bento-ring-v { color: var(--text); font-weight: 700; font-size: 26px; }
+.bento-ring-v small { color: var(--muted); }
+
+/* queue number: solid navy, render pushed back */
+.bk-turn .bk-huge { background: none; color: var(--text); font-weight: 700; }
+.bk-r-home { opacity: 0.55; }
+.bk-leave { background: linear-gradient(160deg, #3b74ff, #2563ff 60%, #1f50d6); }
+
+/* slower, smaller floating */
+.float-a { animation: clean-float 9s ease-in-out infinite alternate; }
+@keyframes clean-float { to { transform: translateY(-6px); } }
+.bk-r-cell { animation-duration: 5s; }
+
+/* softer cards everywhere */
+.score-card, .insights, .glass-card, .hx-glass { box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 12px 30px -20px rgba(14, 27, 61, 0.25); }
+.bk-rcard { box-shadow: 0 1px 2px rgba(14, 27, 61, 0.04), 0 10px 28px -18px rgba(14, 27, 61, 0.22); }

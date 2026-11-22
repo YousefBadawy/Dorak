@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { healthScore, insightsFor, ownReadings, vitalStatus, vitalText, type Insight, type InsightId, type Profile, type VitalKind } from '@dorak/core';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
-import { AreaTrend, Burst, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
+import { AreaTrend, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
 import { todaysDoses, useHx, VITALS } from './Health';
 
 /**
@@ -93,7 +93,6 @@ export const HealthScoreCard = ({ me, onOpen }: { me: Profile; onOpen: () => voi
         <MiniWave values={s.score !== null ? daily : []} className="score-wave" />
       </div>
       <span className="score-heart" aria-hidden="true">
-        <Burst tone="blue" className="burst-sm" />
         {s.score !== null && <ScoreRing score={s.score} size={104} stroke={9} />}
         <span className="glass-heart"><Icon name="heart" size={40} weight="fill" /></span>
       </span>
@@ -154,7 +153,6 @@ export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) 
   return (
     <div className="bento">
       <button className="bento-tile bento-tall g-violet tap" onClick={onOpen}>
-        <Burst tone="light" className="burst-tile" />
         <span className="bento-ico"><Icon name="pill" size={20} weight="fill" /></span>
         <span className="bento-ring">
           <ScoreRing score={pct} size={96} stroke={9} />

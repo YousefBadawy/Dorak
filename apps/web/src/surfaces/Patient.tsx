@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   availability, expectedFor, isActive, waitFor,
   type ClinicState, type Entry, type Profile, type Reason, type Wait,
@@ -6,7 +6,7 @@ import {
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Art, Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
-import { Burst, useCountUp, useTapBurst } from '../lib/viz';
+import { useCountUp } from '../lib/viz';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
@@ -32,14 +32,12 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const net = useConnection();
   const [tab, setTab] = useState<Tab>('home');
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
-  const rootRef = useRef<HTMLDivElement>(null);
-  useTapBurst(rootRef);
   const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div ref={rootRef} className="dk lt ap dk-screen pt-app" dir={i.dir} lang={i.lang}>
+        <div className="dk lt ap dk-screen pt-app" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
@@ -200,7 +198,6 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
   const shown = useCountUp(w.ahead, 1000);
   return (
     <section className="bk-turn" aria-live="polite">
-      <Burst tone="blue" className="burst-hero" />
       <Render name="tokens" className="bk-r-home" />
       <div className="bk-turn-body">
         <div className="bk-label">{hx('peopleAhead')}</div>
