@@ -5,7 +5,7 @@ import { isLocalMode } from '../lib/backend';
 import { errorText } from '../lib/hooks';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Avatar, Device, Icon, Toast } from '../lib/ui';
+import { Avatar, Device, Icon, Render, Toast } from '../lib/ui';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
 /**
@@ -183,12 +183,13 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           </div>
         </section>
       ) : (
-        <section className="board" style={cur ? { boxShadow: '0 0 0 2px var(--mint), var(--card-shadow)' } : undefined} aria-live="polite">
+        <section className={`board${cur ? ' bk-now-dark' : ''}`} aria-live="polite">
+          {cur && <Render name="dna" dark className="bk-r-doc" />}
           <div className="board-head"><span className="live-dot" /><span className="grow">{cur ? tx('nowWithYou') : tx('roomFree')}</span></div>
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
               <div className="row" style={{ alignItems: 'center', gap: 14 }}>
-                <span className="display num" style={{ fontSize: 52, fontWeight: 800, lineHeight: 0.9, color: 'var(--mint)' }}>#{cur.token}</span>
+                <span className="bk-doc-token num">{cur.token}</span>
                 <div style={{ minWidth: 0 }}>
                   <div className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }} dir="auto">{cur.name}</div>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>

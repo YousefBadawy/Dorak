@@ -5,7 +5,8 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Art, Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
+import { Art, Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
+import { useCountUp } from '../lib/viz';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, OverviewTiles } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
@@ -62,7 +63,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   };
 
   const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} />,
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} />,
     book: <Book s={s} me={me} now={now} mode={bookMode} back={() => setTab('home')} send={send}
       onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
@@ -189,6 +190,54 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
   );
 };
 
+/** Home while waiting: the number of people ahead, huge, with when to leave home. */
+const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: Wait; go: (t: Tab) => void; send: Send; leave: { v: string; sub: string } }) => {
+  const i = useT();
+  const hx = useHx();
+  const tz = s.settings.timeZone;
+  const shown = useCountUp(w.ahead, 1000);
+  return (
+    <section className="bk-turn" aria-live="polite">
+      <Render name="tokens" className="bk-r-home" />
+      <div className="bk-turn-body">
+        <div className="bk-label">{hx('peopleAhead')}</div>
+        <button className="bk-huge num tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}>{String(shown).padStart(2, '0')}</button>
+        <span className="bk-badge"><span className="num">{i.t('board.yourTurn')} <time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></span></span>
+      </div>
+      <div className="bk-leave">
+        <div style={{ minWidth: 0 }}>
+          <div className="bk-leave-k">{i.t('board.leaveHome')}</div>
+          <div className="bk-leave-v"><time>{leave.v}</time></div>
+          {leave.sub && <div className="bk-leave-s">{leave.sub}</div>}
+        </div>
+        {e.status === 'booked'
+          ? <button className="btn bk-white" onClick={() => void send({ type: 'coming', entryId: e.id })}>{hx('imComing')}</button>
+          : <button className="btn bk-white" onClick={() => go('visit')}>{hx('track')}</button>}
+      </div>
+    </section>
+  );
+};
+
+/** Where the visit stands, as a vertical timeline. */
+const QueueTimeline = ({ e }: { e: Entry }) => {
+  const hx = useHx();
+  const st = e.status;
+  const order = ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'];
+  const at = order.indexOf(st);
+  const steps: [string, 'done' | 'now' | ''][] = [
+    [hx('tlBooked'), 'done'],
+    [hx('tlCheck'), at >= 1 || e.asked.check ? (st === 'booked' && e.asked.check ? 'now' : 'done') : ''],
+    [hx('tlComing'), at >= 2 ? 'done' : st === 'coming' ? 'now' : ''],
+    [hx('tlChecked'), at >= 3 ? 'done' : st === 'here_claimed' ? 'now' : ''],
+    [hx('tlTurn'), at >= 4 ? 'now' : ''],
+  ];
+  return (
+    <ol className="bk-timeline">
+      {steps.map(([label, state]) => <li key={label} className={`bk-tl ${state}`}><i /><span>{label}</span></li>)}
+    </ol>
+  );
+};
+
 const HomeSkeleton = () => (
   <div className="col" style={{ padding: '56px 16px 24px', gap: 16 }} aria-busy="true">
     <div className="skel" style={{ height: 44, width: '60%' }} />
@@ -204,8 +253,8 @@ const greetingKey = () => {
   return h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening';
 };
 
-const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0 }: {
-  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void; unread?: number;
+const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, send }: {
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void; unread?: number; send: Send;
 }) => {
   const i = useT();
   const hx = useHx();
@@ -252,7 +301,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0 }:
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
       </div>
-      <HealthScoreCard me={me} onOpen={() => go('health')} />
+      {!entry && <HealthScoreCard me={me} onOpen={() => go('health')} />}
 
       {entry && w && entry.status === 'with_doctor' ? (
         video ? (
@@ -270,6 +319,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0 }:
             <div className="ap-hero-s" style={{ fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: entry.name.split(' ')[0] ?? '' })}</div>
           </button>
         )
+      ) : entry && w && leave && !video ? (
+        <BoldTurn s={s} e={entry} w={w} go={go} send={send} leave={leave} />
       ) : entry && w && leave ? (
         <button className={`ap-hero tap${video ? ' ap-hero-video' : ''}`} onClick={() => go('visit')} aria-label={`${i.t('board.yourTurn')}: ${aheadText(w.ahead, i)}`}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -320,6 +371,19 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0 }:
           </button>
         ))}
       </nav>
+
+      {entry && <HealthScoreCard me={me} onOpen={() => go('health')} />}
+
+      <div className="bk-rcards">
+        <button className="bk-rcard tap" onClick={() => go('profile')}>
+          <Render name="bottle" className="bk-r-in" />
+          <b>{hx('papers')}</b><small>{hx('papersN', { n: me.papers.length })}</small>
+        </button>
+        <button className="bk-rcard tap" onClick={() => (onChangeClinic ? onChangeClinic() : book('clinic'))}>
+          <Render name="stethoscope" className="bk-r-in" />
+          <b>{hx('doctors')}</b><small>{hx('doctorsSub')}</small>
+        </button>
+      </div>
 
       {latest.length > 0 && (
         <section className="col" style={{ gap: 10 }}>
@@ -622,8 +686,18 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             <span className={`strip${s.doctorStatus.status === 'late' ? ' late' : ''}`}><span className={`live-dot${doc.dot}`} />{doc.text}</span>
             <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
+          {w && entry.mode !== 'video' ? (
+            <>
+              <div className="bk-cellstage">
+                <div className="bk-outline-num num" aria-hidden="true">#{w.ahead + 1}</div>
+                <Render name="cell" className="bk-r-cell" />
+                <div className="bk-cell-label"><b className="num">#{w.ahead + 1}</b><small>{hx('inLine')}</small></div>
+              </div>
+              <QueueTimeline e={entry} />
+            </>
+          ) : null}
           <div className="col" style={{ alignItems: 'center', gap: 10, marginTop: 14 }}>
-            {w && <TurnRing ahead={w.ahead} size={208} label={aheadText(w.ahead, i)} />}
+            {w && entry.mode === 'video' && <TurnRing ahead={w.ahead} size={208} label={aheadText(w.ahead, i)} />}
             <span style={{ fontSize: 17, fontWeight: 700, textAlign: 'center' }}>
               {w && w.ahead === 0 ? i.t('board.ahead0') : i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
             </span>

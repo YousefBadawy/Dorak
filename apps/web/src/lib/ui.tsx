@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Alarm as PhAlarm, ArrowRight as PhArrowRight, ArrowUpRight as PhArrowUpRight, ArrowUp as PhArrowUp, ArrowDown as PhArrowDown, ArrowsClockwise as PhArrowsClockwise, Baby as PhBaby, Bandaids as PhBandaids, Bell as PhBell, Bone as PhBone, Brain as PhBrain, CalendarCheck as PhCalendarCheck, CaretDown as PhCaretDown, CaretLeft as PhCaretLeft, ChartLineUp as PhChartLineUp, ChatCircle as PhChatCircle, Check as PhCheck, CheckCircle as PhCheckCircle, Clock as PhClock, ClockCounterClockwise as PhClockCounterClockwise, Coins as PhCoins, Door as PhDoor, Drop as PhDrop, Eye as PhEye, FileText as PhFileText, FirstAid as PhFirstAid, Flask as PhFlask, ForkKnife as PhForkKnife, GearSix as PhGearSix, HandHeart as PhHandHeart, Heart as PhHeart, Heartbeat as PhHeartbeat, House as PhHouse, Image as PhImage, Lightning as PhLightning, LinkSimple as PhLinkSimple, MagnifyingGlass as PhMagnifyingGlass, MapPin as PhMapPin, Microphone as PhMicrophone, Moon as PhMoon, NavigationArrow as PhNavigationArrow, PaperPlaneRight as PhPaperPlaneRight, PersonSimpleWalk as PhPersonSimpleWalk, Phone as PhPhone, PhoneDisconnect as PhPhoneDisconnect, Pill as PhPill, Plus as PhPlus, Pulse as PhPulse, Scales as PhScales, ShieldCheck as PhShieldCheck, Sparkle as PhSparkle, Star as PhStar, Stethoscope as PhStethoscope, Sun as PhSun, SunHorizon as PhSunHorizon, Syringe as PhSyringe, Thermometer as PhThermometer, Timer as PhTimer, Tooth as PhTooth, Trash as PhTrash, User as PhUser, UsersThree as PhUsersThree, VideoCamera as PhVideoCamera, Virus as PhVirus, WarningCircle as PhWarningCircle, Wind as PhWind, X as PhX, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { REASONS, type Entry, type Reason } from '@dorak/core';
 
@@ -179,6 +179,17 @@ export const minutesAgo = (at: number, now: number) => {
  * A picture slot for licensed artwork shipped in apps/web/public/art/ (e.g. art/health.png).
  * Shows nothing until the file exists, so the layout never depends on it.
  */
+/**
+ * A 3D render from public/renders/ that melts into the page (multiply blend + soft radial mask).
+ * `dark` flips it for night screens. Decorative only.
+ */
+export type RenderName = 'dna' | 'hourglass' | 'tokens' | 'cell' | 'bottle' | 'stethoscope';
+export const Render = ({ name, className = '', dark = false, style }: { name: RenderName; className?: string; dark?: boolean; style?: CSSProperties }) => (
+  <img src={`${import.meta.env.BASE_URL}renders/${name}.jpg`} alt="" aria-hidden="true" draggable={false}
+    className={`render${dark ? ' render-dark' : ''} ${className}`} style={style}
+    onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+);
+
 /** A glowing silk ribbon: many thin strands that twist, with a soft blur behind (decoration only). */
 export const SilkWave = ({ className }: { className?: string }) => {
   const strands = Array.from({ length: 16 }, (_, k) => {

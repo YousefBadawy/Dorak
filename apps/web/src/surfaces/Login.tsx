@@ -2,15 +2,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
-import { Icon, Logo } from '../lib/ui';
-import { SilkWave } from '../lib/ui';
-import { DnaHelix } from '../lib/viz';
+import { Icon, Logo, Render } from '../lib/ui';
+
+const INTRO_KEY = 'dorak-intro-seen';
+const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
 
 /** Full-screen light page used by sign-in, consent and other account screens. */
-export const AuthShell = ({ children }: { children: ReactNode }) => (
-  <div className="dk lt ap" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
-    <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 18, position: 'relative', overflow: 'hidden' }}>
-      <Logo />
+export const AuthShell = ({ children, logo = true }: { children: ReactNode; logo?: boolean }) => (
+  <div className="dk lt ap bk" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
+    <div className="col" style={{ width: '100%', maxWidth: 420, minHeight: '100vh', padding: '36px 22px', gap: 18, position: 'relative', overflow: 'hidden' }}>
+      {logo && <Logo />}
       {children}
     </div>
   </div>
@@ -33,6 +34,7 @@ export const Login = () => {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+  const [intro, setIntro] = useState(introSeen() ? 2 : 0);
   const codeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -74,33 +76,57 @@ export const Login = () => {
     }
   };
 
+  if (intro < 2) {
+    const next = () => { const n = intro + 1; setIntro(n); if (n >= 2) { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } } };
+    const skip = () => { setIntro(2); try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } };
+    return (
+      <AuthShell logo={false}>
+        <div className="bk-onb">
+          <span className="bk-ghost-ar" aria-hidden="true">دورك</span>
+          {intro === 0
+            ? <Render name="dna" className="bk-r-dna float-a" />
+            : <Render name="hourglass" className="bk-r-hourglass" />}
+          <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
+            <span className="bk-kicker num">0{intro + 1} / 03</span>
+            <button className="bk-skip" onClick={skip}>Skip · تخطي</button>
+          </div>
+          <div className="bk-onb-body" key={intro}>
+            {intro === 0 ? (
+              <h1 className="bk-giant">Your<br />turn.<br /><span className="blue">Not the<br />waiting<br />room.</span></h1>
+            ) : (
+              <>
+                <h1 className="bk-giant" style={{ fontSize: 'clamp(44px, 13vw, 54px)' }}>Wait<br />at <span className="blue">home.</span></h1>
+                <p className="bk-lede">We message you on WhatsApp 30 minutes before your turn. Leave when we say.</p>
+              </>
+            )}
+            <p className="bk-ar" dir="rtl" lang="ar">{intro === 0 ? 'دورك، مش صالة الانتظار.' : 'استنى في البيت، واحنا نقولك امتى تنزل.'}</p>
+          </div>
+          <div className="row bk-onb-foot">
+            <div className="bk-dots" aria-hidden="true">{[0, 1, 2].map((n) => <i key={n} className={n === intro ? 'on' : ''} />)}</div>
+            <button className="bk-roundgo" onClick={next} aria-label="Next"><Icon name="right" size={22} weight="bold" /></button>
+          </div>
+        </div>
+      </AuthShell>
+    );
+  }
+
   return (
-    <AuthShell>
-      <DnaHelix className="login-dna" height={340} />
-      <h1 className="login-hero">
-        <span className="soft">Book once.</span>
-        <span>Wait at home,</span>
-        <span>not in line.</span>
-      </h1>
-      <SilkWave className="login-silk" />
-      <p className="login-lede">
-        Book your doctor, watch your turn live, and keep your medicines and readings in one place.
-        <span dir="rtl" lang="ar">احجز، وتابع دورك من البيت.</span>
-      </p>
+    <AuthShell logo={false}>
+      <Render name="tokens" className="bk-r-tokens float-a" />
+      <div className="bk-wordmark">dorak<span className="blue">.</span></div>
+      <h1 className="bk-giant bk-signin-title">Skip<br />the<br /><span className="bk-outline">line.</span></h1>
+      <p className="bk-ar" dir="rtl" lang="ar">اتخطى الطابور</p>
       {step === 'phone' ? (
-        <form className="col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <label className="field">
-            <span style={{ color: 'var(--muted)' }}>Mobile number · رقم الموبايل</span>
-            <input className="input num" style={lightInput} type="tel" inputMode="tel" autoComplete="tel" placeholder="010 0000 0000"
+        <form className="col" style={{ gap: 12, position: 'relative', zIndex: 2 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <label className="bk-phonefield">
+            <span className="cc" aria-hidden="true">🇪🇬 +20</span>
+            <input className="num" type="tel" inputMode="tel" autoComplete="tel" placeholder="010 0000 0000" aria-label="Mobile number · رقم الموبايل"
               value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
           </label>
           <Err text={error} />
-          <div className="cta-pair">
-            <button className="btn btn-ink btn-lg grow" disabled={busy || phone.replace(/\D/g, '').length < 8}>
-              {busy ? 'Sending…' : 'Send me a code'}
-            </button>
-            <button className="cta-arrow" aria-label="Send me a code" tabIndex={-1} disabled={busy || phone.replace(/\D/g, '').length < 8}><Icon name="arrowUpRight" size={20} weight="bold" /></button>
-          </div>
+          <button className="btn btn-ink btn-lg btn-block bk-ink-btn" disabled={busy || phone.replace(/\D/g, '').length < 8}>
+            {busy ? 'Sending…' : 'Send my code on WhatsApp'}
+          </button>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--muted)' }}>
             We’ll send a 6-digit code on WhatsApp (or SMS). By continuing you agree to the <a href="#terms" style={{ color: 'var(--mint-ink)' }}>terms</a> and <a href="#privacy" style={{ color: 'var(--mint-ink)' }}>privacy policy</a>.
           </p>

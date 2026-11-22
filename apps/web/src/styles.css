@@ -1163,3 +1163,123 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .pt-app > .dk-tabbar .dk-tab[aria-current='page']:not(.dk-tab-plus) > span:first-child { background: #e3eaff !important; color: var(--accent) !important; box-shadow: none !important; }
 .ov-v small { font-size: 11px; font-weight: 600; color: var(--muted); margin-inline-start: 3px; letter-spacing: 0; }
 .home-sub { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+
+/* ================================================================ Bold edition (docs/DESIGN.md)
+   Sky-glass page, one confident blue (#2563FF), oversized editorial type, 3D renders blended
+   into the page with multiply + a soft radial mask so they read as part of the screen. */
+.dk.ap {
+  --accent: #2563ff;
+  --mint: #2563ff;
+  --mint-ink: #1f50d6;
+  --mint-soft: #e3ecff;
+  --text: #0e1b3d;
+  --ink-2: #2b3a5e;
+  --muted: #5b6a89;
+  --faint: #5b6a89;
+  --ok: #18c79a;
+  --ok-soft: #ddf7ee;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --apple: 'Inter', -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --rounded: 'Inter', -apple-system, 'SF Pro Display', sans-serif;
+  background:
+    radial-gradient(120% 60% at 12% 0%, #ffffff 0%, transparent 60%),
+    radial-gradient(90% 50% at 100% 100%, #b9cfff 0%, transparent 60%),
+    linear-gradient(160deg, #f4f8ff, #dce8ff 45%, #c7d9ff);
+  background-attachment: local;
+}
+.dk.ap .blue { color: var(--accent); }
+
+/* renders */
+.render { position: absolute; pointer-events: none; user-select: none; z-index: 0; mix-blend-mode: multiply;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); }
+.render-dark { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg) saturate(1.6) brightness(0.9); opacity: 0.55;
+  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 100%); mask-image: radial-gradient(closest-side, #000 55%, transparent 100%); }
+.float-a { animation: bk-float 7s var(--ease-out) infinite alternate; }
+@keyframes bk-float { to { transform: translateY(-14px) rotate(4deg); } }
+
+/* type */
+.bk-giant { margin: 0; font: 800 clamp(40px, 12vw, 48px)/0.9 var(--apple); letter-spacing: -0.05em; color: var(--text); position: relative; z-index: 2; }
+.bk-outline { -webkit-text-stroke: 2px var(--accent); color: transparent; }
+.bk-kicker { font: 700 11px var(--apple); letter-spacing: 0.16em; color: var(--accent); }
+.bk-ar { margin: 6px 0 0; font: 700 18px 'Readex Pro', var(--apple); color: var(--accent); position: relative; z-index: 2; }
+.bk-lede { margin: 12px 0 0; max-width: 250px; color: var(--muted); font-size: 14px; line-height: 1.5; position: relative; z-index: 2; }
+
+/* onboarding */
+.bk-onb { position: relative; flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 72px); }
+.bk-ghost-ar { position: absolute; inset-inline-start: -14px; top: 110px; font: 800 150px/1 'Readex Pro', sans-serif; color: rgba(37, 99, 255, 0.07); z-index: 0; }
+.bk-r-dna { inset-inline-end: -80px; top: 10px; height: 540px; }
+.bk-r-hourglass { inset-inline-start: -50px; top: 40px; width: 120%; max-width: 440px; }
+.bk-skip { border: none; background: none; font: 500 13px var(--apple); color: var(--muted); cursor: pointer; padding: 6px 0; }
+.bk-onb-body { margin-top: auto; position: relative; z-index: 2; animation: ap-pop-in 650ms var(--spring) backwards; }
+.bk-onb-foot { justify-content: space-between; margin-top: 28px; position: relative; z-index: 2; }
+.bk-dots { display: flex; gap: 6px; }
+.bk-dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(37, 99, 255, 0.25); transition: width 320ms var(--ease-out), background 320ms; }
+.bk-dots i.on { width: 22px; background: var(--accent); }
+.bk-roundgo { width: 58px; height: 58px; border-radius: 999px; border: 0; display: grid; place-items: center; color: #fff; background: var(--text); box-shadow: 0 14px 26px -10px rgba(14, 27, 61, 0.7); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.bk-roundgo:active { transform: scale(0.92); }
+[dir='rtl'] .bk-roundgo svg { transform: scaleX(-1); }
+
+/* sign in */
+.bk-r-tokens { inset-inline-end: -60px; top: -10px; height: 520px; }
+.bk-wordmark { font: 800 24px var(--apple); letter-spacing: -0.03em; color: var(--text); position: relative; z-index: 2; }
+.bk-signin-title { margin-top: 170px; font-size: clamp(46px, 14vw, 56px); }
+.bk-phonefield { height: 56px; border-radius: 18px; background: #fff; border: 1px solid rgba(37, 99, 255, 0.15); display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 10px 30px -12px rgba(37, 99, 255, 0.28); }
+.bk-phonefield .cc { font: 700 15px var(--apple); color: var(--text); padding-inline-end: 12px; border-inline-end: 1px solid rgba(107, 122, 153, 0.25); white-space: nowrap; }
+.bk-phonefield input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font: 500 16px var(--apple); color: var(--text); }
+.bk-phonefield:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 255, 0.18); }
+.ap .bk-ink-btn { height: 56px; border-radius: 999px; background: var(--text); box-shadow: 0 12px 26px -10px rgba(14, 27, 61, 0.7); }
+
+/* home: people ahead, huge */
+.bk-turn { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.bk-r-home { inset-inline-end: -80px; top: -40px; height: 320px; opacity: 0.9; }
+.bk-turn-body { position: relative; z-index: 1; padding-top: 10px; }
+.bk-label { font: 600 11.5px var(--apple); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+[dir='rtl'] .bk-label { letter-spacing: 0; font-size: 13px; }
+.bk-huge { display: block; border: none; background: none; padding: 0; margin: 2px 0 6px -6px; font: 800 150px/0.8 var(--apple); letter-spacing: -0.07em; color: var(--text); cursor: pointer; }
+.bk-badge { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--ok-soft); color: #0a8f6c; font: 600 12.5px var(--apple); }
+.bk-leave { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 24px; padding: 16px 16px 16px 18px; color: #fff;
+  background: radial-gradient(100% 120% at 90% 0%, #5b8cff, #2563ff 50%, #1338b8); box-shadow: 0 20px 34px -16px rgba(37, 99, 255, 0.9); }
+.bk-leave-k { font: 600 10.5px var(--apple); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+.bk-leave-v { font: 800 32px/1.05 var(--apple); letter-spacing: -0.03em; }
+.bk-leave-s { font-size: 12.5px; opacity: 0.85; }
+.ap .btn.bk-white { background: #fff; color: var(--accent); box-shadow: none; min-height: 44px; border-radius: 999px; padding: 0 18px; flex: none; font-weight: 700; }
+.bk-rcards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bk-rcard { position: relative; height: 120px; border-radius: 22px; background: #fff; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.9); text-align: start; cursor: pointer;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 10px 30px -12px rgba(37, 99, 255, 0.28); }
+.bk-rcard .bk-r-in { inset-inline-end: -20px; top: -10px; width: 130px; -webkit-mask-image: radial-gradient(closest-side, #000 65%, transparent 100%); mask-image: radial-gradient(closest-side, #000 65%, transparent 100%); }
+.bk-rcard b { position: absolute; inset-inline-start: 14px; bottom: 28px; font: 700 15px var(--apple); color: var(--text); }
+.bk-rcard small { position: absolute; inset-inline-start: 14px; bottom: 11px; font: 500 11px var(--apple); color: var(--muted); }
+
+/* visit: live queue */
+.bk-cellstage { position: relative; height: 280px; margin-top: 6px; }
+.bk-outline-num { position: absolute; inset: 0; display: grid; place-items: center; font: 800 200px/1 var(--apple); letter-spacing: -0.07em; -webkit-text-stroke: 2px rgba(37, 99, 255, 0.25); color: transparent; }
+.bk-r-cell { width: 290px; left: 50%; top: 50%; transform: translate(-50%, -50%); animation: bk-pulse 3s var(--ease-out) infinite; }
+@keyframes bk-pulse { 50% { transform: translate(-50%, -50%) scale(1.05); } }
+.bk-cell-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: #fff; z-index: 2; text-shadow: 0 2px 12px rgba(8, 30, 120, 0.6); }
+.bk-cell-label b { display: block; font: 800 38px/1 var(--apple); }
+.bk-cell-label small { font: 600 10.5px var(--apple); letter-spacing: 0.1em; text-transform: uppercase; }
+.bk-timeline { list-style: none; margin: 4px 0 0; padding: 0 6px; display: grid; }
+.bk-tl { display: flex; align-items: center; gap: 12px; height: 32px; font: 500 13.5px var(--apple); color: var(--muted); position: relative; }
+.bk-tl i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(37, 99, 255, 0.3); background: #fff; z-index: 1; flex: none; }
+.bk-tl:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 5px; top: 22px; width: 2px; height: 20px; background: rgba(37, 99, 255, 0.2); }
+.bk-tl.done { color: var(--text); }
+.bk-tl.done i { background: var(--accent); border-color: var(--accent); }
+.bk-tl.done::after { background: var(--accent) !important; }
+.bk-tl.now { color: var(--accent); font-weight: 700; }
+.bk-tl.now i { border-color: var(--accent); box-shadow: 0 0 0 5px rgba(37, 99, 255, 0.15); animation: bk-blink 1.4s infinite; }
+@keyframes bk-blink { 50% { opacity: 0.35; } }
+
+/* doctor: now seeing, on night blue */
+.board.bk-now-dark { position: relative; overflow: hidden; color: #fff; border: 1px solid rgba(255, 255, 255, 0.12);
+  --text: #ffffff; --muted: rgba(220, 230, 255, 0.72); --border: rgba(255, 255, 255, 0.12); --surface: rgba(255, 255, 255, 0.07); --surface-2: rgba(255, 255, 255, 0.08);
+  background: radial-gradient(120% 70% at 70% 20%, #163b95 0%, #0b1a44 50%, #050c22 100%); box-shadow: 0 26px 44px -22px rgba(5, 12, 34, 0.8); }
+.board.bk-now-dark > :not(.render) { position: relative; z-index: 1; }
+.board.bk-now-dark .board-head { color: #9fc0ff; border-color: rgba(255, 255, 255, 0.1); }
+.bk-r-doc { inset-inline-end: -60px; top: -20px; height: 340px; }
+.bk-doc-token { font: 800 96px/0.8 var(--apple); letter-spacing: -0.06em; color: #fff; text-shadow: 0 0 40px rgba(79, 134, 255, 0.8); }
+
+@media (prefers-reduced-motion: reduce) {
+  .float-a, .bk-r-cell, .bk-tl.now i, .bk-onb-body { animation: none !important; }
+  .bk-r-cell { transform: translate(-50%, -50%); }
+}
