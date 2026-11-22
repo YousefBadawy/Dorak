@@ -61,6 +61,37 @@ describe('health: vitals, medicine reminders and video visits', () => {
   });
 });
 
+describe('home plans from the doctor', () => {
+  it('sends medicines and daily readings to the patient, lists them in follow-up, and cannot be forged', async () => {
+    await t.call('POST', '/api/admin/clinics/c-test/staff', { phone: '+201008880020', name: 'Dr. Plan', role: 'doctor' }, admin.accessToken);
+    const doc = await t.login('+201008880020');
+    const p = await t.login('+201008880021', 'Plan Patient');
+    const booked = await cmd(p.accessToken, { type: 'book', rangeId: 'r19', reason: 'followup', source: 'app' });
+    expect(booked.body.ok).toBe(true);
+    const plan = { entryId: booked.body.entryId, day, days: 14, items: [{ vital: 'bp', times: ['08:00'] }, { name: 'Amlodipine', dose: '5 mg', times: ['08:00', '20:00'] }] };
+    expect((await t.call('POST', '/api/clinics/c-test/plan', plan, p.accessToken)).status).toBe(403); // patients can't send plans
+    const sent = await t.call('POST', '/api/clinics/c-test/plan', plan, doc.accessToken);
+    expect(sent.body).toMatchObject({ ok: true, added: 2 });
+
+    const me = (await t.call('GET', '/api/me', undefined, p.accessToken)).body.profile;
+    expect(me.reminders).toHaveLength(2);
+    expect(me.reminders[0]).toMatchObject({ vital: 'bp', byClinic: 'c-test', times: ['08:00'] });
+    expect(me.reminders[1]).toMatchObject({ name: 'Amlodipine', byClinic: 'c-test' });
+
+    // the patient ticks a dose (allowed) and tries to plant a fake plan item (stripped)
+    const ticked = me.reminders.map((r: any, n: number) => (n === 1 ? { ...r, taken: [`${r.from}T08:00`] } : r));
+    const fake = { id: 'fake1', name: 'Fake', dose: '', times: ['09:00'], taken: [], active: true, by: 'Dr. Nobody', byClinic: 'c-other' };
+    const after = (await t.call('PATCH', '/api/me', { reminders: [...ticked, fake] }, p.accessToken)).body.profile.reminders;
+    expect(after[1].byClinic).toBe('c-test');
+    expect(after[2].byClinic).toBeUndefined();
+
+    const fu = await t.call('GET', '/api/clinics/c-test/followups', undefined, doc.accessToken);
+    const mine = fu.body.patients.find((x: any) => x.name === 'Plan Patient');
+    expect(mine.items.map((x: any) => x.vital ?? x.name)).toEqual(['bp', 'Amlodipine']);
+    expect((await t.call('GET', '/api/clinics/c-test/followups', undefined, p.accessToken)).status).toBe(403);
+  });
+});
+
 describe('push notifications', () => {
   it('app bookings are told by push; dead tokens are dropped; no token falls back to WhatsApp', async () => {
     const p = await t.login('+201008880003', 'Hany Push');

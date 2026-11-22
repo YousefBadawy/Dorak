@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile, type VitalReading } from '@dorak/core';
+import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile, type VitalKind, type VitalReading } from '@dorak/core';
+import { api, ApiError } from '../lib/api';
+import { isLocalMode } from '../lib/backend';
+import { errorText } from '../lib/hooks';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Toast } from '../lib/ui';
-import { videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
 /**
  * The doctor's phone, glanced at between patients. Who is in the room (allergies in solid coral,
@@ -21,6 +24,13 @@ const TEXT = {
     finishNext: 'Finish · call next', callNext: 'Call next patient', finishLast: 'Finish visit',
     callSec: 'Call the secretary', secComing: 'Secretary is on the way…', secCalled: 'The secretary has been called', phoneDesk: 'Phone the desk',
     seen: 'Seen', waiting: 'Waiting', doneBy: 'Done by', upNext: 'Up next', allergyShort: 'allergy',
+    tabRoom: 'Room', tabLine: 'Line', tabFollow: 'Follow-up',
+    plan: 'Home plan', planSub: 'Daily reminders on {name}’s phone. They tick each dose and log each reading.', track: 'Track every day', meds: 'Medicines',
+    medName: 'Medicine', dosePh: 'Dose', add: 'Add', at: 'At', forDays: 'For', days: '{n} days', sendPlan: 'Send to {name}’s phone', sending: 'Sending…',
+    planSent: 'Plan sent to {name}', notOnApp: '{name} isn’t on the Dorak app yet, so a home plan can’t be sent.',
+    follow: 'Follow-up', followSub: 'Patients on a home plan from you: their readings and the doses they took this week.',
+    followNone: 'No one is on a home plan yet. Send one from the Room tab while a patient is with you.', dosesWeek: '{a} of {b} doses this week', ended: 'Plan ended',
+    noReadings: 'No readings yet', loadErr: 'Couldn’t load follow-ups.', retry: 'Try again',
     st_booked: 'Not here yet', st_coming: 'On the way', st_here_claimed: 'Says arrived', st_checked_in: 'Here', st_with_doctor: 'With you', st_done: 'Done', st_no_show: 'No-show', st_cancelled: 'Cancelled', st_late: 'Late',
   },
   ar: {
@@ -32,6 +42,13 @@ const TEXT = {
     finishNext: 'خلّص · نادي اللي بعده', callNext: 'نادي المريض اللي بعده', finishLast: 'خلّص الكشف',
     callSec: 'نادي السكرتيرة', secComing: 'السكرتيرة جاية…', secCalled: 'السكرتيرة اتنادت', phoneDesk: 'كلّم المكتب',
     seen: 'اتكشف', waiting: 'مستني', doneBy: 'تخلص حوالي', upNext: 'اللي بعده', allergyShort: 'حساسية',
+    tabRoom: 'الأوضة', tabLine: 'الدور', tabFollow: 'المتابعة',
+    plan: 'خطة البيت', planSub: 'تذكير يومي على موبايل {name}. بيعلّم كل جرعة ويسجّل كل قياس.', track: 'يقيس كل يوم', meds: 'أدوية',
+    medName: 'الدوا', dosePh: 'الجرعة', add: 'ضيف', at: 'الساعة', forDays: 'لمدة', days: '{n} يوم', sendPlan: 'ابعت لموبايل {name}', sending: 'بيتبعت…',
+    planSent: 'الخطة اتبعتت لـ {name}', notOnApp: '{name} مش على أبلكيشن دورك لسه، فمينفعش نبعت خطة البيت.',
+    follow: 'المتابعة', followSub: 'المرضى اللي معاهم خطة منك: قياساتهم والجرعات اللي خدوها الأسبوع ده.',
+    followNone: 'مفيش حد على خطة بيت لسه. ابعت خطة من تاب الأوضة والمريض معاك.', dosesWeek: '{a} من {b} جرعة الأسبوع ده', ended: 'الخطة خلصت',
+    noReadings: 'مفيش قياسات لسه', loadErr: 'مقدرناش نحمّل المتابعة.', retry: 'جرّب تاني',
     st_booked: 'لسه موصلش', st_coming: 'في الطريق', st_here_claimed: 'بيقول وصل', st_checked_in: 'موجود', st_with_doctor: 'معاك', st_done: 'خلص', st_no_show: 'مجاش', st_cancelled: 'اتلغى', st_late: 'متأخر',
   },
 } as const;
@@ -71,6 +88,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   const { send, flash } = useCommand(i.lang);
   const [lateOpen, setLateOpen] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [tab, setTab] = useState<DocTab>('room');
   useEffect(() => {
     if (!locked) return;
     const t = setTimeout(() => setLocked(false), 2000);
@@ -83,8 +101,9 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         <div className="dk lt ap dk-screen" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
-          <div className="screen-scroll">{body}</div>
+          <div className="screen-scroll" key={tab}>{body}</div>
           {footer}
+          {s && <DocTabs tab={tab} go={setTab} waiting={s.order.length} tx={tx} />}
         </div>
       </Device>
     </div>
@@ -136,6 +155,8 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
       </header>
       {account && <div className="row" style={{ gap: 8, justifyContent: 'flex-end', marginTop: -4 }}>{account}</div>}
 
+      {tab === 'room' && (
+        <>
       {!inClinic ? (
         <section className="board">
           <div className="board-head" style={{ color: s.doctorStatus.status === 'late' ? 'var(--coral-text)' : 'var(--amber-text)' }}>
@@ -229,6 +250,11 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         <a className="btn btn-lg btn-ghost" style={{ fontSize: 14.5 }} href={`tel:${s.clinic.deskPhone}`}><Icon name="phone" size={18} />{tx('phoneDesk')}</a>
       </div>
 
+          {cur && <HomePlan s={s} e={cur} tx={tx} />}
+        </>
+      )}
+      {tab === 'line' && (
+        <>
       <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         {[[tx('seen'), String(s.seen)], [tx('waiting'), String(s.order.length)], [tx('doneBy'), i.clock(now + totalLeft * 60_000, tz)]].map(([k, v], n) => (
           <div key={k} className="board-cell" style={{ padding: '10px 12px', borderInlineStart: n ? '1px solid var(--border)' : undefined }}>
@@ -241,7 +267,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
       <section className="board">
         <div className="board-head"><span className="grow">{tx('upNext')}</span><span className="num" style={{ color: 'var(--muted)' }}>{s.order.length}</span></div>
         {s.order.length === 0 && <p style={{ color: 'var(--muted)', margin: 0, padding: 16 }}>{tx('nobody')}</p>}
-        {s.order.slice(0, 6).map((id, n) => {
+        {s.order.slice(0, 50).map((id, n) => {
           const e = s.entries[id];
           if (!e) return null;
           const hh = healthOf(s, e);
@@ -265,7 +291,241 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           );
         })}
       </section>
+        </>
+      )}
+      {tab === 'follow' && <FollowUps s={s} tx={tx} />}
     </div>,
-    footer,
+    tab === 'follow' ? undefined : footer,
+  );
+};
+
+// ---------------------------------------------------------------- tabs
+
+type DocTab = 'room' | 'line' | 'follow';
+const DocTabs = ({ tab, go, waiting, tx }: { tab: DocTab; go: (t: DocTab) => void; waiting: number; tx: Tx }) => (
+  <nav className="dk-tabbar" aria-label="Doctor">
+    {([['room', tx('tabRoom'), 'door'], ['line', tx('tabLine'), 'family'], ['follow', tx('tabFollow'), 'chart']] as const).map(([id, label, icon]) => (
+      <button key={id} className="dk-tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
+        <span style={{ position: 'relative', display: 'flex' }}>
+          <Icon name={icon} size={24} weight={tab === id ? 'fill' : 'regular'} />
+          {id === 'line' && waiting > 0 && (
+            <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -12, background: 'var(--mint)', color: 'var(--on-fill)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, padding: '0 4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{waiting}</span>
+          )}
+        </span>
+        {label}
+      </button>
+    ))}
+  </nav>
+);
+
+// ---------------------------------------------------------------- home plan (Room tab)
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PLAN_TIMES: [string, 'sunrise' | 'sun' | 'moon'][] = [['08:00', 'sunrise'], ['14:00', 'sun'], ['20:00', 'moon']];
+
+/** The doctor sends daily measurements and medicines to the patient in the room; they arrive as phone reminders. */
+const HomePlan = ({ s, e, tx }: { s: ClinicState; e: Entry; tx: Tx }) => {
+  const i = useT();
+  const hx = useHx();
+  const fmt = useTimeFmt();
+  const [track, setTrack] = useState<VitalKind[]>([]);
+  const [times, setTimes] = useState<string[]>(['08:00']);
+  const [days, setDays] = useState(14);
+  const [meds, setMeds] = useState<{ name: string; dose: string }[]>([]);
+  const [draft, setDraft] = useState({ name: '', dose: '' });
+  const [status, setStatus] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [error, setError] = useState('');
+  useEffect(() => { setTrack([]); setMeds([]); setStatus('idle'); setError(''); }, [e.id]);
+  if (isLocalMode) return null;
+  const first = e.name.split(' ')[0] ?? '';
+  if (!UUID.test(e.patientId)) {
+    return <p className="row" style={{ margin: 0, gap: 8, fontSize: 13, color: 'var(--muted)' }}><Icon name="alert" size={16} />{tx('notOnApp', { name: first })}</p>;
+  }
+  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const count = track.length + meds.length;
+  const send = async () => {
+    if (!count || !times.length) return;
+    setStatus('busy');
+    setError('');
+    try {
+      await api.request('POST', `/api/clinics/${s.clinic.id}/plan`, {
+        entryId: e.id, days,
+        items: [...track.map((vital) => ({ vital, times })), ...meds.map((m) => ({ name: m.name, dose: m.dose || undefined, times }))],
+      });
+      setStatus('sent');
+      setTrack([]);
+      setMeds([]);
+    } catch (err) {
+      setStatus('idle');
+      setError(errorText(err instanceof ApiError ? err.code : 'network', i.lang));
+    }
+  };
+  return (
+    <section className="ap-card col" style={{ gap: 14 }} aria-label={tx('plan')}>
+      <div className="row" style={{ gap: 12 }}>
+        <span className="ap-ico c-blue"><Icon name="calendar" size={20} color="#fff" weight="fill" /></span>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <strong style={{ fontSize: 17, display: 'block' }}>{tx('plan')}</strong>
+          <span style={{ fontSize: 13, color: 'var(--muted)' }}>{tx('planSub', { name: first })}</span>
+        </div>
+      </div>
+
+      <div className="col" style={{ gap: 8 }}>
+        <span className="ap-k">{tx('track')}</span>
+        <div className="ap-chips">
+          {VITALS.map((v) => (
+            <button key={v.kind} className="ap-chipbtn" aria-pressed={track.includes(v.kind)} onClick={() => setTrack(toggle(track, v.kind))}>
+              <Icon name={v.icon} size={16} weight={track.includes(v.kind) ? 'fill' : 'regular'} />{hx(v.kind)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="col" style={{ gap: 8 }}>
+        <span className="ap-k">{tx('meds')}</span>
+        {meds.map((m, n) => (
+          <div key={n} className="row" style={{ gap: 10, padding: '8px 10px', borderRadius: 14, background: 'var(--surface-2)' }}>
+            <span className="ap-ico sm c-orange"><Icon name="pill" size={15} color="#fff" weight="fill" /></span>
+            <span className="grow" dir="auto"><strong>{m.name}</strong>{m.dose ? <span style={{ color: 'var(--muted)' }}> · {m.dose}</span> : null}</span>
+            <button className="btn btn-ghost btn-sm" aria-label={`× ${m.name}`} onClick={() => setMeds(meds.filter((_, k) => k !== n))}><Icon name="x" size={15} /></button>
+          </div>
+        ))}
+        <form className="row" style={{ gap: 8 }} onSubmit={(ev) => { ev.preventDefault(); if (!draft.name.trim()) return; setMeds([...meds, { name: draft.name.trim(), dose: draft.dose.trim() }]); setDraft({ name: '', dose: '' }); }}>
+          <input className="input grow" style={{ minWidth: 0 }} value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} placeholder={tx('medName')} aria-label={tx('medName')} dir="auto" maxLength={80} />
+          <input className="input" style={{ width: 110 }} value={draft.dose} onChange={(ev) => setDraft({ ...draft, dose: ev.target.value })} placeholder={tx('dosePh')} aria-label={tx('dosePh')} dir="auto" maxLength={60} />
+          <button className="btn btn-ghost" type="submit" disabled={!draft.name.trim()} aria-label={tx('add')}><Icon name="plus" size={16} weight="bold" /></button>
+        </form>
+      </div>
+
+      <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>
+        <div className="col" style={{ gap: 8 }}>
+          <span className="ap-k">{tx('at')}</span>
+          <div className="ap-chips">
+            {PLAN_TIMES.map(([t, icon]) => (
+              <button key={t} className="ap-chipbtn soft" aria-pressed={times.includes(t)} onClick={() => setTimes(toggle(times, t).sort())}><Icon name={icon} size={15} weight="fill" /><span className="num">{fmt(t)}</span></button>
+            ))}
+          </div>
+        </div>
+        <div className="col" style={{ gap: 8 }}>
+          <span className="ap-k">{tx('forDays')}</span>
+          <div className="ap-chips">
+            {[7, 14, 30].map((d) => <button key={d} className="ap-chipbtn soft" aria-pressed={days === d} onClick={() => setDays(d)}><span className="num">{tx('days', { n: d })}</span></button>)}
+          </div>
+        </div>
+      </div>
+
+      {error && <p role="alert" style={{ margin: 0, color: 'var(--coral-text)', fontSize: 13.5 }}>{error}</p>}
+      {status === 'sent' && !count ? (
+        <div className="row rise" style={{ gap: 10, padding: 12, borderRadius: 14, background: 'var(--mint-soft)', color: 'var(--mint-ink)', fontWeight: 700 }}>
+          <Icon name="checkCircle" size={20} weight="fill" />{tx('planSent', { name: first })}
+        </div>
+      ) : (
+        <button className="btn btn-primary btn-lg btn-block" disabled={!count || !times.length || status === 'busy'} onClick={() => void send()} aria-busy={status === 'busy'}>
+          <Icon name="send" size={18} weight="fill" />{status === 'busy' ? tx('sending') : tx('sendPlan', { name: first })}
+        </button>
+      )}
+    </section>
+  );
+};
+
+// ---------------------------------------------------------------- follow-up tab
+
+type FollowUp = {
+  patientId: string; name: string; active: boolean;
+  items: { id: string; name: string; dose: string; vital?: VitalKind; times: string[]; until?: string }[];
+  readings: Partial<Record<VitalKind, { value: number; value2?: number; at: number }[]>>;
+  adherence: { taken: number; expected: number };
+};
+
+const FollowUps = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
+  const i = useT();
+  const hx = useHx();
+  const [list, setList] = useState<FollowUp[] | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (isLocalMode) { setList([]); return; }
+    let live = true;
+    setError(false);
+    api.request<{ patients: FollowUp[] }>('GET', `/api/clinics/${s.clinic.id}/followups`)
+      .then((r) => { if (live) setList(r.patients); }, () => { if (live) setError(true); });
+    return () => { live = false; };
+  }, [s.clinic.id, attempt]);
+
+  return (
+    <section className="col" style={{ gap: 12 }}>
+      <div>
+        <h2 className="kicker" style={{ margin: 0 }}>{tx('follow')}</h2>
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>{tx('followSub')}</p>
+      </div>
+      {error && (
+        <div className="state" style={{ padding: '24px 12px' }} role="alert">
+          <span className="state-icon"><Icon name="alert" size={28} /></span>
+          <p>{tx('loadErr')}</p>
+          <button className="btn btn-primary" onClick={() => { setList(null); setAttempt((a) => a + 1); }}>{tx('retry')}</button>
+        </div>
+      )}
+      {!error && list === null && [0, 1].map((n) => <div key={n} className="skel" style={{ height: 150, borderRadius: 22 }} />)}
+      {list && list.length === 0 && (
+        <div className="state" style={{ padding: '24px 12px' }}>
+          <span className="state-icon"><Icon name="chart" size={30} /></span>
+          <p>{tx('followNone')}</p>
+        </div>
+      )}
+      {list?.map((f) => {
+        const pct = f.adherence.expected ? Math.round((f.adherence.taken / f.adherence.expected) * 100) : null;
+        const tone = pct === null ? 'var(--muted)' : pct >= 80 ? '#15803d' : pct >= 50 ? '#8a5300' : '#b4232a';
+        return (
+          <article key={f.patientId + f.name} className="ap-card col" style={{ gap: 12 }}>
+            <div className="row" style={{ gap: 12 }}>
+              <Avatar name={f.name} size={44} tone="mint" />
+              <div className="grow" style={{ minWidth: 0 }}>
+                <strong className="ellipsis" style={{ display: 'block', fontSize: 16 }} dir="auto">{f.name}</strong>
+                <span className="ap-k">{f.active ? tx('dosesWeek', { a: f.adherence.taken, b: f.adherence.expected }) : tx('ended')}</span>
+              </div>
+              {pct !== null && <span className="ap-v" style={{ fontSize: 24, color: tone }}><span className="num">{pct}</span><span className="ap-unit">%</span></span>}
+            </div>
+            {pct !== null && (
+              <div style={{ height: 8, borderRadius: 999, background: 'var(--surface-3)', overflow: 'hidden' }} aria-hidden="true">
+                <div style={{ width: `${pct}%`, height: '100%', background: tone, borderRadius: 999, transition: 'width 900ms var(--spring)' }} />
+              </div>
+            )}
+            <div className="col" style={{ gap: 8 }}>
+              {f.items.map((it) => {
+                const meta = it.vital ? VITALS.find((v) => v.kind === it.vital) : undefined;
+                const rs = it.vital ? f.readings[it.vital] ?? [] : [];
+                const last = rs[rs.length - 1];
+                const reading = last && it.vital ? { id: '', kind: it.vital, value: last.value, value2: last.value2, at: last.at } : undefined;
+                const st = reading ? vitalStatus(reading) : null;
+                return (
+                  <div key={it.id} className="row" style={{ gap: 10 }}>
+                    <span className={`ap-ico sm ${meta?.tone ?? 'c-orange'}`}><Icon name={meta?.icon ?? 'pill'} size={15} color="#fff" weight="fill" /></span>
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <strong className="ellipsis" style={{ display: 'block', fontSize: 14 }} dir="auto">{it.vital ? hx(it.vital) : it.name}{it.dose ? <span style={{ color: 'var(--muted)', fontWeight: 500 }}> · {it.dose}</span> : null}</strong>
+                      {it.vital && (
+                        <span className="row" style={{ gap: 6, fontSize: 12.5, color: 'var(--muted)' }}>
+                          {reading ? <><span className="num" style={{ color: 'var(--text)', fontWeight: 700 }}>{vitalText(reading)} {meta?.unit}</span><span className={`vital-st ${st}`}>{hx(st ?? 'normal')}</span></> : tx('noReadings')}
+                        </span>
+                      )}
+                    </span>
+                    {rs.length > 1 && <MiniTrend values={rs.map((r) => r.value)} />}
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        );
+      })}
+    </section>
+  );
+};
+
+const MiniTrend = ({ values }: { values: number[] }) => {
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+  const pts = values.map((v, n) => `${(n / (values.length - 1)) * 60},${20 - ((v - lo) / span) * 16}`).join(' ');
+  return (
+    <svg className="spark" viewBox="0 0 60 22" style={{ width: 60, height: 22, marginTop: 0 }} aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="var(--mint)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" pathLength={1} vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 };

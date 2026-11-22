@@ -24,6 +24,7 @@ const TEXT = {
     vitalsSub: 'Log readings at home; your doctor can see the trend at your visit.', for: 'For', me: 'Me',
     bp: 'Blood pressure', pulse: 'Heart rate', temp: 'Temperature', sugar: 'Blood sugar', weight: 'Weight', spo2: 'Oxygen',
     morning: 'Morning', noon: 'Afternoon', evening: 'Evening', night: 'Bedtime', todayAt: 'today {t}',
+    log: 'Log', fromDr: 'From {n}', plan: 'Your home plan', planUntil: 'until {d}', measure: 'Measure',
     where: 'Where?', atClinic: 'At the clinic', videoCall: 'Video call', videoHint: 'See the doctor from home. Same fee; the call opens when your turn comes.',
     complaint: 'What are you feeling?', complaintHint: 'Pick all that apply. It tells the doctor how much time to keep for you.', since: 'Since when?',
     estTitle: 'Time with the doctor', estVal: 'about {n} min', docAvg: 'This doctor averages {n} min a visit', visitType: 'Type of visit',
@@ -42,6 +43,7 @@ const TEXT = {
     vitalsSub: 'سجّل قياساتك في البيت، والدكتور يشوف التطور في الكشف.', for: 'لمين', me: 'أنا',
     bp: 'الضغط', pulse: 'النبض', temp: 'الحرارة', sugar: 'السكر', weight: 'الوزن', spo2: 'الأكسجين',
     morning: 'الصبح', noon: 'الضهر', evening: 'بالليل', night: 'قبل النوم', todayAt: 'النهارده {t}',
+    log: 'سجّل', fromDr: 'من {n}', plan: 'خطتك في البيت', planUntil: 'لحد {d}', measure: 'قيس',
     where: 'فين؟', atClinic: 'في العيادة', videoCall: 'مكالمة فيديو', videoHint: 'اكشف من البيت. نفس سعر الكشف، والمكالمة بتفتح لما ييجي دورك.',
     complaint: 'بتشتكي من إيه؟', complaintHint: 'اختار كل اللي عندك. ده بيعرّف الدكتور يحجزلك وقت قد إيه.', since: 'من امتى؟',
     estTitle: 'وقتك مع الدكتور', estVal: 'حوالي {n} دقيقة', docAvg: 'متوسط الكشف عند الدكتور ده {n} دقيقة', visitType: 'نوع الكشف',
@@ -110,12 +112,12 @@ const TONE_COLOR: Record<string, string> = { 'c-red': '#dc2626', 'c-pink': '#db2
 
 export type Save = (run: (m: MeApi) => Promise<{ ok: boolean; error?: string }>, okText?: string) => Promise<{ ok: boolean; error?: string }>;
 
-const VitalForm = ({ kind, people, onSave, onCancel }: { kind: VitalKind; people: string[]; onSave: (r: VitalReading) => void; onCancel: () => void }) => {
+const VitalForm = ({ kind, people, initial, onSave, onCancel }: { kind: VitalKind; people: string[]; initial?: string; onSave: (r: VitalReading) => void; onCancel: () => void }) => {
   const hx = useHx();
   const meta = VITALS.find((v) => v.kind === kind)!;
   const [a, setA] = useState('');
   const [b, setB] = useState('');
-  const [who, setWho] = useState(people[0] ?? '');
+  const [who, setWho] = useState(initial ?? people[0] ?? '');
   const num = (v: string) => Number(v.replace(',', '.'));
   const ok = a !== '' && num(a) >= meta.min && num(a) <= meta.max && (kind !== 'bp' || (b !== '' && num(b) >= 30 && num(b) <= 160));
   return (
@@ -164,7 +166,7 @@ export type Dose = { r: MedReminder; time: string; key: string; state: 'taken' |
 export const todaysDoses = (list: MedReminder[] = [], now = new Date()): Dose[] => {
   const today = dayKey(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  return list.filter((r) => r.active).flatMap((r) => r.times.map((time) => {
+  return list.filter((r) => r.active && (!r.until || r.until >= today) && (!r.from || r.from <= today)).flatMap((r) => r.times.map((time) => {
     const key = `${today}T${time}`;
     const diff = nowMin - minutesOf(time);
     const state: Dose['state'] = r.taken.includes(key) ? 'taken' : diff > 90 ? 'missed' : diff >= -30 ? 'due' : 'upcoming';
@@ -179,16 +181,20 @@ export const toggleTaken = (list: MedReminder[], d: Dose): MedReminder[] =>
 export const DoseRow = ({ d, onToggle, fmt }: { d: Dose; onToggle: () => void; fmt: (t: string) => string }) => {
   const hx = useHx();
   const done = d.state === 'taken';
+  const meta = d.r.vital ? VITALS.find((v) => v.kind === d.r.vital) : undefined;
+  const title = d.r.vital ? hx(d.r.vital) : d.r.name;
   return (
     <div className={`dose dose-${d.state}`}>
       <span className="dose-time num">{fmt(d.time)}</span>
-      <span className="ap-ico sm c-orange"><Icon name="pill" size={15} color="#fff" weight="fill" /></span>
+      <span className={`ap-ico sm ${meta?.tone ?? 'c-orange'}`}><Icon name={meta?.icon ?? 'pill'} size={15} color="#fff" weight="fill" /></span>
       <span className="grow" style={{ minWidth: 0 }}>
-        <strong className="ellipsis" style={{ display: 'block', fontSize: 15 }} dir="auto">{d.r.name}</strong>
-        <span className="ellipsis" style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)' }} dir="auto">{[d.r.dose, d.r.forName].filter(Boolean).join(' · ') || hx(d.state === 'missed' ? 'missed' : d.state === 'due' ? 'due' : d.state === 'taken' ? 'taken' : 'upcoming')}</span>
+        <strong className="ellipsis" style={{ display: 'block', fontSize: 15 }} dir="auto">{title}</strong>
+        <span className="ellipsis" style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)' }} dir="auto">
+          {[d.r.dose, d.r.forName, d.r.by ? hx('fromDr', { n: d.r.by }) : ''].filter(Boolean).join(' · ') || hx(d.state === 'missed' ? 'missed' : d.state === 'due' ? 'due' : d.state === 'taken' ? 'taken' : 'upcoming')}
+        </span>
       </span>
-      <button className={`dose-btn${done ? ' on' : ''}`} onClick={onToggle} aria-pressed={done} aria-label={`${hx('take')} ${d.r.name} ${d.time}`}>
-        {done ? <Icon name="check" size={18} weight="bold" /> : hx('take')}
+      <button className={`dose-btn${done ? ' on' : ''}${d.r.vital ? ' log' : ''}`} onClick={onToggle} aria-pressed={done} aria-label={`${d.r.vital ? hx('log') : hx('take')} ${title} ${d.time}`}>
+        {done ? <Icon name="check" size={18} weight="bold" /> : d.r.vital ? hx('log') : hx('take')}
       </button>
     </div>
   );
@@ -258,6 +264,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   const fmt = useTimeFmt();
   const [adding, setAdding] = useState<VitalKind | null>(null);
   const [addingMed, setAddingMed] = useState(false);
+  const [forDose, setForDose] = useState<Dose | null>(null);
   const people = [me.name, ...me.family.map((f) => f.name)];
   const vitals = me.vitals ?? [];
   const reminders = me.reminders ?? [];
@@ -282,7 +289,10 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
         {addingMed && <MedForm people={people} onCancel={() => setAddingMed(false)} onSave={async (r) => { const res = await saveReminders([...reminders, r], hx('saved')); if (res.ok) setAddingMed(false); }} />}
         {doses.length > 0 ? (
           <div className="ap-card" style={{ padding: 6 }}>
-            {doses.map((d) => <DoseRow key={d.key + d.r.id} d={d} fmt={fmt} onToggle={() => void saveReminders(toggleTaken(reminders, d))} />)}
+            {doses.map((d) => <DoseRow key={d.key + d.r.id} d={d} fmt={fmt} onToggle={() => {
+              if (d.r.vital && d.state !== 'taken') { setForDose(d); setAdding(d.r.vital); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); return; }
+              void saveReminders(toggleTaken(reminders, d));
+            }} />)}
           </div>
         ) : !addingMed && (
           <div className="ap-card row" style={{ gap: 14 }}>
@@ -295,10 +305,11 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
           <div className="ap-card" style={{ padding: 0 }}>
             {reminders.map((r, n) => (
               <div key={r.id} className="row" style={{ gap: 12, padding: '12px 14px', borderTop: n ? '1px solid var(--border)' : 'none' }}>
-                <span className="ap-ico sm c-orange"><Icon name="pill" size={15} color="#fff" weight="fill" /></span>
+                <span className={`ap-ico sm ${VITALS.find((v) => v.kind === r.vital)?.tone ?? 'c-orange'}`}><Icon name={VITALS.find((v) => v.kind === r.vital)?.icon ?? 'pill'} size={15} color="#fff" weight="fill" /></span>
                 <span className="grow" style={{ minWidth: 0 }}>
-                  <strong className="ellipsis" style={{ display: 'block' }} dir="auto">{r.name}{r.forName ? ` · ${r.forName.split(' ')[0]}` : ''}</strong>
-                  <span className="num" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{r.times.map(fmt).join(' · ')}</span>
+                  <strong className="ellipsis" style={{ display: 'block' }} dir="auto">{r.vital ? hx(r.vital) : r.name}{r.forName ? ` · ${r.forName.split(' ')[0]}` : ''}</strong>
+                  <span className="num" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{r.times.map(fmt).join(' · ')}{r.until ? ` · ${hx('planUntil', { d: r.until.slice(5).split('-').reverse().join('/') })}` : ''}</span>
+                  {r.by && <span className="pill pill-blue row" style={{ gap: 4, marginTop: 4, width: 'fit-content' }}><Icon name="stetho" size={12} weight="fill" />{hx('fromDr', { n: r.by })}</span>}
                 </span>
                 <button className="btn btn-danger btn-sm" onClick={() => void saveReminders(reminders.filter((x) => x.id !== r.id))} aria-label={`${hx('remove')} ${r.name}`}><Icon name="trash" size={16} /></button>
               </div>
@@ -311,9 +322,11 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
         <h2 className="kicker" style={{ margin: 0 }}>{hx('vitals')}</h2>
         <p style={{ margin: '-4px 0 2px', fontSize: 13, color: 'var(--muted)' }}>{hx('vitalsSub')}</p>
         {adding && (
-          <VitalForm kind={adding} people={people} onCancel={() => setAdding(null)} onSave={async (r) => {
-            const res = await save((m) => m.update({ vitals: [...vitals, r].slice(-300) }), hx('saved'));
-            if (res.ok) setAdding(null);
+          <VitalForm kind={adding} people={people} initial={forDose?.r.forName} onCancel={() => { setAdding(null); setForDose(null); }} onSave={async (r) => {
+            const reading = r;
+            const nextReminders = forDose && forDose.r.vital === r.kind ? toggleTaken(reminders, forDose) : undefined;
+            const res = await save((m) => m.update(nextReminders ? { vitals: [...vitals, reading].slice(-300), reminders: nextReminders } : { vitals: [...vitals, reading].slice(-300) }), hx('saved'));
+            if (res.ok) { setAdding(null); setForDose(null); }
           }} />
         )}
         <div className="vital-grid">

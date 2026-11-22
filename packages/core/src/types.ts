@@ -93,6 +93,14 @@ export interface MedReminder {
   /** Doses marked taken, as "YYYY-MM-DDTHH:MM" keys (latest 60). */
   taken: string[];
   active: boolean;
+  /** A daily measurement to log instead of a medicine (e.g. blood pressure every morning). */
+  vital?: VitalKind;
+  /** Set when a doctor sent this as part of a home plan: who, which clinic, and the dates it runs. */
+  by?: string;
+  byClinic?: string;
+  from?: string; // YYYY-MM-DD
+  until?: string; // YYYY-MM-DD, last day
+  sentAt?: number; // epoch ms the doctor sent it; earlier doses that day don't count
 }
 
 /** Where the visit happens. Video visits wait in the same line; the call opens when it's their turn. */

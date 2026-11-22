@@ -712,3 +712,6 @@ a.ap-hero { text-decoration: none; }
 .ap-pick { background: var(--surface); box-shadow: var(--card-shadow); min-height: 64px; font-size: 16px; }
 .ap .desk-main { background: transparent; }
 .desk-main > * { flex-shrink: 0; } /* the column scrolls; cards never squash */
+
+.dose-btn.log { background: #2563eb; }
+.dose-btn.log.on { background: #16a34a; }

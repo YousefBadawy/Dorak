@@ -131,6 +131,13 @@ const profiles = (db: Db) => ({
       visits: visits.map(toVisit),
     };
   },
+  /** Patients with at least one home-plan item from this clinic (for the doctor's follow-up list). */
+  withPlansFrom: async (clinicId: string) =>
+    db.query<{ id: string; name: string; vitals: Profile['vitals'] | null; reminders: Profile['reminders'] | null }>(
+      `SELECT u.id, u.name, p.vitals, p.reminders FROM patient_profiles p JOIN users u ON u.id = p.user_id
+       WHERE u.deleted_at IS NULL AND p.reminders @> $1::jsonb ORDER BY p.updated_at DESC LIMIT 200`,
+      [json([{ byClinic: clinicId }])],
+    ),
   /** Update only the fields present in the patch; `null`-ish clears optional ones. */
   patch: async (userId: string, p: ProfilePatch) => {
     if (p.name !== undefined) await db.query('UPDATE users SET name = $2 WHERE id = $1', [userId, p.name.trim().slice(0, 80)]);

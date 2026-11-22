@@ -23,6 +23,12 @@ const reminder = z.object({
   forName: str(80).optional(),
   taken: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)).max(60),
   active: z.boolean(),
+  vital: z.enum(['bp', 'pulse', 'temp', 'sugar', 'weight', 'spo2']).optional(),
+  by: str(80).optional(),
+  byClinic: str(64).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  sentAt: z.number().int().min(0).optional(),
 }).strict();
 
 const profilePatch = z
@@ -85,6 +91,16 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const patch = parse(profilePatch, req.body);
     // nulls clear a field; the repository treats undefined as "clear" for present keys
     const clean = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? undefined]));
+    if (patch.reminders) {
+      // Only a doctor can put an item on a home plan: keep the plan fields of items the server already
+      // holds, and drop them from anything new the app sends (the patient still edits, ticks or removes).
+      const before = new Map(((await repos.profiles.load(user.id, 0))?.reminders ?? []).map((r) => [r.id, r]));
+      clean.reminders = patch.reminders.map((r) => {
+        const { by: _b, byClinic: _c, from: _f, until: _u, sentAt: _s, ...own } = r;
+        const old = before.get(r.id);
+        return old?.byClinic ? { ...own, by: old.by, byClinic: old.byClinic, from: old.from, until: old.until, sentAt: old.sentAt, vital: old.vital } : own;
+      });
+    }
     await repos.profiles.patch(user.id, clean);
     return { ok: true, profile: await repos.profiles.load(user.id) };
   });

@@ -318,6 +318,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
         {nextDose ? (
           <div className="ap-card" style={{ padding: 6 }}>
             <DoseRow d={nextDose} fmt={fmt} onToggle={() => {
+              if (nextDose.r.vital && nextDose.state !== 'taken') { go('health'); return; }
               const list = toggleTaken(reminders, nextDose);
               void save((m) => m.update({ reminders: list })).then((r) => { if (r.ok) void scheduleReminders(list, i.lang); });
             }} />

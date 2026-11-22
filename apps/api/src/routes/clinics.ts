@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, clinicPulse, liveStatus, rangesFor, viewFor, type Command } from '@dorak/core';
+import { addDays, clinicPulse, dayKey, liveStatus, rangesFor, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { randomBytes } from 'node:crypto';
+import { isUuid } from '../db/repos';
 import type { ClinicRecord } from '../db/repos';
 import { authorize, commandSchema } from '../commands';
 import { HttpError, optionalUser, parse, requireUser, roleAt, type AppCtx } from '../http';
@@ -82,6 +84,107 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     if ('error' in auth) throw new HttpError(auth.error, auth.error === 'forbidden' ? 403 : 400);
     const r = await evenings.dispatch(p.id, day, auth.cmd, { kind: role === 'desk' && user.isAdmin ? 'admin' : role, userId: user.id });
     return { ok: r.ok, error: r.error, entryId: r.entryId, version: r.state.version, day };
+  });
+
+  /** The doctor (or the desk) of this clinic, or an admin. */
+  const requireClinician = async (req: Parameters<typeof requireUser>[1], clinicId: string) => {
+    const user = await requireUser(ctx, req);
+    const role = await roleAt(repos, user, clinicId);
+    if (role !== 'doctor' && role !== 'desk') throw new HttpError('forbidden', 403);
+    return { user, role };
+  };
+
+  const planBody = z.object({
+    entryId: z.string().min(1).max(64),
+    day: z.union([z.literal('current'), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
+    days: z.number().int().min(1).max(90),
+    items: z.array(z.object({
+      name: z.string().trim().max(80).optional(),
+      dose: z.string().trim().max(60).optional(),
+      vital: z.enum(['bp', 'pulse', 'temp', 'sugar', 'weight', 'spo2']).optional(),
+      times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(6),
+    }).refine((x) => !!x.vital || !!x.name, 'name_or_vital')).min(1).max(12),
+  }).strict();
+  const VITAL_EN: Record<VitalKind, string> = { bp: 'Blood pressure', pulse: 'Heart rate', temp: 'Temperature', sugar: 'Blood sugar', weight: 'Weight', spo2: 'Oxygen' };
+
+  /** A doctor sends a home plan (medicines and daily measurements) to the patient being seen. */
+  app.post('/api/clinics/:id/plan', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    await requireClinician(req, id);
+    const body = parse(planBody, req.body);
+    const day = await resolveDay(id, body.day ?? 'current');
+    const state = await evenings.get(id, day, { allowPast: true });
+    const e = state.entries[body.entryId];
+    if (!e) throw new HttpError('entry_not_found', 404);
+    if (!isUuid(e.patientId)) throw new HttpError('patient_not_on_app', 400);
+    const profile = await repos.profiles.load(e.patientId, 0);
+    if (!profile) throw new HttpError('patient_not_found', 404);
+    const today = dayKey(ctx.now(), state.settings.timeZone);
+    const forName = profile.name === e.name ? undefined : e.name;
+    const added: MedReminder[] = body.items.map((it) => ({
+      id: `pl${randomBytes(6).toString('hex')}`,
+      name: it.vital ? VITAL_EN[it.vital] : it.name!,
+      dose: it.dose ?? '',
+      times: [...new Set(it.times)].sort(),
+      forName,
+      taken: [],
+      active: true,
+      vital: it.vital,
+      by: state.doctor.name,
+      byClinic: id,
+      from: today,
+      until: addDays(today, body.days - 1),
+      sentAt: ctx.now(),
+    }));
+    await repos.profiles.patch(e.patientId, { reminders: [...(profile.reminders ?? []), ...added].slice(-30) });
+    return { ok: true, added: added.length };
+  });
+
+  /** Patients on a home plan from this clinic: what they track, their latest readings, and doses taken this week. */
+  app.get('/api/clinics/:id/followups', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    await requireClinician(req, id);
+    const c = await repos.clinics.byId(id);
+    const tz = c?.settings.timeZone ?? 'Africa/Cairo';
+    const now = ctx.now();
+    const today = dayKey(now, tz);
+    const hm = (at: number) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(at);
+    const nowHm = hm(now);
+    const rows = await repos.profiles.withPlansFrom(id);
+    const patients = rows.flatMap((row) => {
+      const plan = (row.reminders ?? []).filter((r) => r.byClinic === id);
+      const people = [...new Set(plan.map((r) => r.forName ?? ''))];
+      return people.map((who) => {
+        const items = plan.filter((r) => (r.forName ?? '') === who);
+        let expected = 0;
+        let taken = 0;
+        for (const r of items) {
+          const sentHm = r.sentAt ? hm(r.sentAt) : '00:00';
+          for (let d = 6; d >= 0; d--) {
+            const day = addDays(today, -d);
+            if ((r.from && day < r.from) || (r.until && day > r.until)) continue;
+            for (const t of r.times) {
+              if (day === today && t > nowHm) continue;
+              if (day === r.from && t < sentHm) continue; // before the plan existed
+              expected++;
+              if (r.taken.includes(`${day}T${t}`)) taken++;
+            }
+          }
+        }
+        const kinds = [...new Set(items.flatMap((r) => (r.vital ? [r.vital] : [])))];
+        const readings = Object.fromEntries(kinds.map((k) => [k,
+          (row.vitals ?? []).filter((v) => v.kind === k && (v.forName ?? '') === who).slice(-7).map((v) => ({ value: v.value, value2: v.value2, at: v.at }))]));
+        return {
+          patientId: row.id,
+          name: who || row.name,
+          items: items.map((r) => ({ id: r.id, name: r.name, dose: r.dose, vital: r.vital, times: r.times, until: r.until })),
+          readings,
+          adherence: { taken, expected },
+          active: items.some((r) => !r.until || r.until >= today),
+        };
+      });
+    });
+    return { ok: true, patients };
   });
 
   /** Public live link from the WhatsApp message: one booking's place in line, no names of others. */
