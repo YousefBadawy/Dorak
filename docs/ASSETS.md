@@ -6,7 +6,8 @@ replaces a drawing automatically; nothing breaks when a file is missing.
 | Drawing (bundled) | Replace with | Where it shows | Suggested size |
 |---|---|---|---|
 | `apps/web/public/art/home.svg` (heart with heartbeat) | `art/home.png` | Patient home, beside "How are you feeling today?" | 600 × 600, transparent |
-| `apps/web/public/art/health.svg` (DNA helix) | `art/health.png` | Health tab, beside "Health Status" | 600 × 600, transparent |
+| `apps/web/public/art/lungs.svg` (lungs with airways) | `art/lungs.png` | Health tab, behind the three frosted reading cards | 700 × 700, transparent |
+| `apps/web/public/art/health.svg` (glass DNA helix) | — | Kept for marketing and store screenshots | — |
 | `apps/web/public/doctors/doctor.svg` (illustrated doctor) | a photo, set in Admin → clinic → Doctor photo (`/doctors/<name>.jpg` or an https URL) | Doctor cards when the doctor has no photo | 800 × 1000, face near the top |
 
 The sign-in screen uses a drawn silk ribbon (`SilkWave` in `apps/web/src/lib/ui.tsx`) instead of a picture.

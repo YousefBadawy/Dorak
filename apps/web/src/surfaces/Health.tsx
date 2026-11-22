@@ -26,6 +26,7 @@ const TEXT = {
     morning: 'Morning', noon: 'Afternoon', evening: 'Evening', night: 'Bedtime', todayAt: 'today {t}',
     titleA: 'Health', titleB: 'Status', feelA: 'How are you', feelB: 'feeling today?', bpChart: 'Your blood pressure', bpSub: 'Last {n} readings · upper and lower',
     log: 'Log', fromDr: 'From {n}', plan: 'Your home plan', planUntil: 'until {d}', measure: 'Measure',
+    week: 'This week', weekSub: 'of doses taken', tapLog: 'Tap to log', review: 'Review',
     where: 'Where?', atClinic: 'At the clinic', videoCall: 'Video call', videoHint: 'See the doctor from home. Same fee; the call opens when your turn comes.',
     complaint: 'What are you feeling?', complaintHint: 'Pick all that apply. It tells the doctor how much time to keep for you.', since: 'Since when?',
     estTitle: 'Time with the doctor', estVal: 'about {n} min', docAvg: 'This doctor averages {n} min a visit', visitType: 'Type of visit',
@@ -46,6 +47,7 @@ const TEXT = {
     morning: 'الصبح', noon: 'الضهر', evening: 'بالليل', night: 'قبل النوم', todayAt: 'النهارده {t}',
     titleA: 'حالتك', titleB: 'الصحية', feelA: 'عامل إيه', feelB: 'النهارده؟', bpChart: 'ضغطك', bpSub: 'آخر {n} قياسات · العالي والواطي',
     log: 'سجّل', fromDr: 'من {n}', plan: 'خطتك في البيت', planUntil: 'لحد {d}', measure: 'قيس',
+    week: 'الأسبوع ده', weekSub: 'من الجرعات اتاخدت', tapLog: 'دوس وسجّل', review: 'متابعة',
     where: 'فين؟', atClinic: 'في العيادة', videoCall: 'مكالمة فيديو', videoHint: 'اكشف من البيت. نفس سعر الكشف، والمكالمة بتفتح لما ييجي دورك.',
     complaint: 'بتشتكي من إيه؟', complaintHint: 'اختار كل اللي عندك. ده بيعرّف الدكتور يحجزلك وقت قد إيه.', since: 'من امتى؟',
     estTitle: 'وقتك مع الدكتور', estVal: 'حوالي {n} دقيقة', docAvg: 'متوسط الكشف عند الدكتور ده {n} دقيقة', visitType: 'نوع الكشف',
@@ -279,10 +281,10 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
 
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
-      <header className="ap-large ap-art-wrap">
-        <Art name="health.png" className="ap-art" />
-        <div className="grow"><h1 className="ap-title ap-title-xl">{hx('titleA')}<br /><b>{hx('titleB')}</b></h1></div>
+      <header className="ap-large">
+        <h1 className="ap-title ap-title-xl">{hx('titleA')} <b>{hx('titleB')}</b></h1>
       </header>
+      <HealthStage vitals={vitals} onLog={(k) => { setAdding(k); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); }} />
 
       <section className="col" style={{ gap: 10 }} id="meds">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -304,6 +306,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
           </div>
         )}
         <p className="row" style={{ margin: 0, gap: 6, fontSize: 12.5, color: 'var(--muted)' }}><Icon name="bell" size={14} />{remindersSupported() ? hx('remindHint') : hx('webHint')}</p>
+        {reminders.length > 0 && <WeekDoses reminders={reminders} />}
         {reminders.length > 0 && (
           <div className="ap-card" style={{ padding: 0 }}>
             {reminders.map((r, n) => (
@@ -366,6 +369,97 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   );
 };
 
+/** A soft line through the latest values (a gentle placeholder wave when there are none yet). */
+const Wave = ({ values }: { values: number[] }) => {
+  const W = 120, H = 34;
+  const vs = values.length >= 2 ? values : [3, 5, 4, 6, 4, 5, 3, 5];
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const pts = vs.map((v, n) => [(n / (vs.length - 1)) * W, H - 4 - ((v - lo) / span) * (H - 8)] as const);
+  const d = pts.map(([x, y], n) => {
+    if (n === 0) return `M${x.toFixed(1)} ${y.toFixed(1)}`;
+    const [px, py] = pts[n - 1]!;
+    const mx = (px + x) / 2;
+    return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(' ');
+  return (
+    <svg className={`hx-wave${values.length >= 2 ? '' : ' ghost'}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+/** The top of the Health tab: the lungs drawing with three frosted reading cards floating over it. */
+const HealthStage = ({ vitals, onLog }: { vitals: VitalReading[]; onLog: (k: VitalKind) => void }) => {
+  const hx = useHx();
+  const kinds: VitalKind[] = ['spo2', 'pulse', 'bp'];
+  return (
+    <div className="hx-stage">
+      <Art name="lungs.png" className="hx-lungs" />
+      {kinds.map((k, n) => {
+        const mine = vitals.filter((r) => r.kind === k && !r.forName);
+        const last = mine[mine.length - 1];
+        const meta = VITALS.find((v) => v.kind === k)!;
+        return (
+          <button key={k} className={`hx-glass hx-g${n} tap`} onClick={() => onLog(k)} aria-label={`${hx('addReading')}: ${hx(k)}`}>
+            <span className="row" style={{ gap: 8 }}>
+              <span className="hx-ico"><Icon name={meta.icon} size={15} weight="bold" /></span>
+              <span className="hx-k">{hx(k)}</span>
+            </span>
+            <span className="hx-v num">{last ? vitalText(last) : '—'}<small>{last ? meta.unit : hx('tapLog')}</small></span>
+            <Wave values={mine.slice(-8).map((r) => r.value)} />
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+/** Doses taken over the last 7 days as bars, today in blue, with the week's share on top. */
+const WeekDoses = ({ reminders }: { reminders: MedReminder[] }) => {
+  const i = useT();
+  const hx = useHx();
+  const now = new Date();
+  const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const days = Array.from({ length: 7 }, (_, n) => {
+    const d = new Date(now);
+    d.setDate(now.getDate() - (6 - n));
+    const key = dayKey(d);
+    let expected = 0, taken = 0;
+    for (const r of reminders) {
+      if (!r.active || (r.from && key < r.from) || (r.until && key > r.until)) continue;
+      for (const t of r.times) {
+        if (n === 6 && t > nowHm) continue;
+        expected++;
+        if (r.taken.includes(`${key}T${t}`)) taken++;
+      }
+    }
+    return { d, expected, taken };
+  });
+  const exp = days.reduce((s, x) => s + x.expected, 0);
+  const got = days.reduce((s, x) => s + x.taken, 0);
+  const pct = exp ? Math.round((got / exp) * 100) : 0;
+  return (
+    <div className="ap-card week-card">
+      <div className="row" style={{ gap: 10 }}>
+        <span className="hx-ico solid"><Icon name="chart" size={16} weight="bold" /></span>
+        <span className="grow" style={{ minWidth: 0 }}>
+          <span className="ap-k" style={{ display: 'block', fontSize: 12.5 }}>{hx('week')}</span>
+          <strong className="num" style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{pct}%</strong>
+          <span className="ap-k" style={{ fontSize: 12.5 }}> {hx('weekSub')}</span>
+        </span>
+      </div>
+      <div className="week-bars" role="img" aria-label={`${hx('week')}: ${pct}%`}>
+        {days.map((x, n) => (
+          <span key={n} className={`week-col${n === 6 ? ' today' : ''}`}>
+            <span className="week-bar"><span style={{ height: `${x.expected ? Math.max(8, (x.taken / x.expected) * 100) : 8}%`, animationDelay: `${n * 50}ms` }} /></span>
+            <span className="week-day">{x.d.toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'narrow' })}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 /** Blood pressure as floating bars (lower to upper) for the latest readings, with the normal band marked. */
 const BpChart = ({ readings }: { readings: VitalReading[] }) => {
   const i = useT();
@@ -382,14 +476,15 @@ const BpChart = ({ readings }: { readings: VitalReading[] }) => {
         <span className="ap-k">{hx('bpSub', { n: last.length })}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H + 22}`} width="100%" role="img" aria-label={last.map(vitalText).join(', ')} style={{ marginTop: 10, overflow: 'visible' }}>
-        <rect x="0" y={y(120)} width={W} height={y(80) - y(120)} rx="8" fill="rgba(37,99,235,0.08)" />
+        <rect x="0" y={y(120)} width={W} height={y(80) - y(120)} rx="8" fill="rgba(36,87,245,0.07)" />
         {last.map((r, n) => {
           const x = n * step + step / 2;
           const top = y(r.value), bottom = y(r.value2 ?? r.value - 30);
           const high = vitalStatus(r) === 'high';
           return (
             <g key={r.id} className="bp-bar" style={{ animationDelay: `${n * 50}ms` }}>
-              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? '#dc2626' : n === last.length - 1 ? '#2468d8' : '#3b82f6'} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
+              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? "#e5484d" : "#2457f5"} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
+              <line x1={x} x2={x} y1={(top + bottom) / 2 - 3} y2={(top + bottom) / 2 + 3} stroke="#fff" strokeWidth={Math.min(12, step * 0.42) - 4} strokeLinecap="round" />
               {n % Math.ceil(last.length / 6) === 0 && (
                 <text x={x} y={H + 18} textAnchor="middle" fontSize="11" fill="#64748b">{new Date(r.at).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'numeric' })}</text>
               )}
