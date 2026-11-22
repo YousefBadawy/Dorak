@@ -110,7 +110,7 @@ const Spark = ({ values, color }: { values: number[]; color: string }) => {
   );
 };
 
-const TONE_COLOR: Record<string, string> = { 'c-red': '#dc2626', 'c-pink': '#db2777', 'c-orange': '#ea580c', 'c-teal': '#0d9488', 'c-blue': '#2563eb', 'c-green': '#16a34a' };
+const TONE_COLOR: Record<string, string> = { 'c-red': '#dc2626', 'c-pink': '#db2777', 'c-orange': '#ea580c', 'c-teal': '#0d9488', 'c-blue': '#3b82f6', 'c-green': '#16a34a' };
 
 export type Save = (run: (m: MeApi) => Promise<{ ok: boolean; error?: string }>, okText?: string) => Promise<{ ok: boolean; error?: string }>;
 
@@ -389,7 +389,7 @@ const BpChart = ({ readings }: { readings: VitalReading[] }) => {
           const high = vitalStatus(r) === 'high';
           return (
             <g key={r.id} className="bp-bar" style={{ animationDelay: `${n * 50}ms` }}>
-              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? '#dc2626' : n === last.length - 1 ? '#1d4ed8' : '#2563eb'} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
+              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? '#dc2626' : n === last.length - 1 ? '#2468d8' : '#3b82f6'} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
               {n % Math.ceil(last.length / 6) === 0 && (
                 <text x={x} y={H + 18} textAnchor="middle" fontSize="11" fill="#64748b">{new Date(r.at).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'numeric' })}</text>
               )}

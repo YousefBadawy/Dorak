@@ -3,7 +3,7 @@ import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
 import { Icon, Logo } from '../lib/ui';
-import { Art } from '../lib/ui';
+import { SilkWave } from '../lib/ui';
 
 /** Full-screen dark page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children }: { children: ReactNode }) => (
@@ -75,9 +75,16 @@ export const Login = () => {
 
   return (
     <AuthShell>
-      <Art name="login.png" className="ap-art-login" />
-      <h1 className="ap-title ap-title-xl" style={{ margin: '8px 0 0' }}>From booking to <b>your turn,</b> all in one place.</h1>
-      <p className="ap-k" style={{ margin: 0, fontSize: 15 }} dir="rtl" lang="ar">من الحجز لحد دورك، في مكان واحد.</p>
+      <h1 className="login-hero">
+        <span className="soft">Book once.</span>
+        <span>Wait at home,</span>
+        <span>not in line.</span>
+      </h1>
+      <SilkWave className="login-silk" />
+      <p className="login-lede">
+        Book your doctor, watch your turn live, and keep your medicines and readings in one place.
+        <span dir="rtl" lang="ar">احجز، وتابع دورك من البيت.</span>
+      </p>
       {step === 'phone' ? (
         <form className="col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="field">
@@ -86,9 +93,12 @@ export const Login = () => {
               value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />
           </label>
           <Err text={error} />
-          <button className="btn btn-ink btn-lg btn-block" disabled={busy || phone.replace(/\D/g, '').length < 8}>
-            {busy ? 'Sending…' : 'Send me a code'} <Icon name="right" size={18} />
-          </button>
+          <div className="cta-pair">
+            <button className="btn btn-ink btn-lg grow" disabled={busy || phone.replace(/\D/g, '').length < 8}>
+              {busy ? 'Sending…' : 'Send me a code'}
+            </button>
+            <button className="cta-arrow" aria-label="Send me a code" tabIndex={-1} disabled={busy || phone.replace(/\D/g, '').length < 8}><Icon name="arrowUpRight" size={20} weight="bold" /></button>
+          </div>
           <p style={{ margin: 0, fontSize: 12.5, color: 'var(--muted)' }}>
             We’ll send a 6-digit code on WhatsApp (or SMS). By continuing you agree to the <a href="#terms" style={{ color: 'var(--mint-ink)' }}>terms</a> and <a href="#privacy" style={{ color: 'var(--mint-ink)' }}>privacy policy</a>.
           </p>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Alarm as PhAlarm, ArrowRight as PhArrowRight, ArrowsClockwise as PhArrowsClockwise, Baby as PhBaby, Bandaids as PhBandaids, Bell as PhBell, Bone as PhBone, Brain as PhBrain, CalendarCheck as PhCalendarCheck, CaretDown as PhCaretDown, CaretLeft as PhCaretLeft, ChartLineUp as PhChartLineUp, ChatCircle as PhChatCircle, Check as PhCheck, CheckCircle as PhCheckCircle, Clock as PhClock, ClockCounterClockwise as PhClockCounterClockwise, Coins as PhCoins, Door as PhDoor, Drop as PhDrop, Eye as PhEye, FileText as PhFileText, FirstAid as PhFirstAid, Flask as PhFlask, ForkKnife as PhForkKnife, GearSix as PhGearSix, HandHeart as PhHandHeart, Heart as PhHeart, Heartbeat as PhHeartbeat, House as PhHouse, Image as PhImage, Lightning as PhLightning, LinkSimple as PhLinkSimple, MagnifyingGlass as PhMagnifyingGlass, MapPin as PhMapPin, Microphone as PhMicrophone, Moon as PhMoon, NavigationArrow as PhNavigationArrow, PaperPlaneRight as PhPaperPlaneRight, PersonSimpleWalk as PhPersonSimpleWalk, Phone as PhPhone, PhoneDisconnect as PhPhoneDisconnect, Pill as PhPill, Plus as PhPlus, Pulse as PhPulse, Scales as PhScales, ShieldCheck as PhShieldCheck, Sparkle as PhSparkle, Star as PhStar, Stethoscope as PhStethoscope, Sun as PhSun, SunHorizon as PhSunHorizon, Syringe as PhSyringe, Thermometer as PhThermometer, Timer as PhTimer, Tooth as PhTooth, Trash as PhTrash, User as PhUser, UsersThree as PhUsersThree, VideoCamera as PhVideoCamera, Virus as PhVirus, WarningCircle as PhWarningCircle, Wind as PhWind, X as PhX, type Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { Alarm as PhAlarm, ArrowRight as PhArrowRight, ArrowUpRight as PhArrowUpRight, ArrowsClockwise as PhArrowsClockwise, Baby as PhBaby, Bandaids as PhBandaids, Bell as PhBell, Bone as PhBone, Brain as PhBrain, CalendarCheck as PhCalendarCheck, CaretDown as PhCaretDown, CaretLeft as PhCaretLeft, ChartLineUp as PhChartLineUp, ChatCircle as PhChatCircle, Check as PhCheck, CheckCircle as PhCheckCircle, Clock as PhClock, ClockCounterClockwise as PhClockCounterClockwise, Coins as PhCoins, Door as PhDoor, Drop as PhDrop, Eye as PhEye, FileText as PhFileText, FirstAid as PhFirstAid, Flask as PhFlask, ForkKnife as PhForkKnife, GearSix as PhGearSix, HandHeart as PhHandHeart, Heart as PhHeart, Heartbeat as PhHeartbeat, House as PhHouse, Image as PhImage, Lightning as PhLightning, LinkSimple as PhLinkSimple, MagnifyingGlass as PhMagnifyingGlass, MapPin as PhMapPin, Microphone as PhMicrophone, Moon as PhMoon, NavigationArrow as PhNavigationArrow, PaperPlaneRight as PhPaperPlaneRight, PersonSimpleWalk as PhPersonSimpleWalk, Phone as PhPhone, PhoneDisconnect as PhPhoneDisconnect, Pill as PhPill, Plus as PhPlus, Pulse as PhPulse, Scales as PhScales, ShieldCheck as PhShieldCheck, Sparkle as PhSparkle, Star as PhStar, Stethoscope as PhStethoscope, Sun as PhSun, SunHorizon as PhSunHorizon, Syringe as PhSyringe, Thermometer as PhThermometer, Timer as PhTimer, Tooth as PhTooth, Trash as PhTrash, User as PhUser, UsersThree as PhUsersThree, VideoCamera as PhVideoCamera, Virus as PhVirus, WarningCircle as PhWarningCircle, Wind as PhWind, X as PhX, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { REASONS, type Entry, type Reason } from '@dorak/core';
 
 // ---------------------------------------------------------------- icons (Phosphor, one family everywhere)
@@ -16,6 +16,7 @@ const ICONS = {
   plus: PhPlus,
   back: PhCaretLeft,
   right: PhArrowRight,
+  arrowUpRight: PhArrowUpRight,
   clock: PhClock,
   pin: PhMapPin,
   nav: PhNavigationArrow,
@@ -176,6 +177,39 @@ export const minutesAgo = (at: number, now: number) => {
  * A picture slot for licensed artwork shipped in apps/web/public/art/ (e.g. art/health.png).
  * Shows nothing until the file exists, so the layout never depends on it.
  */
+/** A glowing silk ribbon: many thin strands that twist, with a soft blur behind (decoration only). */
+export const SilkWave = ({ className }: { className?: string }) => {
+  const strands = Array.from({ length: 16 }, (_, k) => {
+    const t = k / 15;
+    const a = 70 - t * 26, b = 30 + t * 62, c = 118 - t * 70, d = 40 + t * 18;
+    return `M-20 ${a} C 90 ${b}, 170 ${c}, 260 ${70 - t * 10} S 360 ${d}, 400 ${30 + t * 8}`;
+  });
+  return (
+    <svg className={`silk ${className ?? ''}`} viewBox="0 0 380 150" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="silk-g" x1="0" x2="1">
+          <stop offset="0" stopColor="#5eead4" stopOpacity="0.2" />
+          <stop offset="0.35" stopColor="#38bdf8" />
+          <stop offset="0.65" stopColor="#818cf8" />
+          <stop offset="1" stopColor="#3b82f6" stopOpacity="0.35" />
+        </linearGradient>
+        <filter id="silk-blur" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="10" /></filter>
+      </defs>
+      <g className="silk-glow" filter="url(#silk-blur)" opacity="0.55">
+        {strands.filter((_, k) => k % 3 === 0).map((dd, k) => <path key={k} d={dd} stroke="url(#silk-g)" strokeWidth="14" fill="none" />)}
+      </g>
+      <g className="silk-strands">
+        {strands.map((dd, k) => <path key={k} d={dd} stroke="url(#silk-g)" strokeWidth="1.3" fill="none" opacity={0.35 + 0.6 * Math.sin((k / 15) * Math.PI)} />)}
+      </g>
+    </svg>
+  );
+};
+
 export const Art = ({ name, className, alt = '' }: { name: string; className?: string; alt?: string }) => (
-  <img src={`${import.meta.env.BASE_URL}art/${name}`} alt={alt} className={className} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+  // A licensed picture (art/<name>.png) wins; otherwise the bundled drawing (art/<name>.svg) is shown.
+  <img src={`${import.meta.env.BASE_URL}art/${name}`} alt={alt} className={className} loading="lazy" onError={(e) => {
+    const img = e.currentTarget;
+    if (img.src.endsWith('.png')) img.src = img.src.replace(/\.png$/, '.svg');
+    else img.style.display = 'none';
+  }} />
 );

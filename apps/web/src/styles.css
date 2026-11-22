@@ -858,3 +858,71 @@ a.ap-hero { text-decoration: none; }
 .ap-art-login { width: 100%; max-height: 340px; object-fit: contain; animation: ap-pop-in 700ms var(--spring) backwards; }
 @keyframes ap-float { to { transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) { .ap-art { animation: none; } }
+
+/* ---------------------------------------------------------------- lighter, airier blue */
+.dk.ap {
+  --bg: #f2f7ff;
+  --surface-2: #f5f9ff;
+  --surface-3: #e8f0fc;
+  --mint: #3b82f6;
+  --mint-ink: #2468d8;
+  --mint-soft: #e8f1ff;
+  --ring-a: #93c5fd;
+  --ring-b: #3b82f6;
+  --ring-track: #e3ecf9;
+  --card-shadow: 0 1px 2px rgba(37, 99, 235, 0.05), 0 12px 32px rgba(59, 130, 246, 0.09);
+  background:
+    radial-gradient(60% 40% at 100% 0%, rgba(147, 197, 253, 0.35), transparent 70%),
+    radial-gradient(50% 35% at 0% 30%, rgba(186, 230, 253, 0.4), transparent 70%),
+    linear-gradient(180deg, #f5f9ff 0%, #eaf2fe 100%);
+  background-attachment: local;
+}
+.ap .btn-primary, .ap .btn-mint { background: #3b82f6; box-shadow: 0 12px 24px -12px rgba(59, 130, 246, 0.7); }
+.ap .btn-primary:hover, .ap .btn-mint:hover { background: #2f74e6; }
+.ap .dose-btn { background: #3b82f6; }
+.ap .dose-btn.log { background: #0b1220; }
+.pt-app .ap-ico svg { color: #3b82f6 !important; }
+.pt-app > .dk-tabbar .dk-tab[aria-current='page'] > span:first-child { background: #3b82f6; box-shadow: 0 10px 20px -10px rgba(59, 130, 246, 0.85); }
+.ap .state-icon { background: #e8f1ff; color: #3b82f6; }
+.c-blue { background: linear-gradient(135deg, #7ab4ff, #3b82f6); }
+.ap .ap-hero:not(.ap-go) {
+  --ring-a: #dbeafe; --ring-b: #ffffff; --ring-track: rgba(255, 255, 255, 0.28);
+  background: radial-gradient(90% 90% at 100% 0%, rgba(255, 255, 255, 0.3), transparent 55%), linear-gradient(155deg, #6aa9fb 0%, #3b82f6 55%, #2f74e6 100%);
+  box-shadow: 0 24px 44px -22px rgba(59, 130, 246, 0.7);
+}
+.ap-hero-video { background: radial-gradient(90% 80% at 0% 100%, rgba(255, 255, 255, 0.25), transparent 60%), linear-gradient(150deg, #5b9cf9 0%, #3b82f6 60%, #2f6fe0 100%); box-shadow: 0 20px 40px -18px rgba(59, 130, 246, 0.65); }
+.ap-video-now { background: radial-gradient(90% 80% at 100% 0%, rgba(255, 255, 255, 0.25), transparent 60%), linear-gradient(150deg, #5b9cf9, #2f6fe0); }
+.vital-panel { background: radial-gradient(80% 60% at 100% 0%, rgba(255, 255, 255, 0.3), transparent 60%), linear-gradient(160deg, #6aa9fb, #3b82f6); box-shadow: 0 24px 44px -24px rgba(59, 130, 246, 0.7); }
+.glass-tile.now b { color: #2468d8; }
+.doc-card { background: radial-gradient(70% 80% at 100% 20%, rgba(255, 255, 255, 0.3), transparent 60%), linear-gradient(160deg, #7fb6ff 0%, #4b8ef7 55%, #3576e8 100%); }
+
+/* bundled drawing for doctors without a photo */
+.doc-illus { overflow: hidden; justify-content: flex-end; background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.12)); }
+.doc-illus img { width: 82%; display: block; margin-bottom: -2px; }
+.doc-initials { position: absolute; top: 14px; inset-inline-start: 18px; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); color: #2468d8; }
+.ap-art { z-index: 0; opacity: 0.95; width: 38%; max-width: 170px; top: -6px; inset-inline-end: -10px; }
+.ap-art-wrap .ap-title-xl { max-width: 68%; }
+.ap-art-wrap > :not(.ap-art) { position: relative; z-index: 1; }
+.vital .vital-k { overflow-wrap: normal; word-break: normal; hyphens: auto; font-size: 14px; line-height: 1.2; }
+.glass-tile b.num { font-size: clamp(14px, 4.6vw, 20px); }
+header.ap-art-wrap { min-height: 140px; align-items: flex-start; }
+header.ap-art-wrap .ap-art { width: 34%; max-width: 150px; top: -4px; }
+
+/* sign-in: two-tone headline, silk ribbon, pill button with a round arrow */
+.login-hero { margin: 18px 0 0; display: flex; flex-direction: column; font-family: var(--apple); font-weight: 400; font-size: clamp(40px, 12vw, 52px); line-height: 1.02; letter-spacing: -0.045em; color: #0b1220; }
+.login-hero .soft { color: #9aa6b6; }
+.login-hero span { animation: ap-pop-in 700ms var(--spring) backwards; }
+.login-hero span:nth-child(2) { animation-delay: 90ms; }
+.login-hero span:nth-child(3) { animation-delay: 180ms; }
+.login-silk { width: calc(100% + 44px); height: 150px; margin: -6px -22px -10px; overflow: visible; }
+.silk-strands, .silk-glow { transform-origin: 50% 50%; animation: silk-sway 9s ease-in-out infinite alternate; }
+.silk-glow { animation-duration: 11s; }
+@keyframes silk-sway { 0% { transform: translateY(-4px) scaleY(0.92) skewX(-3deg); } 100% { transform: translateY(6px) scaleY(1.08) skewX(3deg); } }
+.login-lede { margin: 0 0 6px auto; max-width: 260px; font-size: 13.5px; line-height: 1.5; color: #556274; display: flex; flex-direction: column; gap: 4px; }
+.login-lede span { color: #7a8697; }
+.cta-pair { display: flex; gap: 8px; align-items: center; }
+.cta-pair .btn { border-radius: 999px; background: #0f2a3d; }
+.cta-arrow { flex: none; width: 56px; height: 56px; border-radius: 999px; display: grid; place-items: center; background: #0f2a3d; color: #fff; }
+[dir='rtl'] .cta-arrow svg { transform: scaleX(-1); }
+@media (prefers-reduced-motion: reduce) { .silk-strands, .silk-glow, .login-hero span { animation: none; } }
+.cta-arrow { border: none; cursor: pointer; } .cta-arrow:disabled { opacity: 0.45; }

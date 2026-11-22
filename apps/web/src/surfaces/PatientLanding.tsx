@@ -30,7 +30,7 @@ const TEXT = {
     specialists: 'Our specialist doctors', perVisitFee: 'per visit', reviews: '{n} reviews', newDoc: 'New', findCare: 'Find care by specialty',
     again: 'Book again', perVisit: '~{n} min per visit', videoToo: 'Video visits', wait: 'min wait', noLine: 'no line', opens: 'next', nextDay: 'next open', noHours: 'no hours',
     in: 'Doctor is in', late: 'Running {n} min late', visits: 'Visits {r}', none: 'No doctor matches that.',
-    noneToday: 'No doctor is seeing patients today.', otherDays: 'Show other days ({n})', clear: 'Clear search', count: '{n} doctors',
+    noneToday: 'No doctor is seeing patients today.', otherDays: 'Show other days ({n})', clear: 'Clear search', count: '{n} doctors', count1: '1 doctor',
   },
   ar: {
     title: 'عايز تكشف عند مين؟', search: 'دكتور أو تخصص أو منطقة', today: 'النهارده', any: 'أي يوم',
@@ -38,7 +38,7 @@ const TEXT = {
     specialists: 'دكاترتنا', perVisitFee: 'سعر الكشف', reviews: '{n} تقييم', newDoc: 'جديد', findCare: 'دوّر حسب التخصص',
     again: 'احجز تاني', perVisit: '~{n} دقيقة للكشف', videoToo: 'كشف أونلاين', wait: 'دقيقة انتظار', noLine: 'مفيش دور', opens: 'أقرب ميعاد', nextDay: 'أقرب يوم', noHours: 'مفيش مواعيد',
     in: 'الدكتور موجود', late: 'متأخر {n} دقيقة', visits: 'الكشف {r}', none: 'مفيش دكتور بالاسم ده.',
-    noneToday: 'مفيش دكاترة بيكشفوا النهارده.', otherDays: 'اعرض باقي الأيام ({n})', clear: 'امسح البحث', count: '{n} دكتور',
+    noneToday: 'مفيش دكاترة بيكشفوا النهارده.', otherDays: 'اعرض باقي الأيام ({n})', clear: 'امسح البحث', count: '{n} دكتور', count1: 'دكتور واحد',
   },
 } as const;
 type Tx = (k: keyof typeof TEXT.en, vars?: Record<string, string | number>) => string;
@@ -174,7 +174,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
         <section className="col" style={{ gap: 10 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2 className="kicker" style={{ margin: 0 }}>{tx('specialists')}</h2>
-            {clinics && <span className="kicker num">{tx('count', { n: shown.length })}</span>}
+            {clinics && <span className="kicker num">{shown.length === 1 ? tx('count1') : tx('count', { n: shown.length })}</span>}
           </div>
           {error && (
             <div className="state" style={{ padding: '28px 12px' }} role="alert">
@@ -238,7 +238,10 @@ const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: 
     <button onClick={onPick} className="doc-card tap" aria-label={`${c.doctor.name}, ${c.doctor.specialty}, ${big} ${small}`}>
       {c.doctor.photo
         ? <img className="doc-photo" src={c.doctor.photo} alt="" loading="lazy" />
-        : <span className="doc-mono" aria-hidden="true">{initials}<Icon name="stetho" size={30} weight="duotone" /></span>}
+        : <span className="doc-mono doc-illus" aria-hidden="true">
+            <img src={`${import.meta.env.BASE_URL}doctors/doctor.svg`} alt="" loading="lazy" />
+            <b className="doc-initials">{initials}</b>
+          </span>}
       <span className="doc-pill"><span className="doc-dot" />{c.doctor.specialty}</span>
       <span className="doc-name" dir="auto">{c.doctor.name}</span>
       <span className="doc-cred" dir="auto">{[c.doctor.credentials, c.area].filter(Boolean).join(' · ')}</span>
@@ -256,7 +259,7 @@ const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: 
         </span>
         <span className={`glass-tile${mint ? ' now' : ''}`}>
           <span className="gt-ico"><Icon name="timer" size={16} /></span>
-          <b className="num">{big}</b>
+          <b className="num" style={String(big).length > 6 ? { fontSize: 15.5 } : undefined}>{big}</b>
           <span>{small}</span>
         </span>
       </span>
