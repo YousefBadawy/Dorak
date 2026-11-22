@@ -3,7 +3,9 @@ import type { Entry, MedReminder, Profile, Reason, VitalKind, VitalReading } fro
 import type { MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { remindersSupported, scheduleReminders } from '../lib/reminders';
-import { Art, Icon, type IconName } from '../lib/ui';
+import { Icon, type IconName } from '../lib/ui';
+import { AnatomyHeart, Segmented } from '../lib/viz';
+import { InsightsCard, TrendsView } from './Insights';
 
 /**
  * The patient's Health tab: home vitals (blood pressure, sugar, ...) with a trend line each, and
@@ -26,12 +28,13 @@ const TEXT = {
     morning: 'Morning', noon: 'Afternoon', evening: 'Evening', night: 'Bedtime', todayAt: 'today {t}',
     titleA: 'Health', titleB: 'Status', feelA: 'How are you', feelB: 'feeling today?', bpChart: 'Your blood pressure', bpSub: 'Last {n} readings · upper and lower',
     log: 'Log', fromDr: 'From {n}', plan: 'Your home plan', planUntil: 'until {d}', measure: 'Measure',
-    week: 'This week', weekSub: 'of doses taken', tapLog: 'Tap to log', review: 'Review',
+    week: 'This week', weekSub: 'of doses taken', tapLog: 'Tap to log', review: 'Review', live: 'Live', trends: 'Trends',
     where: 'Where?', atClinic: 'At the clinic', videoCall: 'Video call', videoHint: 'See the doctor from home. Same fee; the call opens when your turn comes.',
     complaint: 'What are you feeling?', complaintHint: 'Pick all that apply. It tells the doctor how much time to keep for you.', since: 'Since when?',
     estTitle: 'Time with the doctor', estVal: 'about {n} min', docAvg: 'This doctor averages {n} min a visit', visitType: 'Type of visit',
     joinCall: 'Join the video call', joinSoon: 'The call opens when you’re next', ready: 'I’m ready for the call', videoVisit: 'Video visit',
     fromHome: 'From home', callNow: 'Your doctor is waiting on the call', quickBook: 'Book a visit', quickVideo: 'Video visit',
+    hello: 'Hello,', takeCare: 'Take care of yourself today.', quickCheck: 'Health check', quickResults: 'My records', overview: 'Health overview', seeAll: 'See all',
     quickMeds: 'Medicines', quickVitals: 'Vitals', avgVisit: 'Avg visit', perVisit: '{n} min / visit', tab: 'Health',
   },
   ar: {
@@ -47,12 +50,13 @@ const TEXT = {
     morning: 'الصبح', noon: 'الضهر', evening: 'بالليل', night: 'قبل النوم', todayAt: 'النهارده {t}',
     titleA: 'حالتك', titleB: 'الصحية', feelA: 'عامل إيه', feelB: 'النهارده؟', bpChart: 'ضغطك', bpSub: 'آخر {n} قياسات · العالي والواطي',
     log: 'سجّل', fromDr: 'من {n}', plan: 'خطتك في البيت', planUntil: 'لحد {d}', measure: 'قيس',
-    week: 'الأسبوع ده', weekSub: 'من الجرعات اتاخدت', tapLog: 'دوس وسجّل', review: 'متابعة',
+    week: 'الأسبوع ده', weekSub: 'من الجرعات اتاخدت', tapLog: 'دوس وسجّل', review: 'متابعة', live: 'دلوقتي', trends: 'التطور',
     where: 'فين؟', atClinic: 'في العيادة', videoCall: 'مكالمة فيديو', videoHint: 'اكشف من البيت. نفس سعر الكشف، والمكالمة بتفتح لما ييجي دورك.',
     complaint: 'بتشتكي من إيه؟', complaintHint: 'اختار كل اللي عندك. ده بيعرّف الدكتور يحجزلك وقت قد إيه.', since: 'من امتى؟',
     estTitle: 'وقتك مع الدكتور', estVal: 'حوالي {n} دقيقة', docAvg: 'متوسط الكشف عند الدكتور ده {n} دقيقة', visitType: 'نوع الكشف',
     joinCall: 'ادخل مكالمة الفيديو', joinSoon: 'المكالمة هتفتح لما تبقى اللي عليه الدور', ready: 'أنا جاهز للمكالمة', videoVisit: 'كشف أونلاين',
     fromHome: 'من البيت', callNow: 'الدكتور مستنيك في المكالمة', quickBook: 'احجز كشف', quickVideo: 'كشف أونلاين',
+    hello: 'أهلًا يا', takeCare: 'خلّي بالك من صحتك النهارده.', quickCheck: 'افحص نفسك', quickResults: 'ملفاتي', overview: 'نظرة على صحتك', seeAll: 'الكل',
     quickMeds: 'أدويتي', quickVitals: 'قياساتي', avgVisit: 'متوسط الكشف', perVisit: '{n} دقيقة للكشف', tab: 'صحتي',
   },
 } as const;
@@ -77,18 +81,8 @@ export const VITALS: { kind: VitalKind; icon: IconName; tone: string; unit: stri
   { kind: 'spo2', icon: 'wind', tone: 'c-green', unit: '%', min: 70, max: 100, step: 1 },
 ];
 
-/** A plain home-reading guide (not a diagnosis): flags clearly high or low values. */
-export const vitalStatus = (r: VitalReading): 'normal' | 'high' | 'low' => {
-  switch (r.kind) {
-    case 'bp': return r.value >= 140 || (r.value2 ?? 0) >= 90 ? 'high' : r.value < 90 || (r.value2 ?? 99) < 60 ? 'low' : 'normal';
-    case 'pulse': return r.value > 100 ? 'high' : r.value < 50 ? 'low' : 'normal';
-    case 'sugar': return r.value > 180 ? 'high' : r.value < 70 ? 'low' : 'normal';
-    case 'temp': return r.value >= 37.8 ? 'high' : r.value < 35.5 ? 'low' : 'normal';
-    case 'spo2': return r.value < 94 ? 'low' : 'normal';
-    default: return 'normal';
-  }
-};
-export const vitalText = (r: VitalReading) => (r.kind === 'bp' ? `${r.value}/${r.value2 ?? '–'}` : r.kind === 'temp' || r.kind === 'weight' ? r.value.toFixed(1) : String(r.value));
+export { vitalStatus, vitalText } from '@dorak/core';
+import { vitalStatus, vitalText } from '@dorak/core';
 
 /** Reminders and home readings use the phone's own clock. */
 const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -269,6 +263,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   const [adding, setAdding] = useState<VitalKind | null>(null);
   const [addingMed, setAddingMed] = useState(false);
   const [forDose, setForDose] = useState<Dose | null>(null);
+  const [view, setView] = useState<'live' | 'trends'>('live');
   const people = [me.name, ...me.family.map((f) => f.name)];
   const vitals = me.vitals ?? [];
   const reminders = me.reminders ?? [];
@@ -284,7 +279,10 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
       <header className="ap-large">
         <h1 className="ap-title ap-title-xl">{hx('titleA')} <b>{hx('titleB')}</b></h1>
       </header>
+      <Segmented label={hx('tab')} value={view} onChange={setView} options={[['live', hx('live')], ['trends', hx('trends')]]} />
+      {view === 'trends' ? <TrendsView me={me} /> : (<>
       <HealthStage vitals={vitals} onLog={(k) => { setAdding(k); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); }} />
+      <InsightsCard me={me} />
 
       <section className="col" style={{ gap: 10 }} id="meds">
         <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -365,6 +363,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
         </div>
         <BpChart readings={vitals.filter((r) => r.kind === 'bp' && !r.forName)} />
       </section>
+      </>)}
     </div>
   );
 };
@@ -388,13 +387,15 @@ const Wave = ({ values }: { values: number[] }) => {
   );
 };
 
+const ownLast = (vitals: VitalReading[], k: VitalKind) => vitals.filter((r) => r.kind === k && !r.forName).slice(-1)[0];
+
 /** The top of the Health tab: the lungs drawing with three frosted reading cards floating over it. */
 const HealthStage = ({ vitals, onLog }: { vitals: VitalReading[]; onLog: (k: VitalKind) => void }) => {
   const hx = useHx();
   const kinds: VitalKind[] = ['spo2', 'pulse', 'bp'];
   return (
     <div className="hx-stage">
-      <Art name="lungs.png" className="hx-lungs" />
+      <span className="hx-lungs"><AnatomyHeart size={250} bpm={ownLast(vitals, 'pulse')?.value ?? 72} /></span>
       {kinds.map((k, n) => {
         const mine = vitals.filter((r) => r.kind === k && !r.forName);
         const last = mine[mine.length - 1];

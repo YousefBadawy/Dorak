@@ -7,6 +7,7 @@ import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type Me
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Art, Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { HealthScoreCard, OverviewTiles } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
 import type { VisitMode } from '@dorak/core';
 
@@ -39,7 +40,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
-          {bar && <TabBar tab={tab} go={setTab} live={active} unread={unread} />}
+          {bar && <TabBar tab={tab} go={setTab} live={active} onBook={() => { setBookMode('clinic'); setTab('book'); }} bookLabel={i.t('home.book')} />}
         </div>
       </Device>
     </div>
@@ -61,7 +62,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   };
 
   const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} />,
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} />,
     book: <Book s={s} me={me} now={now} mode={bookMode} back={() => setTab('home')} send={send}
       onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
@@ -74,20 +75,21 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
 
 // ---------------------------------------------------------------- shared pieces
 
-const TabBar = ({ tab, go, live, unread }: { tab: Tab; go: (t: Tab) => void; live: boolean; unread: number }) => {
+const TabBar = ({ tab, go, live, onBook, bookLabel }: { tab: Tab; go: (t: Tab) => void; live: boolean; onBook: () => void; bookLabel: string }) => {
   const { t } = useT();
   const hx = useHx();
-  const items: [Tab, string, IconName][] = [['home', t('tab.home'), 'home'], ['visit', t('tab.visit'), 'pulse'], ['health', hx('tab'), 'heartbeat'], ['updates', t('tab.updates'), 'bell'], ['profile', t('tab.profile'), 'user']];
+  const items: [Tab | 'plus', string, IconName][] = [['home', t('tab.home'), 'home'], ['health', hx('tab'), 'heartbeat'], ['plus', bookLabel, 'plus'], ['visit', t('tab.visit'), 'pulse'], ['profile', t('tab.profile'), 'user']];
   return (
     <nav className="dk-tabbar" aria-label="Main">
-      {items.map(([id, label, icon]) => (
+      {items.map(([id, label, icon]) => id === 'plus' ? (
+        <button key={id} className="dk-tab dk-tab-plus" onClick={onBook} aria-label={label}>
+          <span><Icon name="plus" size={28} weight="bold" /></span>
+        </button>
+      ) : (
         <button key={id} className="dk-tab" onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
           <span style={{ position: 'relative', display: 'flex' }}>
             <Icon name={icon} size={24} weight={tab === id ? 'fill' : 'regular'} />
             {id === 'visit' && live && <span className="live-dot" style={{ position: 'absolute', top: -2, insetInlineEnd: -6 }} />}
-            {id === 'updates' && unread > 0 && (
-              <span className="num" style={{ position: 'absolute', top: -6, insetInlineEnd: -10, background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{unread}</span>
-            )}
           </span>
           {label}
         </button>
@@ -202,8 +204,8 @@ const greetingKey = () => {
   return h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening';
 };
 
-const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
-  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void;
+const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0 }: {
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void; unread?: number;
 }) => {
   const i = useT();
   const hx = useHx();
@@ -226,8 +228,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
   const quick: [string, IconName, string, () => void][] = [
     [hx('quickBook'), 'calendar', 'c-teal', () => book('clinic')],
     [hx('quickVideo'), 'video', 'c-blue', () => book('video')],
-    [hx('quickMeds'), 'pill', 'c-orange', () => go('health')],
-    [hx('quickVitals'), 'heartbeat', 'c-pink', () => go('health')],
+    [hx('quickCheck'), 'firstaid', 'c-pink', () => go('health')],
+    [hx('quickResults'), 'file', 'c-orange', () => go('profile')],
   ];
 
   return (
@@ -240,13 +242,17 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
           <strong className="ellipsis" style={{ display: 'block', fontSize: 18 }}>{me.name}</strong>
         </div>
         <LangSwitch />
-        <button className="icon-btn" aria-label={i.t('tab.updates')} onClick={() => go('updates')}><Icon name="bell" size={22} /></button>
+        <button className="icon-btn" style={{ position: 'relative' }} aria-label={i.t('tab.updates')} onClick={() => go('updates')}>
+          <Icon name="bell" size={22} />
+          {unread > 0 && <span className="bell-badge num">{unread}</span>}
+        </button>
       </header>
-      <div className="ap-art-wrap">
-        <Art name="home.png" className="ap-art" />
+      <div>
         <div className="ap-date">{date}</div>
-        <h1 className="ap-title ap-title-xl">{hx('feelA')} <b>{hx('feelB')}</b></h1>
+        <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
+        <p className="home-sub">{hx('takeCare')}</p>
       </div>
+      <HealthScoreCard me={me} onOpen={() => go('health')} />
 
       {entry && w && entry.status === 'with_doctor' ? (
         video ? (
@@ -315,6 +321,16 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
         ))}
       </nav>
 
+      {latest.length > 0 && (
+        <section className="col" style={{ gap: 10 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2 className="kicker" style={{ margin: 0 }}>{hx('overview')}</h2>
+            <button className="btn btn-ghost btn-sm" onClick={() => go('health')}>{hx('seeAll')}<Icon name="right" size={15} /></button>
+          </div>
+          <OverviewTiles me={me} onOpen={() => go('health')} />
+        </section>
+      )}
+
       <section className="col" style={{ gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 className="kicker" style={{ margin: 0 }}>{hx('today')}</h2>
@@ -337,17 +353,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic }: {
             <span className="grow"><strong style={{ display: 'block', fontSize: 16 }}>{hx('setupMeds')}</strong><span style={{ fontSize: 13.5, color: 'var(--muted)' }}>{hx('setupMedsSub')}</span></span>
             <Icon name="right" size={18} color="var(--muted)" />
           </button>
-        )}
-        {latest.length > 0 && (
-          <div className="ap-vitals-row">
-            {latest.map(({ v, r }) => r && (
-              <button key={v.kind} className="ap-mini tap" onClick={() => go('health')}>
-                <span className="row" style={{ gap: 6 }}><span className={`ap-ico sm ${v.tone}`}><Icon name={v.icon} size={14} color="#fff" weight="fill" /></span><span className={`vital-st ${vitalStatus(r)}`}>{hx(vitalStatus(r))}</span></span>
-                <span className="ap-v" style={{ fontSize: 20 }}><span className="num">{vitalText(r)}</span></span>
-                <span className="ap-k" style={{ fontSize: 12 }}>{hx(v.kind)}</span>
-              </button>
-            ))}
-          </div>
         )}
       </section>
 

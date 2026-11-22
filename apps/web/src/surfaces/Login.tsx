@@ -4,11 +4,12 @@ import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
 import { Icon, Logo } from '../lib/ui';
 import { SilkWave } from '../lib/ui';
+import { DnaHelix } from '../lib/viz';
 
-/** Full-screen dark page used by sign-in, consent and other account screens. */
+/** Full-screen light page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children }: { children: ReactNode }) => (
   <div className="dk lt ap" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
-    <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 18 }}>
+    <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 18, position: 'relative', overflow: 'hidden' }}>
       <Logo />
       {children}
     </div>
@@ -75,6 +76,7 @@ export const Login = () => {
 
   return (
     <AuthShell>
+      <DnaHelix className="login-dna" height={340} />
       <h1 className="login-hero">
         <span className="soft">Book once.</span>
         <span>Wait at home,</span>
