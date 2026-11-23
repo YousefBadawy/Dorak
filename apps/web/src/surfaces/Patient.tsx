@@ -328,7 +328,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const doc = doctorLine(s, i);
   const lineMin = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) * (1 + s.settings.bufferPct));
   const next = availability(s, 'followup', now).find((a) => a.canFit);
-  const date = new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).format(now);
   const video = entry?.mode === 'video';
   const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
   const avg = s.settings.avgByReason;
@@ -361,7 +360,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </button>
       </header>
       {!(entry && w) && <div className="hello-block">
-        <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
         <HeartLine className="under-hello" />
