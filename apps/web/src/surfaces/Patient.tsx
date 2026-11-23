@@ -214,7 +214,6 @@ const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<ty
   return (
     <section className="hero-book">
       <img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" />
-      <HeartLine className="on-blue" />
       <div className="hero-body">
         <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
         <h2 className="hero-title">{hx('bookTitle')}</h2>

@@ -1603,9 +1603,6 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .heartline .pulse { stroke: #2563ff; stroke-dasharray: 90 700; animation: heartline 3.2s linear infinite; filter: drop-shadow(0 0 5px rgba(37, 99, 255, 0.6)); }
 @keyframes heartline { from { stroke-dashoffset: 790; } to { stroke-dashoffset: 0; } }
 .heartline.under-hello { margin-top: 10px; height: 34px; }
-.heartline.on-blue { position: absolute; left: 0; right: 0; bottom: 96px; height: 46px; z-index: -1; opacity: 0.9; }
-.heartline.on-blue .track { stroke: rgba(255, 255, 255, 0.2); }
-.heartline.on-blue .pulse { stroke: #fff; filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.8)); }
 
 /* shortcut tiles: a 3D render (or a two-tone icon) on a softly tinted tile */
 .qtile { background: linear-gradient(165deg, color-mix(in srgb, var(--g1) 26%, #fff) 0%, #fff 72%); border: 1px solid color-mix(in srgb, var(--g2) 12%, transparent); }
