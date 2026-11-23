@@ -5,6 +5,21 @@ import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
 import { Icon, Logo, Render } from '../lib/ui';
 
 const INTRO_KEY = 'dorak-intro-seen';
+/** Who is signing in: decides the welcome steps and which app opens first. The account's real roles still decide access. */
+export const ROLE_KEY = 'dorak-role-pick';
+type RolePick = 'patient' | 'doctor' | 'desk';
+const readRole = (): RolePick | null => {
+  try { const v = localStorage.getItem(ROLE_KEY); return v === 'patient' || v === 'doctor' || v === 'desk' ? v : null; } catch { return null; }
+};
+const ROLE_NAME: Record<RolePick, string> = { patient: 'Patient', doctor: 'Doctor', desk: 'Secretary' };
+
+const RoleCard = ({ img, title, sub, onPick }: { img: string; title: string; sub: string; onPick: () => void }) => (
+  <button className="role-card tap" onClick={onPick}>
+    <img src={img} alt="" />
+    <span className="role-card-body"><b>{title}</b><small>{sub}</small></span>
+    <span className="role-card-go" aria-hidden="true"><Icon name="right" size={18} /></span>
+  </button>
+);
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
 
 /** Full-screen light page used by sign-in, consent and other account screens. */
@@ -83,19 +98,26 @@ export const Login = () => {
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
   const [intro, setIntro] = useState(introSeen() ? 2 : 0);
+  const [role, setRoleState] = useState<RolePick | null>(readRole);
+  const [clinicStep, setClinicStep] = useState(false);
+  const setRole = (r: RolePick | null) => {
+    try { if (r) localStorage.setItem(ROLE_KEY, r); else localStorage.removeItem(ROLE_KEY); } catch { /* private mode */ }
+    setRoleState(r);
+    setClinicStep(false);
+  };
   const codeRef = useRef<HTMLInputElement>(null);
   const [splash, setSplash] = useSplash();
   const splashCls = splash === 'done' ? '' : splash === 'fly' ? 'sp-hold-mark' : 'splashing sp-hold-mark';
   const skipSplash = () => setSplash('done');
   useEffect(() => {
-    if (intro >= 2 || splash !== 'done' || reduceMotion()) return;
+    if (intro >= 2 || role !== 'patient' || splash !== 'done' || reduceMotion()) return;
     const t = setTimeout(() => {
       const n = intro + 1;
       setIntro(n);
       if (n >= 2) { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } }
     }, 6000);
     return () => clearTimeout(t);
-  }, [intro, splash]);
+  }, [intro, splash, role]);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -136,7 +158,34 @@ export const Login = () => {
     }
   };
 
-  if (intro < 2) {
+  if (!role) {
+    return (
+      <AuthShell logo={false} className={splashCls}>
+        <Splash phase={splash} onSkip={skipSplash} />
+        <div className="bk-wordmark"><Logo size={26} /></div>
+        {!clinicStep ? (
+          <>
+            <Lines className="bk-giant role-title" lines={['Who’s', <Accent>signing in?</Accent>]} />
+            <div className="role-list">
+              <RoleCard img="/photos/role-patient.jpg" title="I’m a patient" sub="Book a visit and wait at home" onPick={() => setRole('patient')} />
+              <RoleCard img="/photos/role-clinic.jpg" title="I work at a clinic" sub="Doctor or secretary" onPick={() => setClinicStep(true)} />
+            </div>
+          </>
+        ) : (
+          <>
+            <button className="btn btn-ghost btn-sm role-back" onClick={() => setClinicStep(false)}><Icon name="back" size={16} />Back</button>
+            <Lines className="bk-giant role-title" lines={['Your', <Accent>role?</Accent>]} />
+            <div className="role-list">
+              <RoleCard img="/photos/role-doctor.jpg" title="Doctor" sub="See your evening and call the next patient" onPick={() => setRole('doctor')} />
+              <RoleCard img="/photos/role-desk.jpg" title="Secretary" sub="Run the desk, WhatsApp and check-ins" onPick={() => setRole('desk')} />
+            </div>
+          </>
+        )}
+      </AuthShell>
+    );
+  }
+
+  if (intro < 2 && role === 'patient') {
     const next = () => { const n = intro + 1; setIntro(n); if (n >= 2) { try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } } };
     const skip = () => { setIntro(2); try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode */ } };
     return (
@@ -170,8 +219,12 @@ export const Login = () => {
   return (
     <AuthShell logo={false} className={splashCls}>
       <Splash phase={splash} onSkip={skipSplash} />
-      <div className="bk-wordmark"><Logo size={26} /></div>
+      <div className="row bk-wordmark-row">
+        <div className="bk-wordmark"><Logo size={26} /></div>
+        <button className="role-chip" onClick={() => setRole(null)}>{ROLE_NAME[role]} · Change</button>
+      </div>
       <Lines className="bk-giant bk-signin-title" lines={['Skip', 'the', <Accent>line.</Accent>]} />
+      {role !== 'patient' && <p className="role-hint">Use the mobile number your clinic registered for you.</p>}
       {step === 'phone' ? (
         <form className="col" style={{ gap: 12, position: 'relative', zIndex: 2 }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <label className="bk-phonefield">

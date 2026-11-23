@@ -1652,3 +1652,37 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .hero-video-sub { max-width: min(56%, 360px); }
 
 @media (prefers-reduced-motion: reduce) { .drk-cell, .state-art .render, .onb-hourglass { animation: none !important; } }
+
+/* ================================================================ Book and video: the whole photo, never cropped */
+.hero-book, .hero-video { display: grid; grid-template-columns: 1fr; height: auto; min-height: 0; align-items: center; }
+.hero-media { position: relative; display: block; order: -1; line-height: 0; }
+.hero-book .hero-photo, .hero-video .hero-video-photo { position: static; inset: auto; display: block; width: 100%; height: auto; max-height: 380px;
+  object-fit: cover; object-position: 50% 15%; -webkit-mask-image: none; mask-image: none; z-index: auto; }
+.hero-book .hero-body { min-height: 0; max-width: none; padding: 18px 20px 20px; }
+.hero-video .hero-video-body { position: static; inset: auto; padding: 16px 18px 18px; gap: 10px; }
+.hero-video .hero-video-sub { margin-top: 2px; max-width: none; }
+.hero-video .hero-video-go { margin-top: 2px; }
+.hero-video .hv-live { top: 12px; inset-inline-end: 12px; }
+.hero-video .hv-controls { bottom: 12px; inset-inline-end: 12px; }
+@media (min-width: 640px) {
+  .hero-book, .hero-video { grid-template-columns: 1fr auto; }
+  .hero-media { order: 2; width: 440px; }
+}
+
+/* ================================================================ Who is signing in */
+.bk-wordmark-row { justify-content: space-between; align-items: center; position: relative; z-index: 2; }
+.role-chip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(37, 99, 255, 0.18); background: rgba(255, 255, 255, 0.8); color: var(--accent, #2563ff); font: 600 12.5px var(--apple); cursor: pointer; }
+.role-title { margin-top: 28px; }
+.role-back { align-self: flex-start; margin-top: 8px; }
+.role-list { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 2; }
+.role-card { position: relative; display: flex; flex-direction: column; width: 100%; padding: 0; border: 0; border-radius: 26px; overflow: hidden; text-align: start; cursor: pointer;
+  background: #fff; box-shadow: 0 1px 2px rgba(14, 27, 61, 0.05), 0 18px 36px -22px rgba(37, 99, 255, 0.45); }
+.role-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 30%; }
+.role-card-body { display: flex; flex-direction: column; gap: 2px; padding: 14px 64px 16px 18px; }
+.role-card-body b { font: 700 19px var(--apple); letter-spacing: -0.02em; color: var(--text); }
+.role-card-body small { font-size: 13.5px; color: var(--muted); }
+.role-card-go { position: absolute; inset-inline-end: 16px; bottom: 18px; width: 38px; height: 38px; border-radius: 999px; display: grid; place-items: center; color: #fff; background: var(--text, #0e1b3d); }
+[dir='rtl'] .role-card-go svg { transform: scaleX(-1); }
+.role-card:active { transform: scale(0.98); }
+.role-hint { margin: -4px 0 0; font-size: 14px; color: var(--muted); position: relative; z-index: 2; }
+.role-missing { margin: 0; padding: 12px 14px; border-radius: 14px; background: #fff4e5; color: #8a5300; font-size: 14px; }

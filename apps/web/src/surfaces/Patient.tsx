@@ -213,7 +213,7 @@ const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<ty
   const real = s.doctor.photo;
   return (
     <section className="hero-book">
-      <img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" />
+      <div className="hero-media"><img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" /></div>
       <div className="hero-body">
         <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
         <h2 className="hero-title">{hx('bookTitle')}</h2>
@@ -235,13 +235,14 @@ const VideoHero = ({ onStart }: { onStart: () => void }) => {
   const hx = useHx();
   return (
     <button className="hero-video tap" onClick={onStart}>
-      <img className="hero-video-photo" src="/photos/video-doctor.jpg" alt="" />
-      <span className="hero-video-shade" aria-hidden="true" />
-      <span className="hv-live" aria-hidden="true"><i />HD</span>
-      <span className="hv-controls" aria-hidden="true">
-        <span><Icon name="mic" size={16} weight="fill" /></span>
-        <span><Icon name="video" size={16} weight="fill" /></span>
-        <span className="end"><Icon name="hangup" size={16} weight="fill" /></span>
+      <span className="hero-media">
+        <img className="hero-video-photo" src="/photos/video-doctor.jpg" alt="" />
+        <span className="hv-live" aria-hidden="true"><i />HD</span>
+        <span className="hv-controls" aria-hidden="true">
+          <span><Icon name="mic" size={16} weight="fill" /></span>
+          <span><Icon name="video" size={16} weight="fill" /></span>
+          <span className="end"><Icon name="hangup" size={16} weight="fill" /></span>
+        </span>
       </span>
       <span className="hero-video-body">
         <span className="hero-chip light"><Icon name="video" size={14} weight="fill" />{hx('videoTitle')}</span>

@@ -58,7 +58,12 @@ const modesFor = (me: Me): Mode[] => {
 export const Workspace = ({ me }: { me: Me }) => {
   const modes = useMemo(() => modesFor(me), [me]);
   const saved = store.get('dorak-mode');
-  const [mode, setMode] = useState<Mode | null>(() => modes.find((m) => modeKey(m) === saved) ?? (modes.length === 1 ? modes[0]! : null));
+  const pick = store.get('dorak-role-pick');
+  const picked = pick === 'doctor' ? modes.find((m) => m.kind === 'doctor') : pick === 'desk' ? modes.find((m) => m.kind === 'desk') : pick === 'patient' ? modes.find((m) => m.kind === 'patient') : undefined;
+  // Picked a staff role this number does not have: say so instead of silently opening the patient app.
+  const missingRole = (pick === 'doctor' || pick === 'desk') && !picked ? pick : null;
+  const [mode, setMode] = useState<Mode | null>(() =>
+    modes.find((m) => modeKey(m) === saved) ?? picked ?? (missingRole ? null : modes.length === 1 ? modes[0]! : null));
   const choose = (m: Mode | null) => {
     store.set('dorak-mode', m ? modeKey(m) : null);
     setMode(m);
@@ -66,7 +71,7 @@ export const Workspace = ({ me }: { me: Me }) => {
 
   useEffect(() => void registerPush(), []);
 
-  if (!mode) return <ModeChooser me={me} modes={modes} choose={choose} />;
+  if (!mode) return <ModeChooser me={me} modes={modes} choose={choose} missing={missingRole} />;
   const switcher = modes.length > 1 ? () => choose(null) : undefined;
 
   switch (mode.kind) {
@@ -94,13 +99,16 @@ export const Workspace = ({ me }: { me: Me }) => {
 
 const MODE_LABEL = { patient: 'Book as a patient', desk: 'Secretary desk', doctor: 'Doctor app', admin: 'Admin console' } as const;
 
-const ModeChooser = ({ me, modes, choose }: { me: Me; modes: Mode[]; choose: (m: Mode) => void }) => {
+const ModeChooser = ({ me, modes, choose, missing }: { me: Me; modes: Mode[]; choose: (m: Mode) => void; missing?: string | null }) => {
   const { logout } = useSession();
   return (
     <div className="dk lt ap" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 14 }}>
         <Logo />
         <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
+        {missing && (
+          <p className="role-missing">This number isn’t registered as a {missing === 'doctor' ? 'doctor' : 'secretary'} at any clinic yet. Ask the clinic owner to add you in Admin → Staff, then sign in again.</p>
+        )}
         {modes.map((m) => (
           <button key={modeKey(m)} className="btn btn-ghost btn-lg btn-block ap-pick" style={{ justifyContent: 'space-between' }} onClick={() => choose(m)}>
             <span>{MODE_LABEL[m.kind]}{'clinicId' in m ? ` · ${m.clinicId}` : ''}</span><Icon name="right" size={18} />
