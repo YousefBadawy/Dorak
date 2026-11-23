@@ -254,27 +254,43 @@ const VideoHero = ({ onStart }: { onStart: () => void }) => {
 };
 
 /** Home while waiting: the number of people ahead, huge, with when to leave home. */
-const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: Wait; go: (t: Tab) => void; send: Send; leave: { v: string; sub: string } }) => {
+const BoldTurn = ({ s, e, w, now, go, send, leave, video }: { s: ClinicState; e: Entry; w: Wait; now: number; go: (t: Tab) => void; send: Send; leave: { v: string; sub: string }; video: boolean }) => {
   const i = useT();
   const hx = useHx();
   const tz = s.settings.timeZone;
   const left = Math.max(0, Math.min(1, (w.leaveInMin ?? 0) / 60));
+  const mins = Math.max(0, Math.round((w.etaLow - now) / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
   return (
     <section className="bk-turn" aria-live="polite">
-      <div className="bk-turn-body">
-        <div className="bk-label">{hx('peopleAhead')}</div>
-        <button className="bk-huge num tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}><span key={w.ahead} className="odo-in">{String(Math.max(0, w.ahead)).padStart(2, '0')}</span></button>
-        <span className="bk-badge"><span className="num">{i.t('board.yourTurn')} <time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></span></span>
+      <div className="bk-stats">
+        <button className="bk-stat tap" onClick={() => go('visit')} aria-label={aheadText(w.ahead, i)}>
+          <span className="bk-label">{hx('aheadShort')}</span>
+          <span className="bk-huge num"><span key={w.ahead} className="odo-in">{String(Math.max(0, w.ahead)).padStart(2, '0')}</span></span>
+        </button>
+        <div className="bk-stat">
+          <span className="bk-label">{hx('turnIn')}</span>
+          {mins === 0
+            ? <span className="bk-count">{i.t('common.now')}</span>
+            : (
+              <span className="bk-count num">
+                {h > 0 && <>{h}<small>{hx('hShort')}</small> </>}
+                {m}<small>{hx('minShort')}</small>
+              </span>
+            )}
+          <span className="bk-badge"><span className="num"><time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></span></span>
+        </div>
       </div>
       <div className="bk-leave">
         <Render name="hourglass" className="leave-hourglass" />
         <div style={{ minWidth: 0 }}>
-          <div className="bk-leave-k">{i.t('board.leaveHome')}</div>
+          <div className="bk-leave-k">{video ? hx('where') : i.t('board.leaveHome')}</div>
           <div className="bk-leave-v"><time>{leave.v}</time></div>
           {leave.sub && <div className="bk-leave-s">{leave.sub}</div>}
-          <div className="leavebar" aria-hidden="true"><i style={{ transform: `scaleX(${left})` }} /></div>
+          {!video && <div className="leavebar" aria-hidden="true"><i style={{ transform: `scaleX(${left})` }} /></div>}
         </div>
-        {e.status === 'booked'
+        {e.status === 'booked' && !video
           ? <button className="btn bk-white" onClick={() => void send({ type: 'coming', entryId: e.id })}>{hx('imComing')}</button>
           : <button className="btn bk-white" onClick={() => go('visit')}>{hx('track')}</button>}
       </div>
@@ -360,12 +376,12 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           {unread > 0 && <span className="bell-badge num">{unread}</span>}
         </button>
       </header>
-      <div>
+      {!(entry && w) && <div>
         <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
         <HeartLine className="under-hello" />
-      </div>
+      </div>}
 
       {entry && w && entry.status === 'with_doctor' ? (
         video ? (
@@ -383,31 +399,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
             <div className="ap-hero-s" style={{ fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: entry.name.split(' ')[0] ?? '' })}</div>
           </button>
         )
-      ) : entry && w && leave && !video ? (
-        <BoldTurn s={s} e={entry} w={w} go={go} send={send} leave={leave} />
       ) : entry && w && leave ? (
-        <button className={`ap-hero tap${video ? ' ap-hero-video' : ''}`} onClick={() => go('visit')} aria-label={`${i.t('board.yourTurn')}: ${aheadText(w.ahead, i)}`}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="ap-hero-k">{video ? <Icon name="video" size={16} weight="fill" /> : <span className={`live-dot${doc.dot}`} />}{video ? hx('videoVisit') : i.t('board.live')} · {entry.name.split(' ')[0]}</span>
-            <span className="ap-chip">{i.t('board.token')} <span className="num">{entry.token}</span></span>
-          </div>
-          <div className="ap-hero-body">
-            <TurnRing ahead={w.ahead} size={128} label={aheadText(w.ahead, i)} />
-            <div className="col" style={{ gap: 14, minWidth: 0 }}>
-              <div>
-                <div className="ap-hero-k">{video ? hx('where') : i.t('board.leaveHome')}</div>
-                <div className={`ap-hero-v${leave.small ? ' sm' : ''}`}><time>{leave.v}</time></div>
-                {leave.sub && <div className="ap-hero-s">{leave.sub}</div>}
-              </div>
-              <div>
-                <div className="ap-hero-k">{i.t('board.yourTurn')}</div>
-                <div className="ap-hero-v"><time>{w.ahead === 0 ? i.t('common.now') : i.clock(w.etaLow, tz)}</time></div>
-              </div>
-            </div>
-          </div>
-          {entry.lateMoves > 0 && <div className="ap-hero-s" style={{ marginTop: 10 }}><Icon name="alert" size={15} /> {i.t('visit.late')}</div>}
-          <div className="ap-hero-foot"><span>{i.t('board.track')}</span><Icon name="right" size={18} /></div>
-        </button>
+        <BoldTurn s={s} e={entry} w={w} now={now} go={go} send={send} leave={leave} video={video} />
       ) : (
         <BookHero s={s} next={next} tz={tz} onBook={() => book('clinic')} />
       )}
