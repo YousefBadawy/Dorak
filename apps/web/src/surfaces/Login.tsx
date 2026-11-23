@@ -24,7 +24,7 @@ const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; 
 
 /** Full-screen light page used by sign-in, consent and other account screens. */
 export const AuthShell = ({ children, logo = true, className = '' }: { children: ReactNode; logo?: boolean; className?: string }) => (
-  <div className={`dk lt ap bk ${className}`} style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
+  <div className={`dk lt ap fx bk ${className}`} style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)', paddingBottom: 'var(--sab)' }}>
     <div className="col" style={{ width: '100%', maxWidth: 420, minHeight: '100vh', padding: '36px 22px', gap: 18, position: 'relative', overflow: 'hidden' }}>
       {logo && <Logo />}
       {children}

@@ -36,7 +36,7 @@ export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div className="dk lt ap dk-screen pt-app" dir={i.dir} lang={i.lang}>
+        <div className="dk lt ap fx dk-screen pt-app" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>

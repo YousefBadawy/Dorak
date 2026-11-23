@@ -98,7 +98,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const hello = i.t(h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening');
 
   return (
-    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingBottom: 'var(--sab)' }}>
+    <div className="dk lt ap fx" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingBottom: 'var(--sab)' }}>
       <div className="lt-hero" style={{ paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '16px 16px 6px', gap: 22 }}>
         <header className="row" style={{ justifyContent: 'space-between', minHeight: 48 }}>
