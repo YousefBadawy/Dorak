@@ -198,14 +198,6 @@ const HeartLine = ({ className = '' }: { className?: string }) => (
   </svg>
 );
 
-/** A 3D render from /renders when the file is there, otherwise a two-tone icon. */
-const RenderIcon = ({ src, icon }: { src: string; icon: IconName }) => {
-  const [ok, setOk] = useState(true);
-  return ok
-    ? <picture><source srcSet={`/renders/${src.replace('.jpg', '.webp')}`} type="image/webp" /><img className="qi-render" src={`/renders/${src}`} alt="" onError={() => setOk(false)} /></picture>
-    : <span className="qi"><Icon name={icon} size={30} weight="duotone" /></span>;
-};
-
 /** Booking, big and on its own: the clinic doctor's photo when the clinic added one, otherwise a general photo (no name). */
 const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
   const i = useT();
@@ -355,10 +347,10 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
 
   const quick: [string, IconName, string, () => void, string][] = [
-    [hx('quickCheck'), 'heartbeat', 'g-coral', () => go('health'), 'dna.jpg'],
-    [hx('meds'), 'pill', 'g-violet', () => go('health'), 'bottle.jpg'],
-    [hx('quickResults'), 'file', 'g-amber', () => go('profile'), 'tokens.jpg'],
-    [hx('doctors'), 'stetho', 'g-blue', () => (onChangeClinic ? onChangeClinic() : book('clinic')), 'stethoscope.jpg'],
+    [hx('quickCheck'), 'heartbeat', 't-coral', () => go('health'), hx('subCheck')],
+    [hx('meds'), 'pill', 't-violet', () => go('health'), hx('subMeds')],
+    [hx('quickResults'), 'file', 't-mint', () => go('profile'), hx('subRecords')],
+    [hx('doctors'), 'stetho', 't-blue', () => (onChangeClinic ? onChangeClinic() : book('clinic')), hx('subDoctors')],
   ];
 
   return (
@@ -408,11 +400,12 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       {(!entry || entry.status === 'done') && <VideoHero onStart={() => book('video')} />}
 
 
-      <nav className="ap-quick" aria-label={hx('tab')}>
-        {quick.map(([label, icon, tone, run, art]) => (
-          <button key={label} className={`ap-quick-btn qtile ${tone} tap`} onClick={run}>
-            <RenderIcon src={art} icon={icon} />
-            <span>{label}</span>
+      <nav className="tiles2" aria-label={hx('tab')}>
+        {quick.map(([label, icon, tone, run, sub]) => (
+          <button key={label} className={`tile2 ${tone} tap`} onClick={run}>
+            <span className="tile2-mark" aria-hidden="true"><Icon name={icon} size={120} weight="fill" /></span>
+            <span className="tile2-ico" aria-hidden="true"><Icon name={icon} size={22} weight="bold" /></span>
+            <span className="tile2-text"><b>{label}</b><small>{sub}</small></span>
           </button>
         ))}
       </nav>
