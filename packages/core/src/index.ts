@@ -6,3 +6,4 @@ export { createDemoState } from './seed';
 export * from './view';
 export * from './evening';
 export * from './health';
+export * from './specialties';

@@ -1,3 +1,4 @@
+import { SPECIALTIES } from '@dorak/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { Clinic, Doctor, Session, Settings } from '@dorak/core';
 import { api, ApiError } from '../lib/api';
@@ -123,7 +124,8 @@ const NewClinic = ({ onDone }: { onDone: (id?: string) => void }) => {
         {field('address', 'Address')}
         {field('deskPhone', 'Desk phone', { type: 'tel' })}
         {field('doctor', 'Doctor’s name')}
-        {field('specialty', 'Specialty')}
+        {field('specialty', 'Specialty', { list: 'dorak-specialties', placeholder: 'e.g. Dentistry, ENT, Orthopedics' })}
+        <datalist id="dorak-specialties">{SPECIALTIES.map((sp) => <option key={sp.id} value={sp.en} />)}</datalist>
         {field('fee', 'Fee (EGP)', { inputMode: 'numeric' })}
         {field('id', 'Short id (optional, e.g. dr-mona-zamalek)')}
         {field('waPhoneNumberId', 'WhatsApp phone number ID, or OpenWA session ID on a trial (optional)')}

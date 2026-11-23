@@ -501,17 +501,6 @@ const BpChart = ({ readings }: { readings: VitalReading[] }) => {
 // ---------------------------------------------------------------- booking: complaints
 
 /** What the patient feels, mapped to the visit type the engine times (durations are learned per type). */
-export const COMPLAINTS: { id: string; en: string; ar: string; icon: IconName; reason: Reason }[] = [
-  { id: 'fever', en: 'Fever', ar: 'حرارة', icon: 'thermo', reason: 'new' },
-  { id: 'cold', en: 'Cough / cold', ar: 'كحة وبرد', icon: 'virus', reason: 'new' },
-  { id: 'pain', en: 'Pain', ar: 'ألم', icon: 'bandaid', reason: 'new' },
-  { id: 'stomach', en: 'Stomach', ar: 'معدة وبطن', icon: 'food', reason: 'new' },
-  { id: 'skin', en: 'Skin / rash', ar: 'جلد وحساسية', icon: 'sparkle', reason: 'new' },
-  { id: 'checkup', en: 'Checkup', ar: 'كشف دوري', icon: 'stetho', reason: 'followup' },
-  { id: 'followup', en: 'Follow-up', ar: 'متابعة', icon: 'refresh', reason: 'followup' },
-  { id: 'results', en: 'Test results', ar: 'نتيجة تحاليل', icon: 'flask', reason: 'results' },
-  { id: 'procedure', en: 'Dressing / injection', ar: 'غيار أو حقنة', icon: 'syringe', reason: 'procedure' },
-];
 export const SINCE: { id: string; en: string; ar: string }[] = [
   { id: 'today', en: 'Since today', ar: 'من النهارده' },
   { id: 'days', en: '2–3 days', ar: 'من يومين تلاتة' },

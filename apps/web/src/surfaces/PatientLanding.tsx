@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { defaultSettings, rangesFor } from '@dorak/core';
+import { defaultSettings, rangesFor, SPECIALTIES, specialtyOf } from '@dorak/core';
 import { api, type Booking, type Me, type PublicClinic } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
@@ -13,15 +13,7 @@ import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
 
 const ACTIVE = ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'];
 
-const SPECIALTY_ICON: [RegExp, IconName][] = [
-  [/cardi|heart|قلب/i, 'heart'],
-  [/pedia|child|أطفال/i, 'family'],
-  [/derm|skin|جلدية/i, 'sparkle'],
-  [/ortho|bone|عظام/i, 'bone'],
-  [/ophth|eye|عيون/i, 'eye'],
-  [/lab|path|تحاليل/i, 'flask'],
-];
-const iconFor = (specialty: string): IconName => SPECIALTY_ICON.find(([re]) => re.test(specialty))?.[1] ?? 'stetho';
+const iconFor = (specialty: string): IconName => specialtyOf(specialty).icon as IconName;
 
 const TEXT = {
   en: {
@@ -69,6 +61,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [q, setQ] = useState('');
+  const [spec, setSpec] = useState<string | null>(null);
   const [today, setToday] = useState(true);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -90,11 +83,13 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const activeClinic = active && byId.get(active.clinicId);
   const again = [...new Set(bookings.filter((b) => b.status === 'done').map((b) => b.clinicId))]
     .map((id) => byId.get(id)).filter((c): c is PublicClinic => !!c).slice(0, 6);
-  const specialties = [...new Set((clinics ?? []).map((c) => c.doctor.specialty).filter(Boolean))].slice(0, 8);
+  const present = new Set((clinics ?? []).map((c) => specialtyOf(c.doctor.specialty).id));
+  const specialties = SPECIALTIES.filter((sp) => present.has(sp.id));
 
   const needle = q.trim().toLowerCase();
   const matches = (clinics ?? []).filter((c) =>
-    !needle || [c.name, c.area, c.doctor.name, c.doctor.specialty].some((s) => s.toLowerCase().includes(needle)));
+    (!spec || specialtyOf(c.doctor.specialty).id === spec) &&
+    (!needle || [c.name, c.area, c.doctor.name, c.doctor.specialty, specialtyOf(c.doctor.specialty).en, specialtyOf(c.doctor.specialty).ar].some((s) => s.toLowerCase().includes(needle))));
   const shown = matches
     .filter((c) => !today || openToday(c, now))
     .sort((a, b) => (a.live?.waitMin ?? 999) - (b.live?.waitMin ?? 999));
@@ -134,10 +129,10 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
             <button aria-pressed={today} onClick={() => setToday(true)}><Icon name="clock" size={16} /> {tx('today')}</button>
             <button aria-pressed={!today} onClick={() => setToday(false)}>{tx('any')}</button>
             {specialties.map((sp) => {
-              const on = needle === sp.toLowerCase();
+              const on = spec === sp.id;
               return (
-                <button key={sp} aria-pressed={on} onClick={() => setQ(on ? '' : sp)}>
-                  <span className="row" style={{ gap: 6 }}><Icon name={iconFor(sp)} size={16} />{sp}</span>
+                <button key={sp.id} aria-pressed={on} onClick={() => setSpec(on ? null : sp.id)}>
+                  <span className="row" style={{ gap: 6 }}><Icon name={sp.icon as IconName} size={16} />{i.lang === 'ar' ? sp.ar : sp.en}</span>
                 </button>
               );
             })}

@@ -6,10 +6,10 @@ import {
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
-import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
-import type { VisitMode } from '@dorak/core';
+import { ALL_COMPLAINTS, complaintsFor, type VisitMode } from '@dorak/core';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -509,7 +509,7 @@ const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: Clin
   const submit = async () => {
     if (!chosen || busy) return;
     setBusy(true);
-    const words = picked.map((id) => COMPLAINTS.find((c) => c.id === id)).filter(Boolean).map((c) => (i.lang === 'ar' ? c!.ar : c!.en));
+    const words = picked.map((id) => ALL_COMPLAINTS.find((c) => c.id === id)).filter(Boolean).map((c) => (i.lang === 'ar' ? c!.ar : c!.en));
     const when = SINCE.find((x) => x.id === since);
     const fullNote = [words.join(', '), when ? (i.lang === 'ar' ? when.ar : when.en) : '', note.trim()].filter(Boolean).join(' · ').slice(0, 280);
     const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: fullNote, source: 'app', mode });
@@ -547,16 +547,16 @@ const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: Clin
           <h2 className="kicker" style={{ margin: 0 }}>{hx('complaint')}</h2>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{hx('complaintHint')}</p>
           <div className="ap-chips">
-            {COMPLAINTS.map((c) => {
+            {complaintsFor(s.doctor.specialty).map((c) => {
               const on = picked.includes(c.id);
               return (
                 <button key={c.id} className="ap-chipbtn" aria-pressed={on} onClick={() => {
                   const next = on ? picked.filter((x) => x !== c.id) : [...picked, c.id];
                   setPicked(next);
-                  const reasons = next.map((id) => COMPLAINTS.find((x) => x.id === id)!.reason);
+                  const reasons = next.map((id) => ALL_COMPLAINTS.find((x) => x.id === id)!.reason);
                   if (reasons.length) setReason(reasons.reduce((a, b) => (expectedFor(s, b) > expectedFor(s, a) ? b : a)));
                 }}>
-                  <Icon name={c.icon} size={17} weight={on ? 'fill' : 'regular'} />{i.lang === 'ar' ? c.ar : c.en}
+                  <Icon name={c.icon as IconName} size={17} weight={on ? 'fill' : 'regular'} />{i.lang === 'ar' ? c.ar : c.en}
                 </button>
               );
             })}
