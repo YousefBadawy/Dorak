@@ -16,3 +16,12 @@ The sign-in screen uses a drawn silk ribbon (`SilkWave` in `apps/web/src/lib/ui.
 Only add pictures you have the rights to use in a published app (written permission or a licence that covers app stores).
 Keep the originals' licence notes next to the files or in this document, and update the store listings' screenshots after adding them.
 
+
+## Licensed photos in use
+
+| File | Where it shows | Licence |
+|---|---|---|
+| `apps/web/public/photos/book-doctor.jpg` | Patient home, "See your doctor" booking card (only when the clinic has no doctor photo; shown without a name) | Licence obtained by the owner, 2026-11-23. Keep the licence document with the company records. |
+| `apps/web/public/photos/video-doctor.jpg` | Patient home, "Video visit" card | Licence obtained by the owner, 2026-11-23. Keep the licence document with the company records. |
+
+To swap either photo, replace the file with the same name; no code change is needed.
