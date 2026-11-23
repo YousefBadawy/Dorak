@@ -1804,3 +1804,32 @@ button.bk-stat { cursor: pointer; }
 /* Health header: title, then the heartbeat line on its own row */
 .ap-large.hello-block { flex-wrap: wrap; }
 .ap-large.hello-block .heartline { flex: 0 0 100%; }
+
+/* ================================================================ Intro: the crowd photo in Dorak blue */
+.intro-bg { position: absolute; inset: -36px -22px; z-index: 0; pointer-events: none; overflow: hidden; }
+.intro-bg::before { content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(14, 38, 140, 0.55), rgba(37, 99, 255, 0.35)), url('/photos/intro-crowd.jpg') center 35% / cover;
+  background-blend-mode: color, normal; animation: intro-drift 24s ease-in-out infinite alternate; }
+.intro-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(246, 248, 252, 0) 22%, rgba(246, 248, 252, 0.9) 52%, #f6f8fc 64%); }
+@keyframes intro-drift { to { transform: scale(1.08); } }
+/* full-screen version behind the opening animation: deeper, no fade */
+.splash .intro-bg-full { inset: 0; transition: opacity 750ms ease 200ms; }
+.splash .intro-bg-full::before { background: linear-gradient(180deg, rgba(8, 24, 96, 0.72), rgba(20, 60, 190, 0.6)), url('/photos/intro-crowd.jpg') center 35% / cover; background-blend-mode: color, normal; }
+.splash .intro-bg-full::after { content: none; }
+.splash-fly .intro-bg-full { opacity: 0; }
+.splash .splash-logo { position: relative; z-index: 1; }
+.splash .drk-dr { color: #9fc0ff; transition: color 900ms ease; }
+.splash .drk-ak { color: #fff; transition: color 900ms ease; }
+.splash-fly .drk-dr { color: #2563ff; }
+.splash-fly .drk-ak { color: var(--text, #0e1b3d); }
+/* welcome step 1 over the photo */
+.bk-onb.on-photo > :not(.intro-bg) { position: relative; z-index: 1; }
+.bk-onb.on-photo .bk-kicker, .bk-onb.on-photo .bk-skip { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .intro-bg::before { animation: none; } }
+/* intro: the crowd video under a Dorak-blue tint */
+.intro-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; z-index: 0; }
+.intro-bg::before { background: linear-gradient(180deg, rgba(14, 38, 140, 0.55), rgba(37, 99, 255, 0.35)); background-blend-mode: normal; mix-blend-mode: color; z-index: 1; animation: none; }
+.intro-bg::after { z-index: 2; }
+.splash .intro-bg-full::before { background: linear-gradient(180deg, rgba(8, 24, 96, 0.8), rgba(20, 60, 190, 0.7)); mix-blend-mode: color; }
+.splash .intro-bg-full .intro-video { filter: brightness(0.72); }
+.bk-onb .intro-bg::before { background: linear-gradient(180deg, rgba(14, 38, 140, 0.85), rgba(37, 99, 255, 0.7)); }

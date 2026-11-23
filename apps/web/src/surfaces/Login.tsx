@@ -51,6 +51,12 @@ const useSplash = () => {
   return [phase, setPhase] as const;
 };
 
+/** The crowd video behind the intro (muted, looping). With reduced motion it stays on its first frame. */
+const IntroVideo = () => (
+  <video className="intro-video" src="/video/intro-crowd.mp4" poster="/photos/intro-crowd.jpg"
+    autoPlay={!reduceMotion()} muted loop playsInline preload="auto" aria-hidden="true" />
+);
+
 const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) => {
   const logo = useRef<HTMLSpanElement>(null);
   const [fly, setFly] = useState<string | undefined>();
@@ -65,6 +71,7 @@ const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) =
   if (phase === 'done') return null;
   return (
     <div className={`splash splash-${phase}`} onClick={onSkip} aria-hidden="true">
+      <span className="intro-bg intro-bg-full"><IntroVideo /></span>
       <span ref={logo} className={`drk-logo splash-logo ${fly ? 'flying' : ''}`} style={fly ? { transform: fly } : undefined}>
         <span className="drk-dr">D</span><span className="sp-x sp-o drk-ak">o</span><span className="drk-dr">r</span><span className="sp-dot drk-dr">.</span><span className="sp-x sp-ak drk-ak">ak</span>
       </span>
@@ -195,7 +202,8 @@ export const Login = () => {
     return (
       <AuthShell logo={false} className={splashCls}>
         <Splash phase={splash} onSkip={skipSplash} />
-        <div className="bk-onb">
+        <div className={`bk-onb${intro === 0 ? ' on-photo' : ''}`}>
+          {intro === 0 && <span className="intro-bg" aria-hidden="true"><IntroVideo /></span>}
           <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
             <span className="bk-kicker num">0{intro + 1} / 03</span>
             <button className="bk-skip" onClick={skip}>Skip</button>
