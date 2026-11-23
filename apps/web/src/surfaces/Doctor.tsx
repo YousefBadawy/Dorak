@@ -5,7 +5,7 @@ import { isLocalMode } from '../lib/backend';
 import { errorText } from '../lib/hooks';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Avatar, Device, Icon, Toast } from '../lib/ui';
+import { Avatar, Device, Icon, Toast, Render } from '../lib/ui';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
 /**
@@ -188,7 +188,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
               <div className="row" style={{ alignItems: 'center', gap: 14 }}>
-                <span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span>
+                <span className="doc-token-wrap"><Render name="cell" dark className="doc-cell" /><span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span></span>
                 <div style={{ minWidth: 0 }}>
                   <div className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }} dir="auto">{cur.name}</div>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>

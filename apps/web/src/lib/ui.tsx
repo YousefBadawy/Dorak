@@ -181,9 +181,12 @@ export const minutesAgo = (at: number, now: number) => {
  */
 export type RenderName = 'dna' | 'hourglass' | 'tokens' | 'cell' | 'bottle' | 'stethoscope';
 export const Render = ({ name, className = '', dark = false, style }: { name: RenderName; className?: string; dark?: boolean; style?: CSSProperties }) => (
-  <img src={`${import.meta.env.BASE_URL}renders/${name}.jpg`} alt="" aria-hidden="true" draggable={false}
-    className={`render${dark ? ' render-dark' : ''} ${className}`} style={style}
-    onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+  <picture className="render-pic">
+    <source srcSet={`${import.meta.env.BASE_URL}renders/${name}.webp`} type="image/webp" />
+    <img src={`${import.meta.env.BASE_URL}renders/${name}.jpg`} alt="" aria-hidden="true" draggable={false}
+      className={`render${dark ? ' render-dark' : ''} ${className}`} style={style}
+      onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+  </picture>
 );
 
 /** A glowing silk ribbon: many thin strands that twist, with a soft blur behind (decoration only). */

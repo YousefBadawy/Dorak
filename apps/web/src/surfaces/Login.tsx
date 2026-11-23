@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
-import { Icon, Logo } from '../lib/ui';
+import { Icon, Logo, Render } from '../lib/ui';
 
 const INTRO_KEY = 'dorak-intro-seen';
 const introSeen = () => { try { return localStorage.getItem(INTRO_KEY) === '1'; } catch { return false; } };
@@ -147,6 +147,7 @@ export const Login = () => {
             <span className="bk-kicker num">0{intro + 1} / 03</span>
             <button className="bk-skip" onClick={skip}>Skip</button>
           </div>
+          {intro === 1 && <Render name="hourglass" className="onb-hourglass" />}
           <div className="bk-onb-body" key={intro}>
             {intro === 0 ? (
               <Lines lines={['Your', 'turn.', <Accent>Not the</Accent>, <Accent>waiting</Accent>, <Accent>room.</Accent>]} />

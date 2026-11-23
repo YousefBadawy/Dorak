@@ -1617,3 +1617,41 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .qtile:active .qi, .qtile:active .qi-render { transform: scale(0.92); }
 
 @media (prefers-reduced-motion: reduce) { .heartline .pulse, .hv-live i { animation: none !important; } .heartline .pulse { stroke-dasharray: none; opacity: 0.4; } }
+
+/* ================================================================ Small renders (200 px sources: kept small and faint so they stay crisp) */
+.render-pic { display: contents; }
+.render { -webkit-mask-image: radial-gradient(closest-side, #000 60%, transparent 100%); mask-image: radial-gradient(closest-side, #000 60%, transparent 100%); }
+
+/* live queue: glass cell behind the position, outlined number behind it, slow pulse */
+.drk-position { position: relative; isolation: isolate; }
+.drk-cell { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%, -50%); opacity: 0.55; z-index: -1;
+  animation: cell-pulse 4s ease-in-out infinite; }
+@keyframes cell-pulse { 50% { transform: translate(-50%, -50%) scale(1.06); opacity: 0.7; } }
+.drk-outline-num { position: absolute; inset: 0; display: grid; place-items: center; z-index: -2; font: 800 104px/1 var(--apple); letter-spacing: -0.07em;
+  color: transparent; -webkit-text-stroke: 1.2px rgba(37, 99, 255, 0.12); pointer-events: none; }
+
+/* empty states */
+.state-art { position: relative; display: block; width: 120px; height: 120px; margin: 0 auto 8px; }
+.state-art .render { position: static; width: 120px; height: 120px; animation: float-soft 6s ease-in-out infinite alternate; }
+@keyframes float-soft { to { transform: translateY(-6px); } }
+
+/* hourglass: welcome step 2, and faintly behind the leave-home countdown */
+.onb-hourglass { inset-inline-end: -10px; top: 70px; width: 220px; height: 220px; opacity: 0.85; animation: float-soft 7s ease-in-out infinite alternate; }
+.bk-leave { overflow: hidden; isolation: isolate; }
+.bk-leave > :not(.render-pic) { position: relative; z-index: 1; }
+.leave-hourglass { inset-inline-start: 34%; top: 50%; width: 120px; height: 120px; transform: translateY(-50%); mix-blend-mode: screen; opacity: 0.22; z-index: 0; }
+
+/* doctor (dark): inverted cell glowing behind the token */
+.doc-token-wrap { position: relative; display: inline-grid; place-items: center; }
+.doc-cell { left: 50%; top: 50%; width: 130px; height: 130px; transform: translate(-50%, -50%); opacity: 0.5; }
+.doc-token-wrap .bk-doc-token { position: relative; z-index: 1; }
+
+/* hero photos: fixed width so wide screens never blow them up */
+.hero-photo { width: min(62%, 330px); }
+.hero-body { max-width: max(64%, calc(100% - 330px)); }
+.hero-video-photo { inset: 0 0 0 auto; width: min(100%, 470px); object-position: 30% 30%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 35%); mask-image: linear-gradient(to right, transparent 0%, #000 35%); }
+[dir='rtl'] .hero-video-photo { inset: 0 auto 0 0; -webkit-mask-image: linear-gradient(to left, transparent 0%, #000 35%); mask-image: linear-gradient(to left, transparent 0%, #000 35%); }
+.hero-video-sub { max-width: min(56%, 360px); }
+
+@media (prefers-reduced-motion: reduce) { .drk-cell, .state-art .render, .onb-hourglass { animation: none !important; } }

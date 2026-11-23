@@ -5,7 +5,7 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Avatar, Device, Icon, Logo, Toast, type IconName } from '../lib/ui';
+import { Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
 import { COMPLAINTS, DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { scheduleReminders } from '../lib/reminders';
@@ -202,7 +202,7 @@ const HeartLine = ({ className = '' }: { className?: string }) => (
 const RenderIcon = ({ src, icon }: { src: string; icon: IconName }) => {
   const [ok, setOk] = useState(true);
   return ok
-    ? <img className="qi-render" src={`/renders/${src}`} alt="" onError={() => setOk(false)} />
+    ? <picture><source srcSet={`/renders/${src.replace('.jpg', '.webp')}`} type="image/webp" /><img className="qi-render" src={`/renders/${src}`} alt="" onError={() => setOk(false)} /></picture>
     : <span className="qi"><Icon name={icon} size={30} weight="duotone" /></span>;
 };
 
@@ -267,6 +267,7 @@ const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: W
         <span className="bk-badge"><span className="num">{i.t('board.yourTurn')} <time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></span></span>
       </div>
       <div className="bk-leave">
+        <Render name="hourglass" className="leave-hourglass" />
         <div style={{ minWidth: 0 }}>
           <div className="bk-leave-k">{i.t('board.leaveHome')}</div>
           <div className="bk-leave-v"><time>{leave.v}</time></div>
@@ -676,7 +677,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   if (!entry || entry.status === 'no_show') {
     return (
       <div className="state rise" style={{ paddingTop: 120 }}>
-        <span className="state-icon"><Icon name="pulse" size={32} color="var(--mint-ink)" /></span>
+        <span className="state-art"><Render name="cell" /></span>
         <h2>{i.t('visit.none')}</h2>
         <p>{i.t('visit.noneHint')}</p>
         <button className="btn btn-primary btn-lg" onClick={() => go('book')}>{i.t('home.book')}</button>
@@ -730,6 +731,8 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
           {w && entry.mode !== 'video' ? (
             <>
               <div className="drk-position">
+                <span className="drk-outline-num num" aria-hidden="true">#{w.ahead + 1}</span>
+                <Render name="cell" className="drk-cell" />
                 <TurnRing ahead={w.ahead} size={200} label={aheadText(w.ahead, i)} />
                 <div className="drk-position-label"><b className="num">#{w.ahead + 1}</b><small>{hx('inLine')}</small></div>
               </div>
@@ -855,7 +858,7 @@ const Updates = ({ s, me, entry, send }: { s: ClinicState; me: Profile; entry?: 
       <h1 className="display" style={{ margin: '0 2px 6px', fontSize: 28 }}>{i.t('upd.title')}</h1>
       {items.length === 0 && (
         <div className="state" style={{ paddingTop: 60 }}>
-          <span className="state-icon"><Icon name="bell" size={30} /></span>
+          <span className="state-art"><Render name="cell" /></span>
           <p>{i.t('upd.empty')}</p>
         </div>
       )}
