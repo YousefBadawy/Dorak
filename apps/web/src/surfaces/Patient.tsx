@@ -189,6 +189,70 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
   );
 };
 
+/** Booking, big and on its own: the clinic doctor's photo when the clinic added one, otherwise a general photo (no name). */
+const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
+  const i = useT();
+  const hx = useHx();
+  const real = s.doctor.photo;
+  return (
+    <section className="hero-book">
+      <img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" />
+      <div className="hero-body">
+        <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
+        <h2 className="hero-title">{hx('bookTitle')}</h2>
+        {real && <div className="hero-doc" dir="auto">{s.doctor.name}</div>}
+        {next && (
+          <div className="hero-meta">
+            <span>{i.t('home.nextFree')}</span>
+            <b className="num"><time>{i.range(next.range, tz)}</time></b>
+          </div>
+        )}
+        <button className="btn hero-btn" disabled={!next} onClick={onBook}>{i.t('home.book')}<Icon name="right" size={18} /></button>
+      </div>
+    </section>
+  );
+};
+
+/** Video visits, in the same big format. */
+const VideoHero = ({ onStart }: { onStart: () => void }) => {
+  const hx = useHx();
+  return (
+    <button className="hero-video tap" onClick={onStart}>
+      <img className="hero-video-photo" src="/photos/video-doctor.jpg" alt="" />
+      <span className="hero-video-shade" aria-hidden="true" />
+      <span className="hero-video-body">
+        <span className="hero-chip light"><Icon name="video" size={14} weight="fill" />{hx('videoTitle')}</span>
+        <span className="hero-video-sub">{hx('videoSub')}</span>
+        <span className="hero-video-go">{hx('videoGo')}<Icon name="right" size={18} /></span>
+      </span>
+    </button>
+  );
+};
+
+/** A live heartbeat line, paced to the last heart-rate reading (72 if there is none). Decoration, not a measurement. */
+const LiveHeart = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
+  const i = useT();
+  const hx = useHx();
+  const r = [...(me.vitals ?? [])].reverse().find((v) => v.kind === 'pulse' && !v.forName);
+  const bpm = r ? Math.min(160, Math.max(40, r.value)) : 72;
+  const beat = `${(60 / bpm).toFixed(2)}s`;
+  const when = r ? new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(r.at) : '';
+  return (
+    <button className="live-heart tap" onClick={onOpen} style={{ ['--beat' as string]: beat }}>
+      <span className="lh-ico" aria-hidden="true"><Icon name="heart" size={22} weight="fill" /></span>
+      <span className="lh-text">
+        <span className="lh-k">{hx('heartT')}</span>
+        {r ? <span className="lh-v num">{r.value}<small> bpm</small></span> : <span className="lh-s">{hx('heartLog')}</span>}
+        {r && <span className="lh-s">{hx('heartLast', { t: when })}</span>}
+      </span>
+      <svg className="lh-ecg" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
+        <path className="track" d="M0 30 H60 L68 18 L76 44 L84 8 L92 40 L100 30 H160 L168 18 L176 44 L184 8 L192 40 L200 30 H300" />
+        <path className="pulse" d="M0 30 H60 L68 18 L76 44 L84 8 L92 40 L100 30 H160 L168 18 L176 44 L184 8 L192 40 L200 30 H300" />
+      </svg>
+    </button>
+  );
+};
+
 /** Home while waiting: the number of people ahead, huge, with when to leave home. */
 const BoldTurn = ({ s, e, w, go, send, leave }: { s: ClinicState; e: Entry; w: Wait; go: (t: Tab) => void; send: Send; leave: { v: string; sub: string } }) => {
   const i = useT();
@@ -274,10 +338,10 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
 
   const quick: [string, IconName, string, () => void][] = [
-    [hx('quickBook'), 'calendar', 'g-blue', () => book('clinic')],
-    [hx('quickVideo'), 'video', 'g-violet', () => book('video')],
     [hx('quickCheck'), 'firstaid', 'g-coral', () => go('health')],
+    [hx('meds'), 'pill', 'g-violet', () => go('health')],
     [hx('quickResults'), 'file', 'g-amber', () => go('profile')],
+    [hx('doctors'), 'stetho', 'g-blue', () => (onChangeClinic ? onChangeClinic() : book('clinic'))],
   ];
 
   return (
@@ -300,7 +364,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
       </div>
-      {!entry && <HealthScoreCard me={me} onOpen={() => go('health')} />}
 
       {entry && w && entry.status === 'with_doctor' ? (
         video ? (
@@ -344,23 +407,12 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           <div className="ap-hero-foot"><span>{i.t('board.track')}</span><Icon name="right" size={18} /></div>
         </button>
       ) : (
-        <section className="ap-card col ap-book-card" style={{ gap: 14 }}>
-          <div className="row" style={{ gap: 12 }}>
-            <span className="ap-ico c-teal" style={{ width: 46, height: 46, borderRadius: 14 }}><Icon name="calendar" size={24} color="#fff" weight="fill" /></span>
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 17 }}>{i.t('home.noVisit')}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 14 }}>{next ? i.t('home.nextFree') : i.t('home.full')}</div>
-            </div>
-          </div>
-          {next && (
-            <div className="ap-split">
-              <div><div className="ap-k">{i.t('home.nextFree')}</div><div className="ap-v"><time>{i.range(next.range, tz)}</time></div></div>
-              <div><div className="ap-k">{i.t('board.yourTurn')}</div><div className="ap-v"><time>{i.clock(Math.max(next.estTurn, now), tz)}</time></div><div className="ap-k" style={{ marginTop: 2 }}>{i.t('board.estimate')}</div></div>
-            </div>
-          )}
-          <button className="btn btn-primary btn-lg btn-block" disabled={!next} onClick={() => book('clinic')}>{i.t('home.book')}<Icon name="right" size={18} /></button>
-        </section>
+        <BookHero s={s} next={next} tz={tz} onBook={() => book('clinic')} />
       )}
+
+      {(!entry || entry.status === 'done') && <VideoHero onStart={() => book('video')} />}
+
+      <LiveHeart me={me} onOpen={() => go('health')} />
 
       <nav className="ap-quick" aria-label={hx('tab')}>
         {quick.map(([label, icon, tone, run]) => (
@@ -371,18 +423,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         ))}
       </nav>
 
-      {entry && <HealthScoreCard me={me} onOpen={() => go('health')} />}
+      <HealthScoreCard me={me} onOpen={() => go('health')} />
 
-      <div className="bk-rcards">
-        <button className="bk-rcard tap" onClick={() => go('profile')}>
-          <span className="bento-ico g-amber"><Icon name="file" size={18} weight="fill" /></span>
-          <b>{hx('papers')}</b><small>{hx('papersN', { n: me.papers.length })}</small>
-        </button>
-        <button className="bk-rcard tap" onClick={() => (onChangeClinic ? onChangeClinic() : book('clinic'))}>
-          <span className="bento-ico g-blue"><Icon name="stetho" size={18} weight="fill" /></span>
-          <b>{hx('doctors')}</b><small>{hx('doctorsSub')}</small>
-        </button>
-      </div>
 
       {(
         <section className="col" style={{ gap: 10 }}>
