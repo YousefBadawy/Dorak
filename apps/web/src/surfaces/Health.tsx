@@ -4,7 +4,7 @@ import type { MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { remindersSupported, scheduleReminders } from '../lib/reminders';
 import { Icon, type IconName } from '../lib/ui';
-import { DnaHelix, Segmented } from '../lib/viz';
+import { Segmented } from '../lib/viz';
 import { HeartLine } from '../lib/ui';
 import { InsightsCard, TrendsView } from './Insights';
 
@@ -282,7 +282,6 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
       <header className="ap-large hello-block">
-        <DnaHelix height={180} className="deco-dna" />
         <h1 className="ap-title ap-title-xl">{hx('titleA')} <b>{hx('titleB')}</b></h1>
         <HeartLine className="under-hello" />
       </header>

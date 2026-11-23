@@ -1801,10 +1801,6 @@ button.bk-stat { cursor: pointer; }
 
 /* decorative DNA beside the greeting */
 .hello-block { position: relative; isolation: isolate; }
-.deco-dna { position: absolute; inset-inline-end: 4px; top: -18px; width: 86px; height: 150px; z-index: -1; opacity: 0.85;
-  filter: drop-shadow(0 14px 22px rgba(37, 99, 255, 0.25)); animation: dna-float 7s ease-in-out infinite; pointer-events: none; }
-.ap-large.hello-block .deco-dna { top: -26px; height: 130px; width: 74px; }
-@media (prefers-reduced-motion: reduce) { .deco-dna { animation: none; } }
 /* Health header: title, then the heartbeat line on its own row */
 .ap-large.hello-block { flex-wrap: wrap; }
 .ap-large.hello-block .heartline { flex: 0 0 100%; }

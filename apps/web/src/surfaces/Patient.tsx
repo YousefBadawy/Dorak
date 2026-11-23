@@ -8,7 +8,6 @@ import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
-import { DnaHelix } from '../lib/viz';
 import { scheduleReminders } from '../lib/reminders';
 import { ALL_COMPLAINTS, complaintsFor, type VisitMode } from '@dorak/core';
 
@@ -362,7 +361,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </button>
       </header>
       {!(entry && w) && <div className="hello-block">
-        <DnaHelix height={210} className="deco-dna" />
         <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
