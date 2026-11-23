@@ -189,6 +189,23 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
   );
 };
 
+const ECG_PATH = 'M0 30 H50 L58 20 L66 42 L74 6 L82 40 L90 30 H190 L198 20 L206 42 L214 6 L222 40 L230 30 H330 L338 20 L346 42 L354 6 L362 40 L370 30 H470 L478 20 L486 42 L494 6 L502 40 L510 30 H600';
+/** A decorative heartbeat line: a faint trace with a glowing pulse running along it. Not a measurement. */
+const HeartLine = ({ className = '' }: { className?: string }) => (
+  <svg className={`heartline ${className}`} viewBox="0 0 600 50" preserveAspectRatio="none" aria-hidden="true">
+    <path className="track" d={ECG_PATH} />
+    <path className="pulse" d={ECG_PATH} />
+  </svg>
+);
+
+/** A 3D render from /renders when the file is there, otherwise a two-tone icon. */
+const RenderIcon = ({ src, icon }: { src: string; icon: IconName }) => {
+  const [ok, setOk] = useState(true);
+  return ok
+    ? <img className="qi-render" src={`/renders/${src}`} alt="" onError={() => setOk(false)} />
+    : <span className="qi"><Icon name={icon} size={30} weight="duotone" /></span>;
+};
+
 /** Booking, big and on its own: the clinic doctor's photo when the clinic added one, otherwise a general photo (no name). */
 const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
   const i = useT();
@@ -197,6 +214,7 @@ const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<ty
   return (
     <section className="hero-book">
       <img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" />
+      <HeartLine className="on-blue" />
       <div className="hero-body">
         <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
         <h2 className="hero-title">{hx('bookTitle')}</h2>
@@ -220,35 +238,17 @@ const VideoHero = ({ onStart }: { onStart: () => void }) => {
     <button className="hero-video tap" onClick={onStart}>
       <img className="hero-video-photo" src="/photos/video-doctor.jpg" alt="" />
       <span className="hero-video-shade" aria-hidden="true" />
+      <span className="hv-live" aria-hidden="true"><i />HD</span>
+      <span className="hv-controls" aria-hidden="true">
+        <span><Icon name="mic" size={16} weight="fill" /></span>
+        <span><Icon name="video" size={16} weight="fill" /></span>
+        <span className="end"><Icon name="hangup" size={16} weight="fill" /></span>
+      </span>
       <span className="hero-video-body">
         <span className="hero-chip light"><Icon name="video" size={14} weight="fill" />{hx('videoTitle')}</span>
         <span className="hero-video-sub">{hx('videoSub')}</span>
         <span className="hero-video-go">{hx('videoGo')}<Icon name="right" size={18} /></span>
       </span>
-    </button>
-  );
-};
-
-/** A live heartbeat line, paced to the last heart-rate reading (72 if there is none). Decoration, not a measurement. */
-const LiveHeart = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
-  const i = useT();
-  const hx = useHx();
-  const r = [...(me.vitals ?? [])].reverse().find((v) => v.kind === 'pulse' && !v.forName);
-  const bpm = r ? Math.min(160, Math.max(40, r.value)) : 72;
-  const beat = `${(60 / bpm).toFixed(2)}s`;
-  const when = r ? new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(r.at) : '';
-  return (
-    <button className="live-heart tap" onClick={onOpen} style={{ ['--beat' as string]: beat }}>
-      <span className="lh-ico" aria-hidden="true"><Icon name="heart" size={22} weight="fill" /></span>
-      <span className="lh-text">
-        <span className="lh-k">{hx('heartT')}</span>
-        {r ? <span className="lh-v num">{r.value}<small> bpm</small></span> : <span className="lh-s">{hx('heartLog')}</span>}
-        {r && <span className="lh-s">{hx('heartLast', { t: when })}</span>}
-      </span>
-      <svg className="lh-ecg" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true">
-        <path className="track" d="M0 30 H60 L68 18 L76 44 L84 8 L92 40 L100 30 H160 L168 18 L176 44 L184 8 L192 40 L200 30 H300" />
-        <path className="pulse" d="M0 30 H60 L68 18 L76 44 L84 8 L92 40 L100 30 H160 L168 18 L176 44 L184 8 L192 40 L200 30 H300" />
-      </svg>
     </button>
   );
 };
@@ -337,11 +337,11 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const nextDose = doses.find((d) => d.state === 'due') ?? doses.find((d) => d.state === 'upcoming') ?? doses.find((d) => d.state === 'missed');
   const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
 
-  const quick: [string, IconName, string, () => void][] = [
-    [hx('quickCheck'), 'firstaid', 'g-coral', () => go('health')],
-    [hx('meds'), 'pill', 'g-violet', () => go('health')],
-    [hx('quickResults'), 'file', 'g-amber', () => go('profile')],
-    [hx('doctors'), 'stetho', 'g-blue', () => (onChangeClinic ? onChangeClinic() : book('clinic'))],
+  const quick: [string, IconName, string, () => void, string][] = [
+    [hx('quickCheck'), 'heartbeat', 'g-coral', () => go('health'), 'dna.jpg'],
+    [hx('meds'), 'pill', 'g-violet', () => go('health'), 'bottle.jpg'],
+    [hx('quickResults'), 'file', 'g-amber', () => go('profile'), 'tokens.jpg'],
+    [hx('doctors'), 'stetho', 'g-blue', () => (onChangeClinic ? onChangeClinic() : book('clinic')), 'stethoscope.jpg'],
   ];
 
   return (
@@ -363,6 +363,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>
+        <HeartLine className="under-hello" />
       </div>
 
       {entry && w && entry.status === 'with_doctor' ? (
@@ -412,12 +413,11 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
 
       {(!entry || entry.status === 'done') && <VideoHero onStart={() => book('video')} />}
 
-      <LiveHeart me={me} onOpen={() => go('health')} />
 
       <nav className="ap-quick" aria-label={hx('tab')}>
-        {quick.map(([label, icon, tone, run]) => (
-          <button key={label} className="ap-quick-btn tap" onClick={run}>
-            <span className={`badge3d ${tone}`}><Icon name={icon} size={26} color="#fff" weight="fill" /></span>
+        {quick.map(([label, icon, tone, run, art]) => (
+          <button key={label} className={`ap-quick-btn qtile ${tone} tap`} onClick={run}>
+            <RenderIcon src={art} icon={icon} />
             <span>{label}</span>
           </button>
         ))}
