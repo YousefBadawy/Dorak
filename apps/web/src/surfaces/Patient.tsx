@@ -403,8 +403,10 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       <nav className="tiles2" aria-label={hx('tab')}>
         {quick.map(([label, icon, tone, run, sub]) => (
           <button key={label} className={`tile2 ${tone} tap`} onClick={run}>
-            <span className="tile2-mark" aria-hidden="true"><Icon name={icon} size={120} weight="fill" /></span>
-            <span className="tile2-ico" aria-hidden="true"><Icon name={icon} size={22} weight="bold" /></span>
+            <span className="tile2-top" aria-hidden="true">
+              <span className="tile2-ico"><Icon name={icon} size={24} weight="fill" /></span>
+              <span className="tile2-chev"><Icon name="right" size={15} weight="bold" /></span>
+            </span>
             <span className="tile2-text"><b>{label}</b><small>{sub}</small></span>
           </button>
         ))}

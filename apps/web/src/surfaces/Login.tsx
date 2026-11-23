@@ -44,7 +44,7 @@ const useSplash = () => {
   useEffect(() => {
     if (phase === 'done') return;
     splashPlayed = true;
-    const t = [setTimeout(() => setPhase('grow'), 900), setTimeout(() => setPhase('fly'), 2100), setTimeout(() => setPhase('done'), 2850)];
+    const t = [setTimeout(() => setPhase('grow'), 1200), setTimeout(() => setPhase('fly'), 2800), setTimeout(() => setPhase('done'), 3750)];
     return () => t.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

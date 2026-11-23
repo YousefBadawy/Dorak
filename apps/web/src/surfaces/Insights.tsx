@@ -137,30 +137,31 @@ export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) 
   const taken = doses.filter((d) => d.state === 'taken').length;
   const pct = doses.length ? Math.round((taken / doses.length) * 100) : 0;
   const shown = useCountUp(taken, 700);
-  const tile = (k: VitalKind, grad: string, beat = false) => {
+  const tile = (k: VitalKind, grad: string) => {
     const rs = ownReadings(me.vitals, k);
     const last = rs[rs.length - 1];
     const meta = VITALS.find((v) => v.kind === k)!;
     return (
-      <button key={k} className={`bento-tile ${grad} tap`} onClick={onOpen}>
-        <span className={`bento-ico${beat ? ' beat' : ''}`}><Icon name={meta.icon} size={20} weight="fill" /></span>
-        <span className="bento-v num">{last ? vitalText(last) : '—'}<small>{last ? meta.unit : ''}</small></span>
-        <span className="bento-k">{last ? hx(k) : `${hx(k)} · ${ix('tapLog')}`}</span>
-        <MiniWave values={rs.slice(-8).map((r) => r.value)} className="bento-wave" />
+      <button key={k} className={`hc-card ${grad} tap`} onClick={onOpen}>
+        <span className="hc-head"><Icon name={meta.icon} size={15} weight="fill" /><span className="grow">{hx(k)}</span><Icon name="right" size={13} weight="bold" /></span>
+        {last
+          ? <span className="hc-val num">{vitalText(last)}<small>{meta.unit}</small></span>
+          : <span className="hc-empty">{ix('tapLog')}</span>}
+        {last && <MiniWave values={rs.slice(-8).map((r) => r.value)} className="hc-wave" />}
       </button>
     );
   };
   return (
     <div className="bento">
-      <button className="bento-tile bento-tall g-violet tap" onClick={onOpen}>
-        <span className="bento-ico"><Icon name="pill" size={20} weight="fill" /></span>
+      <button className="hc-card bento-tall tap" onClick={onOpen}>
+        <span className="hc-head"><Icon name="pill" size={15} weight="fill" /><span className="grow">{hx('meds')}</span><Icon name="right" size={13} weight="bold" /></span>
         <span className="bento-ring">
           <ScoreRing score={pct} size={96} stroke={9} />
           <span className="bento-ring-v num">{doses.length ? <>{shown}<small>/{doses.length}</small></> : '+'}</span>
         </span>
         <span className="bento-k">{doses.length ? (taken === doses.length ? ix('allTaken') : ix('dosesToday')) : ix('addMed')}</span>
       </button>
-      {tile('pulse', 'g-coral', true)}
+      {tile('pulse', 'g-coral')}
       {tile('bp', 'g-blue')}
       {tile('spo2', 'g-mint')}
     </div>
