@@ -5,9 +5,10 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
-import { Avatar, Device, Icon, Logo, Render, Toast, type IconName } from '../lib/ui';
+import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
+import { DnaHelix } from '../lib/viz';
 import { scheduleReminders } from '../lib/reminders';
 import { ALL_COMPLAINTS, complaintsFor, type VisitMode } from '@dorak/core';
 
@@ -189,14 +190,6 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
   );
 };
 
-const ECG_PATH = 'M0 30 H50 L58 20 L66 42 L74 6 L82 40 L90 30 H190 L198 20 L206 42 L214 6 L222 40 L230 30 H330 L338 20 L346 42 L354 6 L362 40 L370 30 H470 L478 20 L486 42 L494 6 L502 40 L510 30 H600';
-/** A decorative heartbeat line: a faint trace with a glowing pulse running along it. Not a measurement. */
-const HeartLine = ({ className = '' }: { className?: string }) => (
-  <svg className={`heartline ${className}`} viewBox="0 0 600 50" preserveAspectRatio="none" aria-hidden="true">
-    <path className="track" d={ECG_PATH} />
-    <path className="pulse" d={ECG_PATH} />
-  </svg>
-);
 
 /** Booking, big and on its own: the clinic doctor's photo when the clinic added one, otherwise a general photo (no name). */
 const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
@@ -368,7 +361,8 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           {unread > 0 && <span className="bell-badge num">{unread}</span>}
         </button>
       </header>
-      {!(entry && w) && <div>
+      {!(entry && w) && <div className="hello-block">
+        <DnaHelix height={210} className="deco-dna" />
         <div className="ap-date">{date}</div>
         <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
         <p className="home-sub">{hx('takeCare')}</p>

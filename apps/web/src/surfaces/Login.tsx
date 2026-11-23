@@ -101,7 +101,11 @@ export const Login = () => {
   const [role, setRoleState] = useState<RolePick | null>(readRole);
   const [clinicStep, setClinicStep] = useState(false);
   const setRole = (r: RolePick | null) => {
-    try { if (r) localStorage.setItem(ROLE_KEY, r); else localStorage.removeItem(ROLE_KEY); } catch { /* private mode */ }
+    try {
+      if (r) localStorage.setItem(ROLE_KEY, r); else localStorage.removeItem(ROLE_KEY);
+      // a fresh pick beats the app that was open last time
+      localStorage.removeItem('dorak-mode');
+    } catch { /* private mode */ }
     setRoleState(r);
     setClinicStep(false);
   };

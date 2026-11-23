@@ -130,8 +130,6 @@ export const OverviewTiles = ({ me, onOpen }: { me: Profile; onOpen: () => void 
 // ---------------------------------------------------------------- today at a glance (Home)
 
 /** Bold colour tiles: today's doses as a ring, heart rate with a beating heart, blood pressure, oxygen. */
-const ECG = 'M0 30 H50 L58 20 L66 42 L74 6 L82 40 L90 30 H190 L198 20 L206 42 L214 6 L222 40 L230 30 H330 L338 20 L346 42 L354 6 L362 40 L370 30 H470 L478 20 L486 42 L494 6 L502 40 L510 30 H600';
-
 export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
   const ix = useIx();
   const hx = useHx();
@@ -139,26 +137,17 @@ export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) 
   const taken = doses.filter((d) => d.state === 'taken').length;
   const pct = doses.length ? Math.round((taken / doses.length) * 100) : 0;
   const shown = useCountUp(taken, 700);
-  const lastPulse = ownReadings(me.vitals, 'pulse').slice(-1)[0];
-  const bpm = lastPulse ? Math.min(160, Math.max(40, lastPulse.value)) : 72;
   const tile = (k: VitalKind, grad: string) => {
     const rs = ownReadings(me.vitals, k);
     const last = rs[rs.length - 1];
     const meta = VITALS.find((v) => v.kind === k)!;
     return (
       <button key={k} className={`hc-card ${grad} tap`} onClick={onOpen}>
-        <span className="hc-head"><span className={k === 'pulse' ? 'hc-beat' : 'hc-ico'} style={k === 'pulse' ? { animationDuration: `${(60 / bpm).toFixed(2)}s` } : undefined}><Icon name={meta.icon} size={15} weight="fill" /></span><span className="grow">{hx(k)}</span><Icon name="right" size={13} weight="bold" /></span>
+        <span className="hc-head"><span className="hc-ico"><Icon name={meta.icon} size={15} weight="fill" /></span><span className="grow">{hx(k)}</span><Icon name="right" size={13} weight="bold" /></span>
         {last
           ? <span className="hc-val num">{vitalText(last)}<small>{meta.unit}</small></span>
           : <span className="hc-empty">{ix('tapLog')}</span>}
-        {k === 'pulse'
-          ? (
-            <svg className="heartline hc-ecg" viewBox="0 0 600 50" preserveAspectRatio="none" aria-hidden="true">
-              <path className="track" d={ECG} />
-              <path className="pulse" d={ECG} style={{ animationDuration: `${((60 / bpm) * 4).toFixed(2)}s` }} />
-            </svg>
-          )
-          : last && <MiniWave values={rs.slice(-8).map((r) => r.value)} className="hc-wave" />}
+        {last && <MiniWave values={rs.slice(-8).map((r) => r.value)} className="hc-wave" />}
       </button>
     );
   };

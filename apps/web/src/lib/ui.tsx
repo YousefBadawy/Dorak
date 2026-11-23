@@ -226,3 +226,13 @@ export const Art = ({ name, className, alt = '' }: { name: string; className?: s
     else img.style.display = 'none';
   }} />
 );
+
+/** A decorative heartbeat line: a faint trace with a glowing pulse running along it. Not a measurement. */
+const ECG_PATH = 'M0 30 H50 L58 20 L66 42 L74 6 L82 40 L90 30 H190 L198 20 L206 42 L214 6 L222 40 L230 30 H330 L338 20 L346 42 L354 6 L362 40 L370 30 H470 L478 20 L486 42 L494 6 L502 40 L510 30 H600';
+/** A decorative heartbeat line: a faint trace with a glowing pulse running along it. Not a measurement. */
+export const HeartLine = ({ className = '' }: { className?: string }) => (
+  <svg className={`heartline ${className}`} viewBox="0 0 600 50" preserveAspectRatio="none" aria-hidden="true">
+    <path className="track" d={ECG_PATH} />
+    <path className="pulse" d={ECG_PATH} />
+  </svg>
+);
