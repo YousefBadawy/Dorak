@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       host: true, // also reachable from a phone on the same Wi-Fi
+      allowedHosts: ['.trycloudflare.com'], // temporary `cloudflared tunnel --url` links for testing on a phone
       proxy: { '/api': 'http://localhost:8787', '/dev': 'http://localhost:8787', '/socket.io': { target: 'ws://localhost:8787', ws: true } },
     },
   };
