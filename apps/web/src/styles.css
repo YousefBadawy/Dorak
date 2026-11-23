@@ -2053,3 +2053,12 @@ button.bk-stat { cursor: pointer; }
 .fx .render { mix-blend-mode: screen; filter: invert(1) hue-rotate(180deg) saturate(1.5) brightness(0.95); opacity: 0.9; }
 .fx .bk-skip { border-radius: 999px !important; padding: 6px 14px !important; font-size: 14px; }
 .fx .you span, .fx .you .flap span, .fx .you .board-k { color: rgba(255, 255, 255, 0.82) !important; }
+
+/* video visit: the whole product picture, never cropped, on its own white panel */
+.hero-video .hero-media { background: #fff; }
+.hero-video .hero-media picture { display: block; }
+.hero-video .hero-video-photo.full { width: 100%; height: auto; max-height: none; object-fit: contain; aspect-ratio: 1413 / 894; }
+.fx .hero-video { background: linear-gradient(160deg, #0f1524 0%, #090c14 70%) !important; border: 1px solid var(--border-2) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 30px 60px -30px rgba(0, 0, 0, 0.9) !important; }
+.fx .hero-video-go { background: var(--accent) !important; color: #fff !important; box-shadow: var(--glow) !important; }
+.fx .hero-video .hero-chip { background: rgba(255, 255, 255, 0.06) !important; border: 1px solid var(--border-2); color: var(--blue-text) !important; }
+.fx .hero-video-sub { color: var(--text) !important; }

@@ -22,6 +22,7 @@ Keep the originals' licence notes next to the files or in this document, and upd
 | File | Where it shows | Licence |
 |---|---|---|
 | `apps/web/public/photos/book-doctor.jpg` | Patient home, "See your doctor" booking card (only when the clinic has no doctor photo; shown without a name) | Licence obtained by the owner, 2026-11-23. Keep the licence document with the company records. |
+| `apps/web/public/photos/video-visit.jpg` (+ `.webp`) | Patient home, "Video visit" card (whole picture, uncropped) | Provided by the owner, 2026-11-23; confirm the licence covers app use and keep it with the company records. |
 | `apps/web/public/photos/video-doctor.jpg` | Patient home, "Video visit" card | Licence obtained by the owner, 2026-11-23. Keep the licence document with the company records. |
 
 To swap either photo, replace the file with the same name; no code change is needed.

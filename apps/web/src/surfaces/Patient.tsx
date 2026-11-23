@@ -220,13 +220,10 @@ const VideoHero = ({ onStart }: { onStart: () => void }) => {
   return (
     <button className="hero-video tap" onClick={onStart}>
       <span className="hero-media">
-        <img className="hero-video-photo" src="/photos/video-doctor.jpg" alt="" />
-        <span className="hv-live" aria-hidden="true"><i />HD</span>
-        <span className="hv-controls" aria-hidden="true">
-          <span><Icon name="mic" size={16} weight="fill" /></span>
-          <span><Icon name="video" size={16} weight="fill" /></span>
-          <span className="end"><Icon name="hangup" size={16} weight="fill" /></span>
-        </span>
+        <picture>
+          <source srcSet="/photos/video-visit.webp" type="image/webp" />
+          <img className="hero-video-photo full" src="/photos/video-visit.jpg" alt="" width={1413} height={894} />
+        </picture>
       </span>
       <span className="hero-video-body">
         <span className="hero-chip light"><Icon name="video" size={14} weight="fill" />{hx('videoTitle')}</span>
