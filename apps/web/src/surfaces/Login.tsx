@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api, ApiError, type Me } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LEGAL_VERSION, REQUIRED_CONSENTS, useSession } from '../lib/session';
@@ -44,22 +44,29 @@ const useSplash = () => {
   useEffect(() => {
     if (phase === 'done') return;
     splashPlayed = true;
-    const t = [setTimeout(() => setPhase('grow'), 1200), setTimeout(() => setPhase('fly'), 2800), setTimeout(() => setPhase('done'), 3750)];
+    const t = [setTimeout(() => setPhase('grow'), 1300), setTimeout(() => setPhase('fly'), 3900), setTimeout(() => setPhase('done'), 4750)];
     return () => t.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return [phase, setPhase] as const;
 };
 
-/** The crowd video behind the intro (muted, looping). With reduced motion it stays on its first frame. */
-const IntroVideo = () => (
-  <video className="intro-video" src="/video/intro-crowd.mp4" poster="/photos/intro-crowd.jpg"
-    autoPlay={!reduceMotion()} muted loop playsInline preload="auto" aria-hidden="true" />
-);
-
+/**
+ * The word is laid out once as "Dorak". "Dr." is the same layout with "o" and "ak" hidden and "r" slid left
+ * over the gap; growing only moves and fades those pieces (transform and opacity), so it stays smooth.
+ */
 const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) => {
   const logo = useRef<HTMLSpanElement>(null);
+  const word = useRef<HTMLSpanElement>(null);
   const [fly, setFly] = useState<string | undefined>();
+  const [m, setM] = useState<{ o: number; shift: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = word.current;
+    if (!el) return;
+    const w = (sel: string) => (el.querySelector(sel) as HTMLElement).offsetWidth; // layout width, not the scaled one
+    const o = w('.l-o'), ak = w('.l-ak'), dot = w('.l-dot');
+    setM({ o, shift: (o + ak - dot) / 2 });
+  }, []);
   useEffect(() => {
     if (phase !== 'fly' || !logo.current) return;
     const target = document.querySelector('.bk-wordmark .drk-logo');
@@ -69,12 +76,19 @@ const Splash = ({ phase, onSkip }: { phase: SplashPhase; onSkip: () => void }) =
     setFly(`translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${b.height / a.height})`);
   }, [phase]);
   if (phase === 'done') return null;
+  const vars = m ? ({ '--o': `${m.o}px`, '--shift': `${m.shift}px` } as CSSProperties) : { visibility: 'hidden' as const };
   return (
     <div className={`splash splash-${phase}`} onClick={onSkip} aria-hidden="true">
-      <span className="intro-bg intro-bg-full"><IntroVideo /></span>
-      <span ref={logo} className={`drk-logo splash-logo ${fly ? 'flying' : ''}`} style={fly ? { transform: fly } : undefined}>
-        <span className="drk-dr">D</span><span className="sp-x sp-o drk-ak">o</span><span className="drk-dr">r</span><span className="sp-dot drk-dr">.</span><span className="sp-x sp-ak drk-ak">ak</span>
-      </span>
+      <div className="splash-stack">
+        <span ref={logo} className={`drk-logo splash-logo ${fly ? 'flying' : ''}`} style={fly ? { transform: fly } : undefined}>
+          <span ref={word} className="sw" style={vars}>
+            <span className="drk-dr l-d">D</span><span className="drk-ak l-o">o</span><span className="drk-dr l-r">r<span className="l-dot">.</span></span><span className="drk-ak l-ak">ak</span>
+          </span>
+        </span>
+        <span className="splash-media">
+          <video src="/video/intro-eye.mp4" autoPlay muted loop playsInline preload="auto" />
+        </span>
+      </div>
     </div>
   );
 };
@@ -202,8 +216,7 @@ export const Login = () => {
     return (
       <AuthShell logo={false} className={splashCls}>
         <Splash phase={splash} onSkip={skipSplash} />
-        <div className={`bk-onb${intro === 0 ? ' on-photo' : ''}`}>
-          {intro === 0 && <span className="intro-bg" aria-hidden="true"><IntroVideo /></span>}
+        <div className="bk-onb">
           <div className="row" style={{ justifyContent: 'space-between', position: 'relative', zIndex: 2 }}>
             <span className="bk-kicker num">0{intro + 1} / 03</span>
             <button className="bk-skip" onClick={skip}>Skip</button>

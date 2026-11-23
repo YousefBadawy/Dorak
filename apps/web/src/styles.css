@@ -1468,13 +1468,6 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .splash-logo { font-size: 76px; white-space: nowrap; transform-origin: 0 0; animation: sp-in 800ms cubic-bezier(0.22, 1, 0.36, 1) both; }
 .splash .drk-dr { color: #2563ff; }
 .splash .drk-ak { color: var(--text, #0e1b3d); }
-.sp-x { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 0; opacity: 0;
-  transition: max-width 750ms cubic-bezier(0.65, 0, 0.35, 1), opacity 500ms ease 200ms; }
-.sp-dot { display: inline-block; overflow: hidden; vertical-align: bottom; max-width: 0.4em;
-  transition: max-width 600ms cubic-bezier(0.65, 0, 0.35, 1), opacity 250ms ease; }
-.splash-grow .sp-o, .splash-fly .sp-o { max-width: 0.7em; opacity: 1; }
-.splash-grow .sp-ak, .splash-fly .sp-ak { max-width: 1.3em; opacity: 1; }
-.splash-grow .sp-dot, .splash-fly .sp-dot { max-width: 0; opacity: 0; }
 .splash-fly { background-color: rgba(246, 248, 252, 0); pointer-events: none; }
 .splash-logo.flying { transition: transform 700ms cubic-bezier(0.65, 0, 0.35, 1); }
 .splash-fly .splash-logo:not(.flying) { opacity: 0; transition: opacity 500ms ease; }
@@ -1782,8 +1775,6 @@ button.bk-stat { cursor: pointer; }
 
 /* logo animation, a touch slower */
 .splash-logo { animation-duration: 1000ms; }
-.sp-x { transition: max-width 950ms cubic-bezier(0.65, 0, 0.35, 1), opacity 650ms ease 250ms; }
-.sp-dot { transition: max-width 750ms cubic-bezier(0.65, 0, 0.35, 1), opacity 350ms ease; }
 .splash-logo.flying { transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1); }
 .splash { transition: background-color 750ms ease 200ms; }
 
@@ -1805,31 +1796,31 @@ button.bk-stat { cursor: pointer; }
 .ap-large.hello-block { flex-wrap: wrap; }
 .ap-large.hello-block .heartline { flex: 0 0 100%; }
 
-/* ================================================================ Intro: the crowd photo in Dorak blue */
-.intro-bg { position: absolute; inset: -36px -22px; z-index: 0; pointer-events: none; overflow: hidden; }
-.intro-bg::before { content: ''; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(14, 38, 140, 0.55), rgba(37, 99, 255, 0.35)), url('/photos/intro-crowd.jpg') center 35% / cover;
-  background-blend-mode: color, normal; animation: intro-drift 24s ease-in-out infinite alternate; }
-.intro-bg::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(246, 248, 252, 0) 22%, rgba(246, 248, 252, 0.9) 52%, #f6f8fc 64%); }
-@keyframes intro-drift { to { transform: scale(1.08); } }
-/* full-screen version behind the opening animation: deeper, no fade */
-.splash .intro-bg-full { inset: 0; transition: opacity 750ms ease 200ms; }
-.splash .intro-bg-full::before { background: linear-gradient(180deg, rgba(8, 24, 96, 0.72), rgba(20, 60, 190, 0.6)), url('/photos/intro-crowd.jpg') center 35% / cover; background-blend-mode: color, normal; }
-.splash .intro-bg-full::after { content: none; }
-.splash-fly .intro-bg-full { opacity: 0; }
-.splash .splash-logo { position: relative; z-index: 1; }
-.splash .drk-dr { color: #9fc0ff; transition: color 900ms ease; }
-.splash .drk-ak { color: #fff; transition: color 900ms ease; }
-.splash-fly .drk-dr { color: #2563ff; }
-.splash-fly .drk-ak { color: var(--text, #0e1b3d); }
-/* welcome step 1 over the photo */
-.bk-onb.on-photo > :not(.intro-bg) { position: relative; z-index: 1; }
-.bk-onb.on-photo .bk-kicker, .bk-onb.on-photo .bk-skip { color: #fff; }
-@media (prefers-reduced-motion: reduce) { .intro-bg::before { animation: none; } }
-/* intro: the crowd video under a Dorak-blue tint */
-.intro-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; z-index: 0; }
-.intro-bg::before { background: linear-gradient(180deg, rgba(14, 38, 140, 0.55), rgba(37, 99, 255, 0.35)); background-blend-mode: normal; mix-blend-mode: color; z-index: 1; animation: none; }
-.intro-bg::after { z-index: 2; }
-.splash .intro-bg-full::before { background: linear-gradient(180deg, rgba(8, 24, 96, 0.8), rgba(20, 60, 190, 0.7)); mix-blend-mode: color; }
-.splash .intro-bg-full .intro-video { filter: brightness(0.72); }
-.bk-onb .intro-bg::before { background: linear-gradient(180deg, rgba(14, 38, 140, 0.85), rgba(37, 99, 255, 0.7)); }
+/* ================================================================ Opening: Dorak over a square eye clip, light and calm */
+.splash { background: #f6f8fc; }
+.splash-stack { display: flex; flex-direction: column; align-items: center; gap: 30px; }
+.splash .drk-dr { color: #2563ff; }
+.splash .drk-ak { color: var(--text, #0e1b3d); }
+.sw { position: relative; display: inline-flex; align-items: baseline; white-space: nowrap; transform: translateX(var(--shift, 0)); transition: transform 1100ms cubic-bezier(0.65, 0, 0.35, 1); }
+.sw > span { display: inline-block; transition: transform 1100ms cubic-bezier(0.65, 0, 0.35, 1), opacity 800ms ease; will-change: transform, opacity; }
+.l-o { opacity: 0; transform: scale(0.7); }
+.l-r { transform: translateX(calc(var(--o, 0) * -1)); position: relative; }
+.l-dot { position: absolute; left: 100%; transition: opacity 400ms ease; }
+.l-ak { opacity: 0; transform: translateX(calc(var(--o, 0) * -1)); }
+.splash-grow .sw, .splash-fly .sw { transform: none; }
+.splash-grow .l-o, .splash-fly .l-o { opacity: 1; transform: none; transition-delay: 150ms; }
+.splash-grow .l-r, .splash-fly .l-r { transform: none; }
+.splash-grow .l-dot, .splash-fly .l-dot { opacity: 0; }
+.splash-grow .l-ak, .splash-fly .l-ak { opacity: 1; transform: none; transition: transform 1100ms cubic-bezier(0.65, 0, 0.35, 1), opacity 700ms ease 450ms; }
+
+/* the eye clip: an elegant rounded square under the word */
+.splash-media { position: relative; width: min(58vw, 240px); aspect-ratio: 1; border-radius: 32px; overflow: hidden; background: #0e1b3d;
+  box-shadow: 0 30px 60px -30px rgba(14, 27, 61, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.8);
+  opacity: 0; transform: translateY(14px) scale(0.96); animation: media-in 900ms cubic-bezier(0.16, 1, 0.3, 1) 450ms forwards; }
+.splash-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.splash-media::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 40%); }
+@keyframes media-in { to { opacity: 1; transform: none; } }
+.splash-fly .splash-media { animation: none; opacity: 0; transform: translateY(10px) scale(0.94); transition: opacity 450ms ease, transform 600ms ease; }
+
+.splash-fly { background-color: rgba(246, 248, 252, 0); pointer-events: none; }
