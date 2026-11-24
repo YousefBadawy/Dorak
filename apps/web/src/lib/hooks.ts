@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ClinicState, Command, FamilyMember, Profile } from '@dorak/core';
 import type { Backend, Connection, SendResult } from './backend';
+import type { Lang } from './i18n';
 
 export const BackendContext = createContext<Backend | null>(null);
 
@@ -116,11 +117,11 @@ const ERRORS_AR: Record<string, string> = {
   otp_unavailable: 'مش قادرين نبعت أكواد دلوقتي. حاول بعدين.',
 };
 /** A friendly message for an API error code, in the screen's language. */
-export const errorText = (code?: string, lang: 'ar' | 'en' = 'en') =>
+export const errorText = (code?: string, lang: Lang = 'en') =>
   !code ? '' : lang === 'ar' ? ERRORS_AR[code] ?? 'حصلت مشكلة. حاول تاني.' : ERRORS[code] ?? 'Something went wrong. Please try again.';
 
 /** Send a command and surface a friendly message when it fails. */
-export const useCommand = (lang: 'ar' | 'en' = 'en') => {
+export const useCommand = (lang: Lang = 'en') => {
   const b = useBackend();
   const [flash, setFlash] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
   useEffect(() => {

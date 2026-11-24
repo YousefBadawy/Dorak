@@ -17,7 +17,13 @@ const phone = z.string().max(32).transform((v, ctx) => {
 });
 
 const sessions = z.array(z.object({ weekday: z.number().int().min(0).max(6), start: hhmm, end: hhmm })).max(28);
-const clinicFields = z.object({ name: str(120).min(1), area: str(80), address: str(200), deskPhone: str(32) });
+const clinicFields = z
+  .object({
+    name: str(120).min(1), area: str(80), address: str(200), deskPhone: str(32),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
+  })
+  .refine((c) => (c.lat === undefined) === (c.lng === undefined), { message: 'lat_and_lng_together' });
 const doctorFields = z.object({
   name: str(120).min(1),
   specialty: str(80),

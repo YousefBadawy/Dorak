@@ -241,4 +241,12 @@ ALTER TABLE patient_profiles ADD COLUMN reminders JSONB NOT NULL DEFAULT '[]';
     name: 'doctor_photo',
     sql: `ALTER TABLE doctors ADD COLUMN photo_url TEXT;`,
   },
+  {
+    id: 4,
+    name: 'clinic_location',
+    sql: `
+ALTER TABLE clinics ADD COLUMN lat DOUBLE PRECISION;
+ALTER TABLE clinics ADD COLUMN lng DOUBLE PRECISION;
+`,
+  },
 ];

@@ -17,7 +17,13 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 | User Content → Other User Content | Yes (family members, paper titles, messages to the clinic) | App Functionality | Yes | No |
 | Identifiers → Device ID | Yes (push token, when notifications are allowed) | App Functionality | Yes | No |
 
-Not collected: location, contacts, browsing, search, purchases, financial info, usage data, diagnostics (add
+## Data not linked to you
+
+| Apple data type | Collected | Use | Linked | Tracking |
+|---|---|---|---|---|
+| Location → Coarse Location | Yes, declared to be safe: only while the live-turn map is open and the patient allowed it. The exact position never leaves the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen, which reveals a rough area | App Functionality | No | No |
+
+Not collected: precise location, contacts, browsing, search, purchases, financial info, usage data, diagnostics (add
 Diagnostics → Crash Data here if you add a crash reporter), sensitive info beyond health, emails or messages from other apps.
 
 ## Other App Store Connect settings
@@ -27,6 +33,7 @@ Diagnostics → Crash Data here if you add a crash reporter), sensitive info bey
 | Export compliance | `ITSAppUsesNonExemptEncryption = false` is in Info.plist (HTTPS only), so no questions on upload |
 | Age rating | 4+; answer “Medical/Treatment Information: Infrequent/Mild” (it shows visit reasons), everything else None |
 | Sign-in required | Yes: give the review phone and code (docs/RELEASE.md → “Store review account”) |
+| Location permission | “When In Use” only (`NSLocationWhenInUseUsageDescription`), asked from the live-turn screen after an in-app explanation; the app works if refused |
 | Account deletion | Profile → Delete my account (guideline 5.1.1(v)) |
 | Health data | Stored on our servers, not in HealthKit; not used for advertising (guideline 5.1.3) |
 | Medical apps (1.4.1) | The app books visits and shows queue estimates; it does not diagnose, dose or measure. Say so in the review notes |

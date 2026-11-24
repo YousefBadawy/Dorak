@@ -55,7 +55,7 @@ const TEXT = {
 type K = keyof typeof TEXT.en;
 type Tx = (k: K, vars?: Record<string, string | number>) => string;
 const txFor = (i: I18n): Tx => (k, vars) => {
-  let s: string = TEXT[i.lang][k];
+  let s: string = TEXT[i.lang === 'ar' ? 'ar' : 'en'][k];
   if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
   return s;
 };

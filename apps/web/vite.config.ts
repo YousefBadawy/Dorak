@@ -19,6 +19,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), ...(mode === 'demo' ? [viteSingleFile()] : [])],
     define: { __DEMO__: JSON.stringify(mode === 'demo') },
     build: { outDir: mode === 'demo' ? 'dist-demo' : 'dist' },
+    // maplibre loads its worker with new URL(…, import.meta.url); pre-bundling breaks that path in dev
+    optimizeDeps: { exclude: ['maplibre-gl'] },
     server: {
       port: 5173,
       host: true, // also reachable from a phone on the same Wi-Fi

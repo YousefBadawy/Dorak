@@ -33,6 +33,8 @@ export interface PublicClinic {
   area: string;
   address: string;
   deskPhone: string;
+  lat?: number;
+  lng?: number;
   doctor: { id: string; name: string; specialty: string; fee: number; rating: number; reviews: number; years: number; credentials: string; photo?: string };
   timeZone: string;
   rangeMinutes: number;

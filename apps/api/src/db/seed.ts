@@ -19,7 +19,7 @@ export const seedDevClinic = async (repos: Repos): Promise<boolean> => {
   const sessions: Session[] = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: '17:00', end: '23:00' }));
   await repos.clinics.create({
     id: DEMO_CLINIC_ID,
-    clinic: { name: demo.clinic.name, area: demo.clinic.area, address: demo.clinic.address, deskPhone: demo.clinic.deskPhone },
+    clinic: { name: demo.clinic.name, area: demo.clinic.area, address: demo.clinic.address, deskPhone: demo.clinic.deskPhone, lat: demo.clinic.lat, lng: demo.clinic.lng },
     doctor,
     settings: demo.settings,
     sessions,

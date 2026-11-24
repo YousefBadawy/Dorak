@@ -7,3 +7,4 @@ export * from './view';
 export * from './evening';
 export * from './health';
 export * from './specialties';
+export * from './geo';

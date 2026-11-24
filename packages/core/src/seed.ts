@@ -81,7 +81,7 @@ export const createDemoState = (now: number): ClinicState => {
   const state: ClinicState = {
     version: 1,
     seq: 100,
-    clinic: { id: 'c-zamalek', name: 'Dr. Mona Hassan Clinic', area: 'Zamalek', address: '12 Brazil St, Zamalek, Cairo', deskPhone: '+20227350000' },
+    clinic: { id: 'c-zamalek', name: 'Dr. Mona Hassan Clinic', area: 'Zamalek', address: '12 Brazil St, Zamalek, Cairo', deskPhone: '+20227350000', lat: 30.0626, lng: 31.2197 },
     doctor: {
       id: 'd-mona', name: 'Dr. Mona Hassan', specialty: 'Pediatrician', fee: 450, phone: '+201009998887',
       rating: 4.9, reviews: 312, years: 12, credentials: 'MBBS, MD (Cairo University)',

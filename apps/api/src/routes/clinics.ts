@@ -24,6 +24,7 @@ export const publicClinic = (c: ClinicRecord, currentDay: string, daysAhead: num
     area: c.clinic.area,
     address: c.clinic.address,
     deskPhone: c.clinic.deskPhone,
+    ...(c.clinic.lat !== undefined && c.clinic.lng !== undefined ? { lat: c.clinic.lat, lng: c.clinic.lng } : {}),
     doctor,
     timeZone: c.settings.timeZone,
     rangeMinutes: c.rangeMinutes,

@@ -167,6 +167,9 @@ export interface Clinic {
   area: string;
   address: string;
   deskPhone: string;
+  /** Where the clinic is, for the patient's map. Optional: older clinics have none until an admin sets it. */
+  lat?: number;
+  lng?: number;
 }
 
 export interface Button {

@@ -8,6 +8,7 @@ import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
+import { LiveQueue } from './LiveQueue';
 import { scheduleReminders } from '../lib/reminders';
 import { ALL_COMPLAINTS, complaintsFor, type VisitMode } from '@dorak/core';
 
@@ -276,26 +277,6 @@ const BoldTurn = ({ s, e, w, now, go, send, leave, video }: { s: ClinicState; e:
           : <button className="btn bk-white" onClick={() => go('visit')}>{hx('track')}</button>}
       </div>
     </section>
-  );
-};
-
-/** Where the visit stands, as a vertical timeline. */
-const QueueTimeline = ({ e }: { e: Entry }) => {
-  const hx = useHx();
-  const st = e.status;
-  const order = ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'];
-  const at = order.indexOf(st);
-  const steps: [string, 'done' | 'now' | ''][] = [
-    [hx('tlBooked'), 'done'],
-    [hx('tlCheck'), at >= 1 || e.asked.check ? (st === 'booked' && e.asked.check ? 'now' : 'done') : ''],
-    [hx('tlComing'), at >= 2 ? 'done' : st === 'coming' ? 'now' : ''],
-    [hx('tlChecked'), at >= 3 ? 'done' : st === 'here_claimed' ? 'now' : ''],
-    [hx('tlTurn'), at >= 4 ? 'now' : ''],
-  ];
-  return (
-    <ol className="bk-timeline">
-      {steps.map(([label, state]) => <li key={label} className={`bk-tl ${state}`}><i /><span>{label}</span></li>)}
-    </ol>
   );
 };
 
@@ -673,6 +654,9 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
     );
   }
 
+  if (entry.mode !== 'video') return <LiveQueue s={s} entry={entry} now={now} send={send} onMessages={() => go('updates')} />;
+
+  // video visits: they wait in the same line, and the call opens when it's their turn
   const w = waitFor(s, entry.id, now);
   const tz = s.settings.timeZone;
   const withDoc = entry.status === 'with_doctor';
@@ -684,18 +668,12 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
 
   return (
     <div>
-      {withDoc && entry.mode === 'video' ? (
+      {withDoc ? (
         <section className="ap-video-now" aria-live="polite">
           <span className="ap-go-pulse" aria-hidden="true" />
           <div className="ap-hero-k"><Icon name="video" size={16} weight="fill" /> {hx('videoVisit')} · {i.t('board.token')} {entry.token}</div>
           <div className="display" style={{ fontSize: 40, fontWeight: 800, lineHeight: 1.05, margin: '10px 0 6px' }}>{hx('callNow')}</div>
           <a className="btn btn-lg btn-block ap-join" href={videoUrl(entry)} target="_blank" rel="noreferrer"><Icon name="video" size={22} weight="fill" />{hx('joinCall')}</a>
-        </section>
-      ) : withDoc ? (
-        <section style={{ background: 'var(--mint)', color: 'var(--on-fill)', padding: '60px 20px 28px' }} aria-live="polite">
-          <div className="kicker" style={{ color: 'var(--on-fill)', opacity: 0.85 }}>{i.t('board.yourTurn')} · {i.t('board.token')} {entry.token}</div>
-          <div className="display" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1, marginTop: 10 }}>{i.t('board.goTo', { room: s.settings.room })}</div>
-          <div style={{ marginTop: 8, fontWeight: 700 }}>{i.t('board.ready', { doctor: s.doctor.name, name: first })}</div>
         </section>
       ) : (
         <section style={{ padding: '52px 16px 0' }} aria-live="polite">
@@ -703,25 +681,14 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             <span className={`strip${s.doctorStatus.status === 'late' ? ' late' : ''}`}><span className={`live-dot${doc.dot}`} />{doc.text}</span>
             <span className="pill pill-grey num">{i.t('board.token')} {entry.token}</span>
           </div>
-          {w && entry.mode !== 'video' ? (
-            <>
-              <div className="drk-position">
-                <span className="drk-outline-num num" aria-hidden="true">#{w.ahead + 1}</span>
-                <Render name="cell" className="drk-cell" />
-                <TurnRing ahead={w.ahead} size={200} label={aheadText(w.ahead, i)} />
-                <div className="drk-position-label"><b className="num">#{w.ahead + 1}</b><small>{hx('inLine')}</small></div>
-              </div>
-              <QueueTimeline e={entry} />
-            </>
-          ) : null}
           <div className="col" style={{ alignItems: 'center', gap: 10, marginTop: 14 }}>
-            {w && entry.mode === 'video' && <TurnRing ahead={w.ahead} size={208} label={aheadText(w.ahead, i)} />}
+            {w && <TurnRing ahead={w.ahead} size={208} label={aheadText(w.ahead, i)} />}
             <span style={{ fontSize: 17, fontWeight: 700, textAlign: 'center' }}>
               {w && w.ahead === 0 ? i.t('board.ahead0') : i.t(w?.ahead === 1 ? 'board.aheadOf1' : 'board.aheadOf', { name: first })}
             </span>
           </div>
           {entry.lateMoves > 0 && <div className="strip late" style={{ marginTop: 12 }}><Icon name="alert" size={16} />{i.t('visit.late')}</div>}
-          {w && <div className="board" style={{ marginTop: 18 }}><TurnCells s={s} e={entry} w={w} now={now} video={entry.mode === 'video'} />
+          {w && <div className="board" style={{ marginTop: 18 }}><TurnCells s={s} e={entry} w={w} now={now} video />
             <div className="board-s" style={{ padding: '0 16px 12px' }}><time>{i.clock(w.etaLow, tz)} – {i.clock(w.etaHigh, tz)}</time></div>
           </div>}
           <div className="flaps" style={{ marginTop: 12 }} aria-hidden="true">
@@ -751,7 +718,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
           </section>
         )}
 
-        {entry.mode === 'video' && !withDoc && (
+        {!withDoc && (
           <>
             <a className={`btn btn-lg btn-block ap-join${w && w.ahead <= 1 ? '' : ' wait'}`} href={w && w.ahead <= 1 ? videoUrl(entry) : undefined} target="_blank" rel="noreferrer" aria-disabled={!(w && w.ahead <= 1)}>
               <Icon name="video" size={20} weight="fill" />{w && w.ahead <= 1 ? hx('joinCall') : hx('joinSoon')}
@@ -759,14 +726,6 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             {(entry.status === 'booked' || entry.status === 'coming') && (
               <button className="btn btn-ghost btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}><Icon name="check" size={18} />{hx('ready')}</button>
             )}
-          </>
-        )}
-        {entry.mode !== 'video' && (entry.status === 'booked' || entry.status === 'coming') && (
-          <>
-            <button className="btn btn-ink btn-lg btn-block" onClick={() => send({ type: 'claimHere', entryId: entry.id, via: 'app' })}>
-              <Icon name="pin" size={18} /> {i.t('visit.here')}
-            </button>
-            {s.settings.checkInBy === 'secretary' && <p style={{ margin: '-2px 4px 0', fontSize: 12.5, textAlign: 'center', color: 'var(--muted)' }}>{i.t('visit.hereHint')}</p>}
           </>
         )}
         {entry.status === 'here_claimed' && (

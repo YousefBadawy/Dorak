@@ -46,7 +46,8 @@ export const PrivacyPage = () => (
       <li><strong>Bookings:</strong> the clinic, day and time range, the reason for the visit and the short note you write, your place in line and when you arrive.</li>
       <li><strong>Health details you choose to add:</strong> birth year, sex, blood type, allergies, conditions, medications, emergency contact, family members and their health details, papers (titles of prescriptions and tests) and your visit history.</li>
       <li><strong>Messages:</strong> WhatsApp messages you send to a clinic’s Dorak number, and the updates we send you.</li>
-      <li><strong>Device:</strong> a push-notification token if you allow notifications. We do not collect location, contacts or advertising identifiers, and we do not use analytics or advertising SDKs.</li>
+      <li><strong>Device:</strong> a push-notification token if you allow notifications. We do not collect contacts or advertising identifiers, and we do not use analytics or advertising SDKs.</li>
+      <li><strong>Location, only if you allow it:</strong> while your live-turn screen is open, the app reads your phone’s location to show how far you are from the clinic and when to leave home. Your exact location stays on your phone: it is never sent to Dorak or stored on our servers, and the app stops reading it when you leave that screen. The map pictures for the area on screen are downloaded from our map provider (OpenFreeMap), which therefore sees the rough area being viewed. You can say no, or turn it off in your phone’s settings; the app works without it.</li>
     </ul>
     <H>Why we use it</H>
     <p>To book your visit, keep you updated on your turn, let the clinic prepare for your visit, keep your own medical record and keep the service secure (for example, limiting sign-in attempts). We do not sell your data and we do not use it for advertising.</p>
@@ -54,7 +55,7 @@ export const PrivacyPage = () => (
     <ul>
       <li><strong>The clinic you book</strong> (the doctor and the secretary) sees your name, number, visit reason and note, and the health details in your profile so the doctor can treat you safely.</li>
       <li><strong>Other patients</strong> never see your name or number; the line shows only token numbers.</li>
-      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, and Anthropic only to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile).</li>
+      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, OpenFreeMap for map pictures (it sees only the map area shown), and Anthropic only to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile).</li>
       <li><strong>Authorities</strong> when Egyptian law requires it.</li>
     </ul>
     <H>Where and how long</H>

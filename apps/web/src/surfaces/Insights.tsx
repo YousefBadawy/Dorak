@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { healthScore, insightsFor, ownReadings, vitalStatus, vitalText, type Insight, type InsightId, type Profile, type VitalKind } from '@dorak/core';
-import { useT } from '../lib/i18n';
+import { useT, type Lang } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { AreaTrend, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
 import { todaysDoses, useHx, VITALS } from './Health';
@@ -60,7 +60,7 @@ type IKey = keyof typeof TEXT.en;
 const useIx = () => {
   const i = useT();
   return (k: IKey, vars?: Record<string, string | number>) => {
-    let s: string = TEXT[i.lang][k];
+    let s: string = TEXT[i.lang === 'ar' ? 'ar' : 'en'][k];
     if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
     return s;
   };
@@ -203,7 +203,7 @@ export const InsightsCard = ({ me }: { me: Profile }) => {
 type Range = 'week' | 'month' | 'year';
 const DAY = 86_400_000;
 
-const buckets = (range: Range, now: Date, lang: 'en' | 'ar') => {
+const buckets = (range: Range, now: Date, lang: Lang) => {
   const loc = lang === 'ar' ? 'ar-EG' : 'en-GB';
   if (range === 'year') {
     return Array.from({ length: 12 }, (_, n) => {

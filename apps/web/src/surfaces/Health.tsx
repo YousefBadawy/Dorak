@@ -69,7 +69,7 @@ export type HKey = keyof typeof TEXT.en;
 export const useHx = () => {
   const i = useT();
   return (k: HKey, vars?: Record<string, string | number>) => {
-    let s: string = TEXT[i.lang][k];
+    let s: string = TEXT[i.lang === 'ar' ? 'ar' : 'en'][k];
     if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll(`{${a}}`, String(b));
     return s;
   };

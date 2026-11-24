@@ -35,6 +35,18 @@ describe('clinic setup', () => {
     expect((await t.call('PATCH', '/api/admin/clinics/c-test', { doctor: { ...base, photo: '' } }, admin.accessToken)).status).toBe(200);
   });
 
+  it('stores the clinic location (both numbers or neither) and shows it to patients', async () => {
+    const base = { name: 'Test Clinic', area: 'Dokki', address: '1 Test St', deskPhone: '+20233333333' };
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 30.06 } }, admin.accessToken)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 95, lng: 31.2 } }, admin.accessToken)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 30.0626, lng: 31.2197 } }, admin.accessToken)).status).toBe(200);
+    const c = (await t.call('GET', '/api/clinics')).body.clinics.find((x: { id: string }) => x.id === 'c-test');
+    expect([c.lat, c.lng]).toEqual([30.0626, 31.2197]);
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: base }, admin.accessToken)).status).toBe(200);
+    const cleared = (await t.call('GET', '/api/clinics')).body.clinics.find((x: { id: string }) => x.id === 'c-test');
+    expect(cleared.lat).toBeUndefined();
+  });
+
   it('only admins create clinics', async () => {
     const r = await t.call('POST', '/api/admin/clinics', { clinic: { name: 'X', area: '', address: '', deskPhone: '' }, doctor: { name: 'D', specialty: '', fee: 0 } }, patient.accessToken);
     expect(r.status).toBe(403);

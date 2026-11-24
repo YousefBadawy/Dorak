@@ -208,17 +208,20 @@ export interface ClinicRecord extends ClinicConfig {
   active: boolean;
 }
 type ClinicRow = {
-  id: string; name: string; area: string; address: string; desk_phone: string; settings: ClinicConfig['settings']; sessions: Session[];
+  id: string; name: string; area: string; address: string; desk_phone: string; lat: number | null; lng: number | null; settings: ClinicConfig['settings']; sessions: Session[];
   range_minutes: number; wa_phone_number_id: string | null; active: boolean;
   d_id: string | null; d_name: string | null; specialty: string | null; fee: number | null; d_phone: string | null; rating: number | null;
   reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null;
 };
 const CLINIC_SELECT = `
-  SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
+  SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.lat, c.lng, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
          d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url
   FROM clinics c LEFT JOIN doctors d ON d.clinic_id = c.id`;
 const toClinic = (r: ClinicRow): ClinicRecord => ({
-  clinic: { id: r.id, name: r.name, area: r.area, address: r.address, deskPhone: r.desk_phone },
+  clinic: {
+    id: r.id, name: r.name, area: r.area, address: r.address, deskPhone: r.desk_phone,
+    ...(r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : {}),
+  },
   doctor: {
     id: r.d_id ?? '', name: r.d_name ?? '', specialty: r.specialty ?? '', fee: r.fee ?? 0, phone: r.d_phone ?? '',
     rating: r.rating ?? 0, reviews: r.reviews ?? 0, years: r.years ?? 0, credentials: r.credentials ?? '',
@@ -254,9 +257,10 @@ const clinics = (db: Db) => ({
   },
   create: async (n: NewClinic) => {
     const c = await db.one<{ id: string }>(
-      `INSERT INTO clinics (id, name, area, address, desk_phone, settings, sessions, range_minutes, wa_phone_number_id)
-       VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [n.id ?? null, n.clinic.name, n.clinic.area, n.clinic.address, n.clinic.deskPhone, json(n.settings), json(n.sessions), n.rangeMinutes, n.waPhoneNumberId ?? null],
+      `INSERT INTO clinics (id, name, area, address, desk_phone, settings, sessions, range_minutes, wa_phone_number_id, lat, lng)
+       VALUES (COALESCE($1, gen_random_uuid()::text), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [n.id ?? null, n.clinic.name, n.clinic.area, n.clinic.address, n.clinic.deskPhone, json(n.settings), json(n.sessions), n.rangeMinutes, n.waPhoneNumberId ?? null,
+        n.clinic.lat ?? null, n.clinic.lng ?? null],
     );
     const d = n.doctor;
     await db.query(
@@ -269,7 +273,8 @@ const clinics = (db: Db) => ({
   update: async (id: string, p: Partial<Omit<NewClinic, 'id' | 'doctor'>> & { active?: boolean }) => {
     const cols: [string, unknown][] = [];
     if (p.clinic) {
-      cols.push(['name', p.clinic.name], ['area', p.clinic.area], ['address', p.clinic.address], ['desk_phone', p.clinic.deskPhone]);
+      cols.push(['name', p.clinic.name], ['area', p.clinic.area], ['address', p.clinic.address], ['desk_phone', p.clinic.deskPhone],
+        ['lat', p.clinic.lat ?? null], ['lng', p.clinic.lng ?? null]);
     }
     if (p.settings) cols.push(['settings', json(p.settings)]);
     if (p.sessions) cols.push(['sessions', json(p.sessions)]);

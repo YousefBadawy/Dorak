@@ -92,16 +92,26 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
 
 // ---------------------------------------------------------------- create
 
+/** "30.0626, 31.2197" (what Google Maps copies) → coordinates, or null when it isn't a valid pair. */
+export const parseLatLng = (text: string): { lat: number; lng: number } | null => {
+  const m = text.trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+};
+
 const NewClinic = ({ onDone }: { onDone: (id?: string) => void }) => {
-  const [f, setF] = useState({ id: '', name: '', area: '', address: '', deskPhone: '', doctor: '', specialty: '', fee: '300', waPhoneNumberId: '' });
+  const [f, setF] = useState({ id: '', name: '', area: '', address: '', deskPhone: '', location: '', doctor: '', specialty: '', fee: '300', waPhoneNumberId: '' });
   const [error, setError] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     setError('');
+    const at = parseLatLng(f.location);
+    if (f.location.trim() && !at) return setError('Location must look like 30.0626, 31.2197');
     try {
       const r = await api.request<{ clinic: ClinicRecord }>('POST', '/api/admin/clinics', {
         ...(f.id.trim() ? { id: f.id.trim() } : {}),
-        clinic: { name: f.name, area: f.area, address: f.address, deskPhone: f.deskPhone },
+        clinic: { name: f.name, area: f.area, address: f.address, deskPhone: f.deskPhone, ...at },
         doctor: { name: f.doctor, specialty: f.specialty, fee: Number(f.fee) || 0 },
         sessions: [0, 1, 2, 3, 4, 6].map((weekday) => ({ weekday, start: '18:00', end: '22:00' })),
         rangeMinutes: 60,
@@ -123,6 +133,7 @@ const NewClinic = ({ onDone }: { onDone: (id?: string) => void }) => {
         {field('area', 'Area (e.g. Zamalek)')}
         {field('address', 'Address')}
         {field('deskPhone', 'Desk phone', { type: 'tel' })}
+        {field('location', 'Location: lat, lng (optional, copy from Google Maps)', { placeholder: '30.0626, 31.2197', inputMode: 'decimal' })}
         {field('doctor', 'Doctor’s name')}
         {field('specialty', 'Specialty', { list: 'dorak-specialties', placeholder: 'e.g. Dentistry, ENT, Orthopedics' })}
         <datalist id="dorak-specialties">{SPECIALTIES.map((sp) => <option key={sp.id} value={sp.en} />)}</datalist>
@@ -150,6 +161,8 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
   const [add, setAdd] = useState({ phone: '', name: '', role: 'secretary' as StaffRow['role'] });
   const [wa, setWa] = useState(record.waPhoneNumberId ?? '');
   const [photo, setPhoto] = useState(record.doctor.photo ?? '');
+  const c0 = record.clinic;
+  const [where, setWhere] = useState(c0.lat !== undefined && c0.lng !== undefined ? `${c0.lat}, ${c0.lng}` : '');
   const [note, setNote] = useState('');
 
   const loadStaff = useCallback(async () => {
@@ -237,6 +250,20 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
           </select>
           <button className="btn btn-primary btn-sm" disabled={!add.phone.trim()}>Add staff</button>
         </form>
+      </section>
+
+      <section className="col" style={{ gap: 8 }}>
+        <div className="label">Clinic location</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <input className="input num" style={{ width: 240, minHeight: 38 }} placeholder="30.0626, 31.2197" inputMode="decimal" value={where} onChange={(e) => setWhere(e.target.value)} aria-label="Clinic location, latitude and longitude" />
+          <button className="btn btn-ghost btn-sm" onClick={() => {
+            const at = parseLatLng(where);
+            if (where.trim() && !at) return setNote('Location must look like 30.0626, 31.2197');
+            const { id: _id, lat: _lat, lng: _lng, ...rest } = c0;
+            void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { clinic: { ...rest, ...at } }), 'Location saved. Patients see it from the next evening.');
+          }}>Save</button>
+        </div>
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>In Google Maps, long-press the clinic and copy the two numbers. Patients see the clinic on the map of their live turn.</p>
       </section>
 
       <section className="col" style={{ gap: 8 }}>

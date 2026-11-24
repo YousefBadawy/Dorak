@@ -17,16 +17,17 @@ Answers that match what the code does today. Re-check them whenever a feature ch
 | Messages → Other in-app messages | Yes (WhatsApp messages to the clinic, visit notes) | No | Optional | App functionality |
 | App activity → Other user-generated content | Yes (family members, paper titles) | No | Optional | App functionality |
 | Device or other IDs | Yes (push token) | No | Optional (only if notifications allowed) | App functionality |
+| Location → Approximate location | Yes, processed ephemerally: the exact position stays on the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen | No | Optional (only while the live-turn map is open, and only if allowed) | App functionality |
 
 \*“Shared” in Play’s sense excludes service providers processing on our behalf and data the user asks us to send to a
 third party. Sending the profile to the clinic the user books is a user-initiated transfer to provide the service, so it is
 not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic for message intent) process
 data on our behalf.
 
-Not collected: location, contacts, photos, files, calendar, financial info, web browsing, app interactions/analytics,
+Not collected: precise location on our servers, contacts, photos, files, calendar, financial info, web browsing, app interactions/analytics,
 crash logs (no crash SDK yet; if you add one, update this form), advertising ID.
 
-Ephemeral processing: no. Data is processed and stored.
+Ephemeral processing: only for approximate location (above). Everything else is processed and stored.
 
 ## Health apps declaration
 
@@ -37,6 +38,12 @@ Play Console → App content → Health apps.
   Do not tick diagnosis, treatment, medical device, clinical decision support or medication management.
 - The app is **not** a medical device, does not diagnose or treat, and says so in the listing and the terms.
 - Health Connect: not used.
+
+## Location permission
+
+The manifest asks for `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` (foreground only, no background location).
+They are requested from the live-turn screen after an in-app explanation, to show the patient’s distance to the clinic
+and when to leave home. The app works if refused. No background-location declaration is needed.
 
 ## Other App content items
 

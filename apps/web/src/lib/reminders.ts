@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import type { MedReminder } from '@dorak/core';
+import type { Lang } from './i18n';
 
 /**
  * Daily medicine reminders as local notifications on the phone (they ring with the app closed).
@@ -12,7 +13,7 @@ const VITAL_EN: Record<string, string> = { bp: 'blood pressure', pulse: 'heart r
 
 export const remindersSupported = () => Capacitor.isNativePlatform();
 
-export const scheduleReminders = async (list: MedReminder[], lang: 'en' | 'ar') => {
+export const scheduleReminders = async (list: MedReminder[], lang: Lang) => {
   if (!remindersSupported()) return;
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications');

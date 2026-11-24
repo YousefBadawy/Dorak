@@ -8,7 +8,7 @@ import { REASONS, type Range, type Reason } from '@dorak/core';
  * WhatsApp shows); times and numbers are isolated so they never flip inside Arabic sentences.
  */
 
-export type Lang = 'ar' | 'en';
+export type Lang = 'ar' | 'en' | 'fr';
 
 const en = {
   // shared
@@ -156,6 +156,59 @@ const en = {
   'prof.waited': 'waited {n}m',
   'prof.saved': 'Profile saved',
   'prof.memberAdded': 'Family member added',
+  // live queue screen
+  'q.turnIn': 'Your turn in',
+  'q.min': 'min',
+  'q.hShort': 'h',
+  'q.inLine': 'in line',
+  'q.now': 'Now',
+  'q.ready': 'It’s your turn',
+  'q.leave': 'Leave home in {n} min',
+  'q.leaveNow': 'Leave home now',
+  'q.drive': '{n} min drive',
+  'q.driveGuess': 'about {n} min away',
+  'q.eta': 'Expected at',
+  'q.soonNote': 'You’re next. Please make your way to the clinic.',
+  'q.readyNote': '{doctor} is ready for you. {room}.',
+  'q.step.booked': 'Booked',
+  'q.step.coming': 'On my way',
+  'q.step.in': 'Checked in',
+  'q.step.doctor': 'Doctor',
+  'q.ahead': 'Ahead of you',
+  'q.you': 'You',
+  'q.slide': 'Slide when you arrive',
+  'q.claimed': 'Waiting for the desk to confirm',
+  'q.here': 'You’re checked in',
+  'q.notify': 'Tell the clinic I’m on my way',
+  'q.delay': 'Push my turn back',
+  'q.delayLeft': '{n} left',
+  'q.delayNone': 'None left',
+  'q.leaveQ': 'Leave the queue',
+  'q.leaveTitle': 'Leave the queue?',
+  'q.leaveBody': 'Your place goes to the next patient.',
+  'q.leaveYes': 'Leave the queue',
+  'q.cancel': 'Cancel',
+  'q.turnTitle': 'It’s your turn',
+  'q.turnBody': '{doctor} is ready for you.',
+  'q.gotIt': 'I’m on my way',
+  'q.pass': 'Dorak',
+  'q.fRoom': 'ROOM',
+  'q.fTicket': 'TICKET',
+  'q.fServing': 'NOW SERVING',
+  'q.liveLink': 'Live link',
+  'q.call': 'Call the clinic',
+  'q.message': 'Messages',
+  'q.dev': 'Developer',
+  'q.advance': 'Advance queue',
+  'q.toast.notify': 'The clinic knows you’re on your way',
+  'q.toast.delay': 'Moved back one place',
+  'q.toast.here': 'Sent. The desk will confirm you’re here.',
+  'q.locWhy': 'See how far you are from the clinic. Your location stays on this phone and is never sent to Dorak.',
+  'q.locAllow': 'Show my location',
+  'q.locSkip': 'Not now',
+  'q.locOff': 'Location is off. We assume a {n}-minute trip.',
+  'q.mapLabel': 'Map from your location to the clinic',
+  'q.back': 'Back',
 };
 export type Key = keyof typeof en;
 
@@ -295,9 +348,130 @@ const ar: Record<Key, string> = {
   'prof.waited': 'انتظر {n}د',
   'prof.saved': 'اتحفظ',
   'prof.memberAdded': 'اتضاف',
+  // live queue screen
+  'q.turnIn': 'دورك بعد',
+  'q.min': 'د',
+  'q.hShort': 'س',
+  'q.inLine': 'في الدور',
+  'q.now': 'دلوقتي',
+  'q.ready': 'جه دورك',
+  'q.leave': 'اخرج من البيت بعد {n} د',
+  'q.leaveNow': 'اخرج من البيت دلوقتي',
+  'q.drive': '{n} د بالعربية',
+  'q.driveGuess': 'حوالي {n} د',
+  'q.eta': 'الميعاد المتوقع',
+  'q.soonNote': 'إنت اللي عليه الدور. اتفضل على العيادة.',
+  'q.readyNote': '{doctor} مستنيك. {room}.',
+  'q.step.booked': 'محجوز',
+  'q.step.coming': 'في الطريق',
+  'q.step.in': 'وصلت',
+  'q.step.doctor': 'الدكتور',
+  'q.ahead': 'قبلك',
+  'q.you': 'إنت',
+  'q.slide': 'اسحب لما توصل',
+  'q.claimed': 'مستنيين السكرتيرة تأكد',
+  'q.here': 'اتسجل وصولك',
+  'q.notify': 'بلّغ العيادة إني جاي',
+  'q.delay': 'أجّل دوري',
+  'q.delayLeft': 'فاضل {n}',
+  'q.delayNone': 'مفيش',
+  'q.leaveQ': 'اخرج من الدور',
+  'q.leaveTitle': 'تخرج من الدور؟',
+  'q.leaveBody': 'مكانك هيروح للمريض اللي بعدك.',
+  'q.leaveYes': 'اخرج من الدور',
+  'q.cancel': 'إلغاء',
+  'q.turnTitle': 'جه دورك',
+  'q.turnBody': '{doctor} مستنيك.',
+  'q.gotIt': 'أنا جاي',
+  'q.pass': 'دورك',
+  'q.fRoom': 'الغرفة',
+  'q.fTicket': 'التذكرة',
+  'q.fServing': 'بيكشف دلوقتي',
+  'q.liveLink': 'اللينك المباشر',
+  'q.call': 'كلّم العيادة',
+  'q.message': 'الرسائل',
+  'q.dev': 'المطوّر',
+  'q.advance': 'قدّم الدور',
+  'q.toast.notify': 'العيادة عرفت إنك جاي',
+  'q.toast.delay': 'اتأجلت مكان واحد',
+  'q.toast.here': 'اتبعت. السكرتيرة هتأكد وصولك.',
+  'q.locWhy': 'شوف إنت بعيد قد إيه عن العيادة. مكانك بيفضل على الموبايل ومش بيتبعت لدورك.',
+  'q.locAllow': 'وريني مكاني',
+  'q.locSkip': 'مش دلوقتي',
+  'q.locOff': 'الموقع مقفول. بنحسب المشوار {n} دقيقة.',
+  'q.mapLabel': 'خريطة من مكانك للعيادة',
+  'q.back': 'رجوع',
 };
 
-const DICT: Record<Lang, Record<string, string>> = { en, ar };
+/** French: the live queue screen for now; every other key falls back to English. */
+const fr: Partial<Record<Key, string>> = {
+  'q.turnIn': 'Votre tour dans',
+  'q.min': 'min',
+  'q.hShort': 'h',
+  'q.inLine': 'dans la file',
+  'q.now': 'Maintenant',
+  'q.ready': 'C’est votre tour',
+  'q.leave': 'Partez dans {n} min',
+  'q.leaveNow': 'Partez maintenant',
+  'q.drive': '{n} min en voiture',
+  'q.driveGuess': 'environ {n} min',
+  'q.eta': 'Prévu à',
+  'q.soonNote': 'Vous êtes le prochain. Rendez-vous à la clinique.',
+  'q.readyNote': '{doctor} vous attend. {room}.',
+  'q.step.booked': 'Réservé',
+  'q.step.coming': 'En route',
+  'q.step.in': 'Enregistré',
+  'q.step.doctor': 'Médecin',
+  'q.ahead': 'Avant vous',
+  'q.you': 'Vous',
+  'q.slide': 'Glissez à votre arrivée',
+  'q.claimed': 'L’accueil va confirmer',
+  'q.here': 'Arrivée enregistrée',
+  'q.notify': 'Prévenir la clinique que j’arrive',
+  'q.delay': 'Retarder mon tour',
+  'q.delayLeft': '{n} restant(s)',
+  'q.delayNone': 'Aucun',
+  'q.leaveQ': 'Quitter la file',
+  'q.leaveTitle': 'Quitter la file ?',
+  'q.leaveBody': 'Votre place ira au patient suivant.',
+  'q.leaveYes': 'Quitter la file',
+  'q.cancel': 'Annuler',
+  'q.turnTitle': 'C’est votre tour',
+  'q.turnBody': '{doctor} est prêt à vous recevoir.',
+  'q.gotIt': 'J’arrive',
+  'q.pass': 'Dorak',
+  'q.fRoom': 'SALLE',
+  'q.fTicket': 'TICKET',
+  'q.fServing': 'EN COURS',
+  'q.liveLink': 'Lien en direct',
+  'q.call': 'Appeler la clinique',
+  'q.message': 'Messages',
+  'q.dev': 'Développeur',
+  'q.advance': 'Avancer la file',
+  'q.toast.notify': 'La clinique sait que vous arrivez',
+  'q.toast.delay': 'Reculé d’une place',
+  'q.toast.here': 'Envoyé. L’accueil va confirmer votre arrivée.',
+  'q.locWhy': 'Voyez à quelle distance vous êtes de la clinique. Votre position reste sur ce téléphone et n’est jamais envoyée à Dorak.',
+  'q.locAllow': 'Afficher ma position',
+  'q.locSkip': 'Plus tard',
+  'q.locOff': 'Position désactivée. Nous comptons {n} min de trajet.',
+  'q.mapLabel': 'Carte de votre position à la clinique',
+  'q.back': 'Retour',
+  'visit.checkQ': 'Arriverez-vous à l’heure ?',
+  'visit.checkHint': 'Sinon, reculez votre tour et gardez votre visite.',
+  'visit.onMyWay': 'En route',
+  'visit.pushMe': 'Me reculer',
+  'visit.hereHint': 'La secrétaire confirme votre arrivée à l’accueil.',
+  'visit.late': 'En retard · reculé',
+  'doc.in': 'Le médecin est là · la file avance',
+  'doc.late': 'Le médecin a {n} min de retard',
+  'doc.notArrived': 'Le médecin n’est pas encore arrivé',
+  'doc.done': 'Consultations terminées pour aujourd’hui',
+  'common.now': 'Maintenant',
+  'common.min': 'min',
+};
+
+const DICT: Record<Lang, Record<string, string | undefined>> = { en, ar, fr };
 const KEY = 'dorak-lang';
 /** Arabic is switched off for now: the app runs in English and the language switch is hidden. Flip to bring it back. */
 export const ARABIC_ENABLED = false;
@@ -306,7 +480,7 @@ const initial = (): Lang => {
   if (!ARABIC_ENABLED) return 'en';
   try {
     const v = localStorage.getItem(KEY);
-    if (v === 'ar' || v === 'en') return v;
+    if (v === 'ar' || v === 'en' || v === 'fr') return v;
   } catch {
     /* storage blocked */
   }
@@ -326,7 +500,7 @@ export interface I18n {
 }
 
 const make = (lang: Lang, setLang: (l: Lang) => void): I18n => {
-  const locale = lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US';
+  const locale = lang === 'ar' ? 'ar-EG-u-nu-latn' : lang === 'fr' ? 'fr-FR' : 'en-US';
   const t: I18n['t'] = (key, vars) => {
     let s = DICT[lang][key] ?? DICT.en[key] ?? key;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
