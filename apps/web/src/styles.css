@@ -2369,3 +2369,108 @@ html:has(.q), body:has(.q) { background: #F2F2F7; }
 .dcl-fee { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
 .dcl-empty { margin: 16px 20px 0; font-size: 15px; color: #6B6B6B; }
 @media (prefers-reduced-motion: reduce) { .dcl-fill { transition: none; } }
+
+/* the Dorak wordmark (Dorak logo concept, same as Welcome.tsx): "D", a blue dot for the "o", "rak".
+   The dot is the period of "Dr." that moved into the line and grew. */
+.drk-logo { display: inline-flex; align-items: baseline; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: #000; }
+.drk-logo.light { color: #fff; }
+.drk-o { display: inline-block; flex: none; width: 0.5em; height: 0.5em; margin: 0 0.04em; border-radius: 999px; background: #0A84FF; }
+.fx .drk-logo { color: #000 !important; }
+
+
+/* ================================================================ first run (src/ui/Welcome.tsx, design Welcome.jsx)
+   No photos: the blue dot is you, moving through the line. Black welcome, grey onboarding, white splash. */
+.wl-welcome, .wl-onb, .wl-splash { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.wl-welcome[lang='ar'], .wl-onb[lang='ar'] { font-family: 'SF Arabic', 'Noto Sans Arabic', -apple-system, Inter, sans-serif; }
+.wl-welcome button, .wl-onb button { font: inherit; color: inherit; cursor: pointer; }
+.wl-welcome :focus-visible, .wl-onb :focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.wl-tnum { font-variant-numeric: tabular-nums; }
+.wl-inline { display: inline-block; }
+
+.wl-mark { display: inline-flex; align-items: baseline; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif; }
+.wl-mark-dotwrap { display: inline-flex; align-items: baseline; }
+.wl-mark-dot { display: inline-block; border-radius: 999px; background: #0A84FF; }
+
+.wl-splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #fff; cursor: pointer; }
+
+.wl-welcome { display: flex; flex-direction: column; min-height: 100vh; max-width: 430px; margin: 0 auto; padding: calc(var(--sat) + 24px) 20px calc(var(--sab) + 32px); background: #000; color: #fff; }
+html:has(.wl-welcome), body:has(.wl-welcome) { background: #000; }
+html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
+.wl-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wl-langs { display: flex; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+.wl-langs button { position: relative; width: 40px; height: 32px; border: 0; background: none; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+.wl-lang-on { position: absolute; inset: 0; border-radius: 999px; background: #fff; }
+.wl-lang-text { position: relative; color: rgba(255, 255, 255, 0.6); }
+.wl-langs button[aria-pressed='true'] .wl-lang-text { color: #000; }
+.wl-hero { margin: 18vh 0 0; font-size: 48px; font-weight: 700; line-height: 0.98; letter-spacing: -0.04em; }
+.wl-welcome[lang='ar'] .wl-hero { line-height: 1.15; letter-spacing: 0; }
+.wl-hero-sm { margin-top: 12vh; font-size: 40px; }
+.wl-dim { color: rgba(255, 255, 255, 0.45); }
+.wl-ar { margin: 12px 0 0; font-size: 17px; color: rgba(255, 255, 255, 0.6); text-align: start; font-family: 'SF Arabic', 'Noto Sans Arabic', sans-serif; }
+.wl-linebox { margin-top: 40px; }
+.wl-cap { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, 0.45); }
+.wl-line { display: flex; align-items: center; gap: 12px; }
+.wl-line-doc { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: #fff; color: #000; }
+.wl-line-doc.light { background: #000; color: #fff; }
+.wl-line-dots { display: flex; flex: 1; align-items: center; gap: 10px; overflow: hidden; }
+.wl-line-dot { position: relative; display: block; flex: none; border-radius: 999px; }
+.wl-ring { position: absolute; inset: 0; border: 2px solid #0A84FF; border-radius: 999px; }
+.wl-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
+.wl-choice { display: flex; align-items: center; gap: 14px; min-height: 72px; padding: 0 20px; border: 0; border-radius: 22px; background: #1C1C1E; text-align: start; }
+.wl-choice.light { background: #fff; color: #000 !important; }
+.wl-choice-text { display: flex; flex: 1; flex-direction: column; }
+.wl-choice-text b { font-size: 18px; font-weight: 600; }
+.wl-choice-text small { font-size: 14px; color: rgba(255, 255, 255, 0.5); }
+.wl-choice.light .wl-choice-text small { color: #6B6B6B; }
+.wl-choice-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); }
+.wl-choice.light .wl-choice-ico { background: #F2F2F7; }
+.wl-legal { margin: 8px 0 0; text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.4); }
+.wl-legal a { color: inherit; text-decoration: underline; }
+.wl-back { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.wl-back.dark { background: #fff; color: #000; }
+.wl-back-ico { transform: scaleX(-1); }
+[dir='rtl'] .wl-back-ico { transform: none; }
+
+.wl-onb { display: flex; flex-direction: column; min-height: 100vh; max-width: 430px; margin: 0 auto; padding: calc(var(--sat) + 24px) 20px calc(var(--sab) + 32px); background: #F2F2F7; color: #000; overflow: hidden; }
+.wl-steps { display: flex; gap: 6px; }
+.wl-steps span { display: block; height: 6px; border-radius: 999px; background: #000; }
+.wl-skip { height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; font-size: 14px; font-weight: 600; }
+.wl-slide { display: flex; flex: 1; flex-direction: column; }
+.wl-slide-pic { flex: 1; }
+.wl-slide-title { margin: 0; font-size: 44px; font-weight: 700; line-height: 0.98; letter-spacing: -0.04em; }
+.wl-onb[lang='ar'] .wl-slide-title { line-height: 1.2; letter-spacing: 0; }
+.wl-slide-body { max-width: 340px; margin: 12px 0 0; font-size: 17px; line-height: 1.35; color: #6B6B6B; }
+.wl-next { display: flex; align-items: center; justify-content: space-between; height: 56px; margin-top: 32px; padding: 0 20px; border: 0; border-radius: 16px; background: #000; color: #fff !important; font-size: 17px; font-weight: 600; }
+
+.wl-pic { position: relative; width: 100%; max-width: 320px; margin: 24px auto 0; }
+.wl-pick { display: grid; gap: 10px; }
+.wl-pick-row { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 20px; border-radius: 16px; background: #fff; font-size: 19px; font-weight: 600; transition: background-color 300ms, color 300ms; }
+.wl-pick-row.on { background: #000; color: #fff; }
+.wl-pick-note { font-size: 13px; font-weight: 500; color: #8E8E93; }
+.wl-pick-note.full { color: #AEAEB2; }
+.wl-pick-row.on .wl-pick-note { color: rgba(255, 255, 255, 0.6); }
+.wl-pick-dot { position: absolute; inset-inline-end: 20px; width: 20px; height: 20px; border-radius: 999px; background: #0A84FF; }
+.wl-home { height: 260px; }
+.wl-home svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wl-home-card { position: absolute; inset-inline-start: 22px; top: 18px; padding: 10px 16px; border-radius: 16px; background: #000; color: #fff; }
+.wl-home-k { font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.wl-home-v { font-size: 26px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.wl-door { display: flex; align-items: center; gap: 12px; margin-top: 40px; }
+.wl-door-room { display: grid; place-items: center; flex: none; width: 84px; height: 120px; border-radius: 14px; color: #fff; }
+.wl-door-label { font-size: 15px; font-weight: 700; }
+.wl-door-line { display: flex; flex: 1; align-items: center; gap: 10px; }
+.wl-door-dot { display: block; flex: none; width: 16px; height: 16px; border-radius: 999px; background: rgba(0, 0, 0, 0.15); }
+.wl-door-you { display: block; flex: none; width: 24px; height: 24px; border-radius: 999px; background: #0A84FF; }
+
+/* sign-in and consent in the same look */
+.wl-signin-top { display: flex; align-items: center; justify-content: space-between; }
+.wl-signin-title { margin: 24px 0 0; font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+[lang='ar'] .wl-signin-title { letter-spacing: 0; }
+.wl-signin-sub { margin: 0; font-size: 15px; color: #6B6B6B; }
+.wl-signin-fine { margin: 0; font-size: 12.5px; color: #8E8E93; }
+.wl-signin-fine a, .wl-check a { color: #0A84FF; }
+.wl-code { font-size: 28px !important; letter-spacing: 0.4em; text-align: center; }
+.wl-devcode { align-self: flex-start; padding: 6px 12px; border: 1px dashed #0A84FF; border-radius: 999px; background: none; color: #0A84FF; font-size: 13px; cursor: pointer; }
+.wl-err { margin: 0; color: #D70015; font-size: 13.5px; }
+.wl-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.4; }
+.wl-check input { width: 20px; height: 20px; margin-top: 1px; flex: none; accent-color: #000; }

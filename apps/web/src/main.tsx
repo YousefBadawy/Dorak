@@ -1,4 +1,5 @@
-import { StrictMode, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { StrictMode, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { LangProvider } from './lib/i18n';
@@ -15,6 +16,7 @@ import { Preview } from './surfaces/Preview';
 import { Studio } from './surfaces/Studio';
 import { WhatsAppSim } from './surfaces/WhatsApp';
 import { Workspace } from './surfaces/Workspace';
+import { LaunchSplash } from './ui/Welcome';
 
 const useHash = () => {
   const [hash, setHash] = useState(location.hash);
@@ -46,11 +48,29 @@ const publicPage = (route: string): ReactNode | null => {
 
 // ---------------------------------------------------------------- the real app (server, sign-in, roles)
 
+let launched = false;
+/**
+ * Every app launch: the native launch screen (plain white with "Dr.") hands over to the "Dr." → "Dorak"
+ * animation, which plays over whatever is loading underneath, then shows home (or sign-in).
+ */
+const WithLaunch = ({ children }: { children: ReactNode }) => {
+  const [done, setDone] = useState(launched);
+  useEffect(() => {
+    if (isNative()) void import('@capacitor/splash-screen').then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 0 })).catch(() => {});
+  }, []);
+  const finish = useCallback(() => { launched = true; setDone(true); }, []);
+  return <>{children}<AnimatePresence>{!done && <LaunchSplash key="launch" onDone={finish} />}</AnimatePresence></>;
+};
+
 const RealApp = () => {
   const route = useHash();
-  const { status, me, reload } = useSession();
   const page = publicPage(route);
   if (page) return <>{page}</>;
+  return <WithLaunch><SignedInOrOut /></WithLaunch>;
+};
+
+const SignedInOrOut = () => {
+  const { status, me, reload } = useSession();
   if (status === 'loading') return <Loading text="Loading…" />;
   if (status === 'offline') {
     return (

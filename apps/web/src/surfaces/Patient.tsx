@@ -200,14 +200,14 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
 };
 
 
-/** Booking, big and on its own: the clinic doctor's photo when the clinic added one, otherwise a general photo (no name). */
+/** Booking, big and on its own: the clinic doctor's photo when the clinic added one (no stock photos). */
 const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
   const i = useT();
   const hx = useHx();
   const real = s.doctor.photo;
   return (
     <section className="hero-book">
-      <div className="hero-media"><img className="hero-photo" src={real || '/photos/book-doctor.jpg'} alt="" /></div>
+      {real && <div className="hero-media"><img className="hero-photo" src={real} alt="" /></div>}
       <div className="hero-body">
         <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
         <h2 className="hero-title">{hx('bookTitle')}</h2>
