@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
+import { haptic } from '../lib/haptics';
 import { SHEET, SPRING, TONE } from './motion';
 
 /** Full screen "It's your turn": a green check that draws itself, the room in big type, one button. */
@@ -9,7 +11,7 @@ export const YourTurnScreen = ({ title, body, room, place, button, onClose }: {
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     btn.current?.focus();
-    try { navigator.vibrate?.([60, 40, 120]); } catch { /* not supported */ }
+    haptic('success');
   }, []);
   return (
     <motion.div className="q-turn" role="alertdialog" aria-modal="true" aria-label={title} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -23,7 +25,12 @@ export const YourTurnScreen = ({ title, body, room, place, button, onClose }: {
       <motion.h2 initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...SHEET, delay: 0.35 }}>{title}</motion.h2>
       <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}>{body}</motion.p>
       <motion.div className="q-turn-room" dir="auto" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ ...SPRING, delay: 0.6 }}>{room}</motion.div>
-      <div className="q-sub" dir="auto">{place}</div>
+      <div className="q-sub q-turn-place" dir="auto">
+        {place}
+        <motion.span className="q-flip" aria-hidden="true" animate={{ x: [0, 4, 0] }} transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}>
+          <ArrowRight size={16} />
+        </motion.span>
+      </div>
       <motion.button ref={btn} whileTap={{ scale: 0.97 }} transition={SPRING} className="q-btn-black q-turn-btn" onClick={onClose}>{button}</motion.button>
     </motion.div>
   );

@@ -187,6 +187,11 @@ const profiles = (db: Db) => ({
   removePaper: async (userId: string, id: string) =>
     (await db.query('DELETE FROM papers WHERE user_id = $1 AND id = $2 RETURNING id', [userId, id])).length > 0,
 
+  rateVisit: async (userId: string, clinicId: string, day: string, entryId: string, stars: number) =>
+    (await db.query<{ id: string }>(
+      'UPDATE visits SET rating = $5 WHERE user_id = $1 AND clinic_id = $2 AND day = $3 AND entry_id = $4 RETURNING id',
+      [userId, clinicId, day, entryId, stars],
+    )).length > 0,
   visits: async (userId: string, limit = 100) =>
     (await db.query<VisitRow>(
       'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',

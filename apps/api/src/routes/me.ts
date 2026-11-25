@@ -175,6 +175,16 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: true };
   });
 
+  // ---- rate a finished visit (1-5 stars), once the visit is in the patient's history
+  app.post('/api/me/visit-rating', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({
+      clinicId: z.string().min(1).max(64), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), entryId: z.string().min(1).max(64), stars: z.number().int().min(1).max(5),
+    }), req.body);
+    if (!(await repos.profiles.rateVisit(user.id, b.clinicId, b.day, b.entryId, b.stars))) throw new HttpError('visit_not_found', 404);
+    return { ok: true };
+  });
+
   // ---- live activity tokens (lock screen / Dynamic Island / Android live notification)
   app.post('/api/me/live-activity-tokens', async (req) => {
     const user = await requireUser(ctx, req);

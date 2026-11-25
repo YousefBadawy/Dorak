@@ -11,6 +11,10 @@ import { api } from './api';
  *
  * Off unless VITE_PUSH=on, because Android crashes on register() without google-services.json.
  */
+let fcm: string | null = null;
+/** The Android FCM token once registered; the live queue notification uses it for background updates. */
+export const fcmToken = () => fcm;
+
 export const registerPush = async () => {
   if (!Capacitor.isNativePlatform() || import.meta.env.VITE_PUSH !== 'on') return;
   if (Capacitor.getPlatform() !== 'android') return;
@@ -21,7 +25,10 @@ export const registerPush = async () => {
     if (perm.receive !== 'granted') return;
     await PushNotifications.createChannel({ id: 'queue', name: 'Your turn', importance: 5, visibility: 1 }).catch(() => {});
     await PushNotifications.removeAllListeners();
-    await PushNotifications.addListener('registration', (t) => void api.registerPush(t.value, 'android').catch(() => {}));
+    await PushNotifications.addListener('registration', (t) => {
+      fcm = t.value;
+      void api.registerPush(t.value, 'android').catch(() => {});
+    });
     await PushNotifications.register();
   } catch (err) {
     console.warn('push registration failed', err);

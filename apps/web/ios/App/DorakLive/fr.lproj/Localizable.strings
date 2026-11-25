@@ -1,0 +1,13 @@
+/* DorakLive widget: lock screen and Dynamic Island. Digits stay Western in every language. */
+"live.turnIn" = "Votre tour dans";
+"live.next" = "Vous êtes le prochain";
+"live.ready" = "C’est votre tour";
+"live.now" = "Maintenant";
+"live.inLine %lld" = "n° %lld dans la file";
+"live.inLineShort" = "dans la file";
+"live.leave %lld" = "Partez dans %lld min";
+"live.leaveNow" = "Il est temps de partir";
+"live.min %lld" = "%lld min";
+"live.step.booked" = "Réservé";
+"live.step.in" = "Enregistré";
+"live.step.doctor" = "Médecin";

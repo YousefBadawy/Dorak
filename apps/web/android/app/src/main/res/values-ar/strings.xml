@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="live_channel">الدور المباشر</string>
+    <string name="live_channel_desc">مكانك في الدور وإنت مستني الدكتور</string>
+    <string name="live_turn_in">دورك بعد %1$d د</string>
+    <string name="live_next">إنت اللي عليه الدور</string>
+    <string name="live_ready">جه دورك</string>
+    <string name="live_ready_body">%1$s مستنياك · %2$s</string>
+    <string name="live_in_line">#%1$d في الدور</string>
+    <string name="live_now">دلوقتي</string>
+    <string name="live_min">%1$d د</string>
+</resources>

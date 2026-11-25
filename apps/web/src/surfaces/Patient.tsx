@@ -30,6 +30,13 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', onChangeClin
   const { send, flash, setFlash } = useCommand(i.lang);
   const meApi = useMe();
   const net = useConnection();
+  // the "Reconnecting…" bar waits 3 s, so a short blip doesn't flicker
+  const [netBar, setNetBar] = useState(false);
+  useEffect(() => {
+    if (net === 'live') return setNetBar(false);
+    const t = setTimeout(() => setNetBar(true), 3000);
+    return () => clearTimeout(t);
+  }, [net]);
   const [tab, setTab] = useState<Tab>(startTab);
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
   const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
@@ -38,7 +45,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', onChangeClin
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
         <div className="dk lt ap fx dk-screen pt-app" dir={i.dir} lang={i.lang}>
-          {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
+          {netBar && net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>{body}</div>
           {bar && <TabBar tab={tab} go={setTab} live={active} onBook={() => { setBookMode('clinic'); setTab('book'); }} bookLabel={i.t('home.book')} />}
@@ -630,6 +637,8 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   const i = useT();
   const hx = useHx();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // clinic visits: every phase, including after the visit and cancelled, is the live queue screen
+  if (entry && entry.mode !== 'video') return <LiveQueue s={s} entry={entry} now={now} send={send} onMessages={() => go('updates')} onBook={() => go('book')} onHealth={() => go('health')} />;
   if (!entry || entry.status === 'no_show') {
     return (
       <div className="state rise" style={{ paddingTop: 120 }}>
@@ -654,7 +663,6 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
     );
   }
 
-  if (entry.mode !== 'video') return <LiveQueue s={s} entry={entry} now={now} send={send} onMessages={() => go('updates')} />;
 
   // video visits: they wait in the same line, and the call opens when it's their turn
   const w = waitFor(s, entry.id, now);

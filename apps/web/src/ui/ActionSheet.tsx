@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SHEET } from './motion';
 
-/** iOS action sheet for one destructive choice. Escape or a tap outside cancels; focus starts on Cancel. */
-export const ActionSheet = ({ open, title, body, confirm, cancel, onConfirm, onClose }: {
-  open: boolean; title: string; body: string; confirm: string; cancel: string; onConfirm: () => void; onClose: () => void;
+/** iOS action sheet for one choice (red when destructive). Escape or a tap outside cancels; focus starts on Cancel. */
+export const ActionSheet = ({ open, title, body, confirm, cancel, onConfirm, onClose, danger = true }: {
+  open: boolean; title: string; body: string; confirm: string; cancel: string; onConfirm: () => void; onClose: () => void; danger?: boolean;
 }) => {
   const cancelBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -22,7 +22,7 @@ export const ActionSheet = ({ open, title, body, confirm, cancel, onConfirm, onC
             initial={{ y: 300 }} animate={{ y: 0 }} exit={{ y: 300 }} transition={SHEET}>
             <div className="q-action-card">
               <div className="q-action-text"><b>{title}</b><span>{body}</span></div>
-              <button className="q-action-btn q-danger" onClick={onConfirm}>{confirm}</button>
+              <button className={`q-action-btn${danger ? ' q-danger' : ' q-action-blue'}`} onClick={onConfirm}>{confirm}</button>
             </div>
             <button ref={cancelBtn} className="q-action-cancel" onClick={onClose}>{cancel}</button>
           </motion.div>

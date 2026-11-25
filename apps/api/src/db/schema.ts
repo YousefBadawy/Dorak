@@ -267,4 +267,9 @@ CREATE INDEX live_activity_tokens_evening ON live_activity_tokens (clinic_id, da
 CREATE INDEX live_activity_tokens_user ON live_activity_tokens (user_id);
 `,
   },
+  {
+    id: 6,
+    name: 'visit_rating',
+    sql: `ALTER TABLE visits ADD COLUMN rating SMALLINT CHECK (rating BETWEEN 1 AND 5);`,
+  },
 ];

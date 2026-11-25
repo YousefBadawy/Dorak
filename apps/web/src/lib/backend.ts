@@ -14,6 +14,8 @@ export interface Backend {
   reset: () => Promise<void>;
   /** Live link to the server: 'connecting' before the first update, 'offline' while the socket is down. */
   connection?: () => Connection;
+  /** Which clinic-day this is (remote only, once the server has answered). */
+  where?: () => { clinicId: string; day: string } | null;
 }
 export type Connection = 'live' | 'connecting' | 'offline';
 
@@ -132,6 +134,7 @@ export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string |
     kind: 'remote',
     get: () => state,
     day: () => day,
+    where: () => (day ? { clinicId: opts.clinicId, day } : null),
     connection: () => connection,
     subscribe: (fn) => {
       subs.add(fn);

@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import { Clock, MapPin, Navigation, SkipForward } from 'lucide-react';
-import { waitFor, type ClinicState, type Entry, type EntryStatus } from '@dorak/core';
+import { CalendarPlus, Clock, Lock, MapPin, Navigation, Pill, SkipForward, Star } from 'lucide-react';
+import { dayKey, journeyPhase, PHASES, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
+import { api } from '../lib/api';
+import { haptic } from '../lib/haptics';
+import { useBackend, useMe, type useCommand } from '../lib/hooks';
 import { useT } from '../lib/i18n';
-import type { useCommand } from '../lib/hooks';
+import { lockScreenOn, lockScreenSupported, setLockScreen, useLiveActivity } from '../lib/live';
 import { useMyLocation } from '../lib/location';
 import { routing, type Route } from '../lib/routing';
 import { ActionSheet } from '../ui/ActionSheet';
@@ -12,9 +15,10 @@ import { Banner } from '../ui/Banner';
 import { BottomSheet } from '../ui/BottomSheet';
 import { DoctorRow } from '../ui/DoctorRow';
 import { DynamicIsland } from '../ui/DynamicIsland';
+import { FloorCard } from '../ui/FloorCard';
 import { GroupedList, GroupedRow } from '../ui/GroupedList';
 import { MapHeader } from '../ui/MapHeader';
-import { SPRING, TONE, type Tone } from '../ui/motion';
+import { FADE, SHEET, SPRING, TONE, type Tone } from '../ui/motion';
 import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
 import { StageScene, type Stage } from '../ui/StageScene';
@@ -27,15 +31,35 @@ type Send = ReturnType<typeof useCommand>['send'];
 
 /** The engine's own default trip time when we don't know where the patient is. */
 const DEFAULT_TRIP_MIN = 15;
-const STAGE: Record<EntryStatus, Stage> = { booked: 'home', coming: 'drive', here_claimed: 'wait', checked_in: 'wait', with_doctor: 'room', done: 'room', no_show: 'home', cancelled: 'home' };
 const STEP: Record<EntryStatus, number> = { booked: 0, coming: 1, here_claimed: 1, checked_in: 2, with_doctor: 3, done: 3, no_show: 0, cancelled: 0 };
+const SCENE: Partial<Record<Phase, Stage>> = { home: 'home', leave: 'home', way: 'drive', arrived: 'wait', inside: 'room' };
+const TONE_OF: Partial<Record<Phase, Tone>> = { leave: 'soon', next: 'soon', inside: 'ready' };
+const MIN = 60_000;
+
+/** Keeps the screen on while the patient waits indoors (Screen Wake Lock; silently skipped where missing). */
+const useWakeLock = (on: boolean) => {
+  useEffect(() => {
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
+    if (!on || !nav.wakeLock) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
+    const take = () => void nav.wakeLock!.request('screen').then((l) => { if (gone) void l.release(); else lock = l; }).catch(() => {});
+    take();
+    const again = () => { if (document.visibilityState === 'visible') take(); }; // the lock drops when the app is hidden
+    document.addEventListener('visibilitychange', again);
+    return () => { gone = true; document.removeEventListener('visibilitychange', again); void lock?.release().catch(() => {}); };
+  }, [on]);
+};
 
 /**
- * The live turn for a clinic visit, Uber + Apple style: a map, a white sheet with the countdown and
- * the line, then the pass and the actions. Everything comes from the evening state and the engine;
- * every button is a real command (the secretary still confirms check-in).
+ * The live turn for a clinic visit, Uber + Apple style, one screen per phase of the visit
+ * (see DORAK_PATIENT_UI_SPEC §6): booked → waiting at home → time to leave → on the way → arrived →
+ * waiting room → next → it's your turn → with the doctor → after. Everything comes from the evening state
+ * and the engine; every button is a real command (only the secretary checks patients in).
  */
-export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState; entry: Entry; now: number; send: Send; onMessages: () => void }) => {
+export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }: {
+  s: ClinicState; entry: Entry; now: number; send: Send; onMessages: () => void; onBook: () => void; onHealth: () => void;
+}) => {
   const i = useT();
   const rtl = i.dir === 'rtl';
   const tz = s.settings.timeZone;
@@ -63,107 +87,181 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
   const act = async (cmd: Parameters<Send>[0], ok: string) => {
     const r = await send(cmd);
     if (r.ok) setBanner(ok);
+    return r.ok;
   };
 
-  const [asking, setAsking] = useState(false);
-  const closeAsk = useCallback(() => setAsking(false), []);
+  const [asking, setAsking] = useState<'leave' | 'push' | null>(null);
+  const closeAsk = useCallback(() => setAsking(null), []);
   const [seenTurn, setSeenTurn] = useState<string | null>(null);
+  const [lock, setLock] = useState(lockScreenOn);
 
-  const w = waitFor(s, entry.id, now, route?.minutes ?? DEFAULT_TRIP_MIN);
-  const withDoc = entry.status === 'with_doctor';
+  // the dev build can show any phase on the real data, to check each screen (never in store builds)
+  const [preview, setPreview] = useState<Phase | null>(null);
+  const trip = route?.minutes ?? DEFAULT_TRIP_MIN;
+  const real = journeyPhase(s, entry.id, now, trip);
+  const phase: Phase = import.meta.env.DEV && preview ? preview : real;
+
+  useLiveActivity(s, entry, now, lock);
+  useWakeLock(phase === 'room' || phase === 'next');
+
+  const w = waitFor(s, entry.id, now, trip);
   const ahead = w?.ahead ?? 0;
-  const tone: Tone = withDoc ? 'ready' : ahead <= 1 ? 'soon' : 'calm';
+  const tone: Tone = TONE_OF[phase] ?? 'calm';
   const color = TONE[tone];
   const minutes = w?.minutes ?? 0;
+  const room = s.settings.room;
+  const floor = s.settings.floor ?? '';
+  const place = floor ? `${room} · ${floor}` : room;
+  const doc = s.doctorStatus;
+
+  // haptics and the island on phase changes
+  const was = useRef(phase);
+  const [pop, setPop] = useState<string | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = phase;
+    if (before === phase) return;
+    if (phase === 'leave') haptic('warning');
+    if (phase === 'next') { haptic('medium'); setPop(`next-${now}`); }
+    if (phase === 'room' && before === 'arrived') { haptic('success'); setBanner(i.t('q.toast.in')); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+  // the doctor running late: say it once per new delay, with the new time
+  useEffect(() => {
+    if (doc.status !== 'late' || !w) return;
+    haptic('warning');
+    setBanner(i.t('q.docLate', { doctor: s.doctor.name, n: doc.lateMin, time: i.clock(w.etaLow, tz) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.status, doc.lateMin]);
+
+  if (phase === 'after') return <AfterVisit s={s} entry={entry} now={now} onBook={onBook} onHealth={onHealth} />;
+  if (phase === 'cancelled' || phase === 'no_show') return <Ended noShow={phase === 'no_show'} onBook={onBook} />;
+
   const h = Math.floor(minutes / 60), m = minutes % 60;
-  const timeText = withDoc ? i.t('q.now') : h ? `${h} ${i.t('q.hShort')} ${m} ${i.t('q.min')}` : `${m} ${i.t('q.min')}`;
+  const inside = phase === 'inside';
+  const elapsed = entry.times.called ? Math.max(0, Math.floor((now - entry.times.called) / MIN)) : 0;
+  const islandText = inside ? i.t('q.now') : phase === 'next' ? i.t('q.nextShort') : h ? `${h} ${i.t('q.hShort')} ${m} ${i.t('q.min')}` : `${m} ${i.t('q.min')}`;
   const before = (s.nowId && s.nowId !== entry.id ? [s.nowId] : []).concat(s.order.slice(0, Math.max(0, s.order.indexOf(entry.id))));
   const tokens = before.map((id) => s.entries[id]?.token).filter((t): t is number => t !== undefined);
   const serving = s.nowId ? s.entries[s.nowId]?.token ?? null : null;
   const steps = [i.t('q.step.booked'), i.t('q.step.coming'), i.t('q.step.in'), i.t('q.step.doctor')];
-  const step = STEP[entry.status];
-  const stage = STAGE[entry.status];
-  const sceneText = stage === 'home' ? i.t('q.sceneHome') : stage === 'drive' ? i.t('q.sceneDrive') : stage === 'room' ? i.t('q.sceneRoom', { doctor: s.doctor.name, room: s.settings.room })
-    : ahead > 0 ? i.t('q.sceneWait', { n: ahead }) : i.t('q.sceneNext');
+  const step = STEP[inside ? 'with_doctor' : entry.status];
+  const range = s.ranges.find((r) => r.id === entry.rangeId);
   const needsAnswer = entry.status === 'booked' && entry.asked.check;
-  const canPush = !withDoc && entry.pushes < s.settings.maxPushBacks;
+  const canPush = !inside && entry.pushes < s.settings.maxPushBacks;
   const pushesLeft = s.settings.maxPushBacks - entry.pushes;
-  const room = s.settings.room;
-  const doc = s.doctorStatus;
-  const docNote = doc.status === 'late' ? i.t('doc.late', { n: doc.lateMin }) : doc.status === 'not_arrived' ? i.t('doc.notArrived') : null;
-  const leave = w?.leaveInMin ?? null;
-  const etaText = w && !withDoc ? (w.etaHigh > w.etaLow ? `${i.clock(w.etaLow, tz)} – ${i.clock(w.etaHigh, tz)}` : i.clock(w.etaLow, tz)) : null;
+  const leave = w?.leaveInMin ?? 0;
+  const etaText = w && !inside ? (w.etaHigh > w.etaLow ? `${i.clock(w.etaLow, tz)} – ${i.clock(w.etaHigh, tz)}` : i.clock(w.etaLow, tz)) : null;
+  const docNote = doc.status === 'not_arrived' ? i.t('doc.notArrived') : null;
+  const behind = entry.lateMoves > 0 ? s.entries[s.order[s.order.indexOf(entry.id) - 1] ?? '']?.token : undefined;
+  const indoors = phase === 'room' || phase === 'next' || inside;
+  const stage = SCENE[phase];
+
+  // the headline: one per phase, crossfaded
+  const minutesBig = (
+    <>
+      {h > 0 && <><Num value={h} /><span className="q-unit">{i.t('q.hShort')}</span></>}
+      <Num value={m} /><span className="q-unit">{i.t('q.min')}</span>
+    </>
+  );
+  const head: { sub: string; big: React.ReactNode; note?: React.ReactNode } = (() => {
+    switch (phase) {
+      case 'booked': return {
+        sub: i.t('q.today'),
+        big: range ? <span className="q-tnum" dir="ltr">{i.clock(range.start, tz)} – {i.clock(range.end, tz)}</span> : minutesBig,
+        note: i.t('q.tellLeave'),
+      };
+      case 'leave': return { sub: i.t('q.timeToLeave'), big: minutesBig, note: <>{i.t('q.turnInN', { n: minutes })}{route && <> · {i.t('q.drive', { n: route.minutes })}</>}</> };
+      case 'way': return route
+        ? { sub: i.t('q.arrivingIn'), big: <><Num value={route.minutes} /><span className="q-unit">{i.t('q.min')}</span></>, note: i.t('q.turnInN', { n: minutes }) }
+        : { sub: i.t('q.turnIn'), big: minutesBig, note: i.t('q.sceneDrive') };
+      case 'arrived': return { sub: i.t('q.turnIn'), big: minutesBig, note: i.t('q.waitDesk') };
+      case 'room': return { sub: i.t('q.inWaiting'), big: <><Num value={ahead} /><span className="q-unit">{i.t(ahead === 1 ? 'q.personBefore' : 'q.peopleBefore')}</span></>, note: i.t('q.aboutMin', { n: minutes }) };
+      case 'next': return { sub: i.t('q.inWaiting'), big: <span className="q-big-title">{i.t('q.next')}</span>, note: i.t('q.stayClose', { room }) };
+      case 'inside': return { sub: i.t('q.consult'), big: <><Num value={elapsed} /><span className="q-unit">{i.t('q.min')}</span></>, note: i.t('q.withDoc', { doctor: s.doctor.name, room }) };
+      default: return {
+        sub: i.t('q.turnIn'), big: minutesBig,
+        note: <><b>{leave > 0 ? i.t('q.leave', { n: leave }) : i.t('q.leaveNow')}</b>{route && <> · {i.t('q.drive', { n: route.minutes })}</>}</>,
+      };
+    }
+  })();
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="q" dir={i.dir} lang={i.lang}>
-        <DynamicIsland tone={tone} value={timeText} position={ahead + 1} place={room} inLine={i.t('q.inLine')} doctor={s.doctor.name} filled={step + 1} />
+        <DynamicIsland tone={tone} value={islandText} position={inside ? 0 : ahead + 1} place={place} inLine={i.t('q.inLine')} doctor={s.doctor.name} filled={step + 1} pop={pop} />
 
-        <MapHeader scene={scene} label={i.t('q.mapLabel')}>
-          {clinicAt && loc.pref === 'ask' && (
-            <div className="q-locask">
-              <MapPin size={18} aria-hidden="true" />
-              <p>{i.t('q.locWhy')}</p>
-              <span className="q-locask-btns">
-                <button className="q-btn-black q-btn-sm" onClick={loc.allow}>{i.t('q.locAllow')}</button>
-                <button className="q-btn-plain q-btn-sm" onClick={loc.skip}>{i.t('q.locSkip')}</button>
-              </span>
-            </div>
+        <AnimatePresence mode="popLayout" initial={false}>
+          {indoors ? (
+            <motion.div key="floor" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SHEET}>
+              <FloorCard room={room} called={serving} mode={phase === 'next' ? 'next' : inside ? 'inside' : 'room'} label={i.t('q.floorLabel', { room })} />
+            </motion.div>
+          ) : (
+            <motion.div key="map" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SHEET}>
+              <MapHeader scene={scene} label={i.t('q.mapLabel')} size={phase === 'booked' ? 'sm' : phase === 'way' ? 'lg' : 'md'}>
+                {clinicAt && loc.pref === 'ask' && (
+                  <div className="q-locask">
+                    <MapPin size={18} aria-hidden="true" />
+                    <p>{i.t('q.locWhy')}</p>
+                    <span className="q-locask-btns">
+                      <button className="q-btn-black q-btn-sm" onClick={loc.allow}>{i.t('q.locAllow')}</button>
+                      <button className="q-btn-plain q-btn-sm" onClick={loc.skip}>{i.t('q.locSkip')}</button>
+                    </span>
+                  </div>
+                )}
+                {clinicAt && loc.pref === 'off' && (
+                  <button className="q-locoff" onClick={loc.allow} aria-label={`${i.t('q.locOff', { n: DEFAULT_TRIP_MIN })} ${i.t('q.locAllow')}`}
+                    title={i.t('q.locOff', { n: DEFAULT_TRIP_MIN })}><Navigation size={18} aria-hidden="true" /></button>
+                )}
+              </MapHeader>
+            </motion.div>
           )}
-          {clinicAt && loc.pref === 'off' && (
-            <button className="q-locoff" onClick={loc.allow} aria-label={`${i.t('q.locOff', { n: DEFAULT_TRIP_MIN })} ${i.t('q.locAllow')}`}
-              title={i.t('q.locOff', { n: DEFAULT_TRIP_MIN })}><Navigation size={18} aria-hidden="true" /></button>
-          )}
-        </MapHeader>
+        </AnimatePresence>
 
         <BottomSheet>
           <div className="q-top">
             <div>
-              <div className="q-sub q-15">{withDoc ? i.t('q.ready') : i.t('q.turnIn')}</div>
-              <div className="q-big" style={{ color }} aria-live="polite">
-                {withDoc ? i.t('q.now') : (
-                  <>
-                    {h > 0 && <><Num value={h} /><span className="q-unit">{i.t('q.hShort')}</span></>}
-                    <Num value={m} /><span className="q-unit">{i.t('q.min')}</span>
-                  </>
-                )}
-              </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={head.sub} className="q-sub q-15" style={tone === 'soon' && phase === 'leave' ? { color: '#B25E00', fontWeight: 600 } : undefined}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={FADE}>{head.sub}</motion.div>
+              </AnimatePresence>
+              <div className="q-big" style={{ color: inside ? '#000' : color }} aria-live="polite">{head.big}</div>
             </div>
-            <div className="q-badge"><b className="q-tnum"><span dir="ltr">#<Num value={ahead + 1} /></span></b><small>{i.t('q.inLine')}</small></div>
+            {!inside && <div className="q-badge"><b className="q-tnum"><span dir="ltr">#<Num value={ahead + 1} /></span></b><small>{i.t('q.inLine')}</small></div>}
           </div>
 
-          {(tone !== 'calm' || entry.status === 'booked') && <p className="q-note">
-            {tone === 'ready' ? i.t('q.readyNote', { doctor: s.doctor.name, room })
-              : tone === 'soon' ? i.t('q.soonNote')
-                : (
-                  <>
-                    <b>{leave !== null && leave > 0 ? i.t('q.leave', { n: leave }) : i.t('q.leaveNow')}</b>
-                    {route && <> · {i.t('q.drive', { n: route.minutes })}</>}
-                  </>
-                )}
-          </p>}
-          {etaText && <p className="q-eta">{i.t('q.eta')} <span className="q-tnum">{etaText}</span></p>}
-          {docNote && <p className="q-eta">{docNote}</p>}
-          {entry.lateMoves > 0 && <p className="q-eta" style={{ color: TONE.soon }}>{i.t('visit.late')}</p>}
+          {head.note && <p className="q-note">{head.note}</p>}
+          {etaText && phase !== 'booked' && phase !== 'room' && phase !== 'next' && <p className="q-eta">{i.t('q.eta')} <span className="q-tnum">{etaText}</span></p>}
+          {docNote && !inside && <p className="q-eta">{docNote}</p>}
+          {behind !== undefined && !inside && <p className="q-eta" style={{ color: '#B25E00' }}>{i.t('q.lateMoved', { n: behind })}</p>}
 
           <AnimatePresence initial={false}>
-            {needsAnswer && (
-              <motion.div className="q-ask" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
+            {phase === 'leave' && (
+              <motion.button key="go" className="q-btn-black q-wide" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}
+                whileTap={{ scale: 0.97 }} onClick={() => void act({ type: 'coming', entryId: entry.id }, i.t('q.toast.notify'))}>
+                {i.t('q.leavingNow')}
+              </motion.button>
+            )}
+            {needsAnswer && phase !== 'leave' && (
+              <motion.div key="ask" className="q-ask" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}>
                 <b>{i.t('visit.checkQ')}</b>
                 <span className="q-sub">{i.t('visit.checkHint')}</span>
                 <span className="q-ask-btns">
                   <button className="q-btn-black" onClick={() => void act({ type: 'coming', entryId: entry.id }, i.t('q.toast.notify'))}>{i.t('visit.onMyWay')}</button>
-                  <button className="q-btn-grey" disabled={!canPush} onClick={() => void act({ type: 'pushBack', entryId: entry.id }, i.t('q.toast.delay'))}>{i.t('visit.pushMe')}</button>
+                  <button className="q-btn-grey" disabled={!canPush} onClick={() => setAsking('push')}>{i.t('visit.pushMe')}</button>
                 </span>
               </motion.div>
             )}
           </AnimatePresence>
 
           <TripProgress steps={steps} step={step} color={color} />
-          <StageScene stage={stage} color={color} ahead={ahead} caption={sceneText} />
-          <AheadAvatars label={i.t('q.ahead')} tokens={tokens} you={i.t('q.you')} />
+          {stage && phase !== 'booked' && (
+            <StageScene stage={stage} color={color} ahead={ahead}
+              caption={stage === 'home' ? i.t('q.sceneHome') : stage === 'drive' ? i.t('q.sceneDrive') : stage === 'room' ? i.t('q.sceneRoom', { doctor: s.doctor.name, room }) : i.t('q.waitDesk')} />
+          )}
+          {!inside && <AheadAvatars label={i.t('q.ahead')} tokens={tokens} you={i.t('q.you')} />}
 
-          {!withDoc && (
+          {!inside && (
             <div className="q-slot">
               <SlideToArrive rtl={rtl} label={i.t('q.slide')} claimedLabel={i.t('q.claimed')} inLabel={i.t('q.here')}
                 state={entry.status === 'checked_in' ? 'in' : entry.status === 'here_claimed' ? 'claimed' : 'idle'}
@@ -172,29 +270,33 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
             </div>
           )}
 
-          <DoctorRow name={s.doctor.name} specialty={s.doctor.specialty} room={room} photo={s.doctor.photo} phone={s.clinic.deskPhone}
+          <DoctorRow name={s.doctor.name} specialty={s.doctor.specialty} room={place} photo={s.doctor.photo} phone={s.clinic.deskPhone}
             callLabel={i.t('q.call')} messageLabel={i.t('q.message')} onMessage={onMessages} />
+          {inside && <NewPapers entry={entry} tz={tz} now={now} />}
         </BottomSheet>
 
         <div className="q-below">
           <WalletPass title={i.t('q.pass')} sub={`${s.clinic.name} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
-            roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={ahead + 1} servingLabel={i.t('q.fServing')} serving={serving}
+            roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={inside ? 0 : ahead + 1} servingLabel={i.t('q.fServing')} serving={serving}
             linkLabel={i.t('q.liveLink')} link={`dorak.app/l/${entry.liveCode}`} />
 
-          {!withDoc && (
+          {!inside && (
             <>
               <GroupedList>
                 {(entry.status === 'booked' || entry.status === 'coming') && (
                   <GroupedRow icon={<Navigation size={16} />} color="#0A84FF" label={i.t('q.notify')}
                     trailing={<Toggle on={entry.status === 'coming'} disabled={entry.status === 'coming'} label={i.t('q.notify')}
-                      onChange={(v) => { if (v) void act({ type: 'coming', entryId: entry.id }, i.t('q.toast.notify')); }} />} />
+                      onChange={(v) => { haptic('light'); if (v) void act({ type: 'coming', entryId: entry.id }, i.t('q.toast.notify')); }} />} />
                 )}
                 <GroupedRow icon={<Clock size={16} />} color="#FF9500" label={i.t('q.delay')} disabled={!canPush}
-                  detail={pushesLeft > 0 ? i.t('q.delayLeft', { n: pushesLeft }) : i.t('q.delayNone')}
-                  onClick={() => void act({ type: 'pushBack', entryId: entry.id }, i.t('q.toast.delay'))} />
+                  detail={pushesLeft > 0 ? i.t('q.delayLeft', { n: pushesLeft }) : i.t('q.delayNone')} onClick={() => setAsking('push')} />
+                {lockScreenSupported() && (
+                  <GroupedRow icon={<Lock size={16} />} color="#000000" label={i.t('q.lockScreen')}
+                    trailing={<Toggle on={lock} label={i.t('q.lockScreen')} onChange={(v) => { haptic('light'); setLock(v); setLockScreen(v); }} />} />
+                )}
               </GroupedList>
               <GroupedList>
-                <GroupedRow danger label={i.t('q.leaveQ')} onClick={() => setAsking(true)} />
+                <GroupedRow danger label={i.t('q.leaveQ')} onClick={() => setAsking('leave')} />
               </GroupedList>
             </>
           )}
@@ -203,20 +305,30 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
             <>
               <div className="q-dev">{i.t('q.dev')}</div>
               <GroupedList>
-                <GroupedRow icon={<SkipForward size={16} className="q-flip" />} color="#8E8E93" label={i.t('q.advance')}
+                <GroupedRow icon={<SkipForward size={16} className="q-flip" />} color="#0A84FF" label={i.t('q.advance')}
                   onClick={() => void send({ type: 'callNext', by: 'desk' })} />
               </GroupedList>
+              <div className="q-phases" role="group" aria-label="Preview a phase (dev only)">
+                {PHASES.map((p) => (
+                  <button key={p} aria-pressed={phase === p} className={p === real ? 'real' : ''} onClick={() => setPreview(p === real ? null : p)}>{p}</button>
+                ))}
+              </div>
             </>
           )}
         </div>
 
         <Banner text={banner} />
-        <ActionSheet open={asking} title={i.t('q.leaveTitle')} body={i.t('q.leaveBody')} confirm={i.t('q.leaveYes')} cancel={i.t('q.cancel')}
-          onClose={closeAsk} onConfirm={() => { setAsking(false); void send({ type: 'cancel', entryId: entry.id }); }} />
+        <ActionSheet open={asking === 'leave'} title={i.t('q.leaveTitle')} body={i.t('q.leaveBody')} confirm={i.t('q.leaveYes')} cancel={i.t('q.cancel')}
+          onClose={closeAsk} onConfirm={() => { setAsking(null); void send({ type: 'cancel', entryId: entry.id }); }} />
+        <ActionSheet open={asking === 'push'} danger={false} title={i.t('q.pushTitle')} body={i.t('q.pushBody', { n: pushesLeft })} confirm={i.t('q.pushYes')} cancel={i.t('q.cancel')}
+          onClose={closeAsk} onConfirm={() => {
+            setAsking(null);
+            void act({ type: 'pushBack', entryId: entry.id }, pushesLeft - 1 > 0 ? i.t('q.toast.pushed', { n: pushesLeft - 1 }) : i.t('q.toast.pushedLast'));
+          }} />
         <AnimatePresence>
-          {withDoc && seenTurn !== entry.id && (
+          {inside && seenTurn !== entry.id && (
             <YourTurnScreen title={i.t('q.turnTitle')} body={i.t('q.turnBody', { doctor: s.doctor.name })} room={room}
-              place={s.clinic.name} button={i.t('q.gotIt')} onClose={() => setSeenTurn(entry.id)} />
+              place={floor ? `${floor} · ${s.clinic.name}` : s.clinic.name} button={i.t('q.gotIt')} onClose={() => setSeenTurn(entry.id)} />
           )}
         </AnimatePresence>
       </div>
@@ -224,3 +336,102 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
   );
 };
 
+/** A paper the doctor adds during the visit slides in at the bottom with a "New" badge. */
+const NewPapers = ({ entry, tz, now }: { entry: Entry; tz: string; now: number }) => {
+  const i = useT();
+  const me = useMe().me;
+  const day = dayKey(entry.times.called ?? now, tz);
+  const papers = (me?.papers ?? []).filter((p) => p.date === day && p.forName === entry.name);
+  return (
+    <AnimatePresence initial={false}>
+      {papers.map((p) => (
+        <motion.div key={p.id} className="q-paper" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={SHEET}>
+          <Pill size={18} aria-hidden="true" />
+          <span className="grow"><b>{p.title}</b><small>{i.t(`q.paper.${p.kind}`)}</small></span>
+          <span className="q-new">{i.t('q.new')}</span>
+        </motion.div>
+      ))}
+    </AnimatePresence>
+  );
+};
+
+/** J. After the visit: a summary, stars, the next steps, and the pass turns over to "Completed". */
+const AfterVisit = ({ s, entry, now, onBook, onHealth }: { s: ClinicState; entry: Entry; now: number; onBook: () => void; onHealth: () => void }) => {
+  const i = useT();
+  const backend = useBackend();
+  const me = useMe().me;
+  const tz = s.settings.timeZone;
+  const [stars, setStars] = useState(0);
+  const length = entry.times.finished && entry.times.called ? Math.max(1, Math.round((entry.times.finished - entry.times.called) / MIN)) : null;
+  const day = dayKey(entry.times.called ?? now, tz);
+  const papers = (me?.papers ?? []).filter((p) => p.date === day && p.forName === entry.name);
+  const rate = (n: number) => {
+    setStars(n);
+    haptic('light');
+    const where = backend.where?.();
+    if (where) void api.request('POST', '/api/me/visit-rating', { ...where, entryId: entry.id, stars: n }).catch(() => {});
+  };
+  const card = (n: number) => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { ...SHEET, delay: n * 0.06 } });
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="q q-after" dir={i.dir} lang={i.lang}>
+        <motion.h1 className="q-title" {...card(0)}>{i.t('q.complete')}</motion.h1>
+        <motion.p className="q-note" {...card(1)}>{i.t('q.completeBody', { doctor: s.doctor.name })}</motion.p>
+
+        <motion.div className="q-group q-summary" {...card(2)}>
+          <div className="q-row"><span className="q-row-label">{i.t('q.reason')}</span><span className="q-row-detail">{i.reason(entry.reason)}</span></div>
+          {length !== null && <div className="q-row"><span className="q-row-label">{i.t('q.length')}</span><span className="q-row-detail q-tnum">{i.t('q.minN', { n: length })}</span></div>}
+          {papers.map((p) => <div key={p.id} className="q-row"><span className="q-row-label">{p.title}</span><span className="q-row-detail">{i.t(`q.paper.${p.kind}`)}</span></div>)}
+        </motion.div>
+
+        <motion.div className="q-rate" {...card(3)} role="radiogroup" aria-label={i.t('q.rate')}>
+          <span className="q-sub q-15">{i.t('q.rate')}</span>
+          <span className="q-stars">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <motion.button key={n} role="radio" aria-checked={stars === n} aria-label={i.t('q.starsN', { n })} whileTap={{ scale: 0.85 }}
+                animate={{ scale: stars >= n ? [1, 1.2, 1] : 1 }} transition={SPRING} onClick={() => rate(n)}>
+                <Star size={30} fill={stars >= n ? '#000' : 'none'} strokeWidth={1.75} />
+              </motion.button>
+            ))}
+          </span>
+        </motion.div>
+
+        <motion.div {...card(4)}>
+          <GroupedList>
+            <GroupedRow icon={<Pill size={16} />} color="#000000" label={i.t('q.setReminders')} onClick={onHealth} />
+            <GroupedRow icon={<CalendarPlus size={16} />} color="#0A84FF" label={i.t('q.followUp')} onClick={onBook} />
+          </GroupedList>
+        </motion.div>
+
+        <motion.div className="q-flipcard" {...card(5)}>
+          <motion.div className="q-flipcard-in" initial={{ rotateY: 0 }} animate={{ rotateY: 180 }} transition={{ ...SHEET, delay: 0.5 }}>
+            <div className="q-face">
+              <WalletPass title={i.t('q.pass')} sub={`${s.clinic.name} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
+                roomLabel={i.t('q.fRoom')} room={s.settings.room} lineLabel={i.t('q.inLine')} position={0} servingLabel={i.t('q.fServing')} serving={entry.token}
+                linkLabel={i.t('q.liveLink')} link={`dorak.app/l/${entry.liveCode}`} />
+            </div>
+            <div className="q-face q-face-back" aria-label={i.t('q.used')}>
+              <div className="q-pass q-pass-used">
+                <span className="q-pass-brand"><span className="q-d q-d-lg">D</span><b>{i.t('q.pass')}</b></span>
+                <span className="q-stamp">{i.t('q.used')}</span>
+                <span className="q-pass-sub">{s.clinic.name} · <span className="q-tnum">#{entry.token}</span></span>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      </div>
+    </MotionConfig>
+  );
+};
+
+/** Cancelled or missed: a calm grey screen with one way forward. */
+const Ended = ({ noShow, onBook }: { noShow: boolean; onBook: () => void }) => {
+  const i = useT();
+  return (
+    <motion.div className="q q-ended" dir={i.dir} lang={i.lang} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={FADE}>
+      <h1 className="q-title">{i.t(noShow ? 'q.missed' : 'q.cancelled')}</h1>
+      <p className="q-note">{i.t(noShow ? 'q.missedBody' : 'q.cancelledBody')}</p>
+      <motion.button className="q-btn-black q-wide" whileTap={{ scale: 0.97 }} transition={SPRING} onClick={onBook}>{i.t('q.bookAgain')}</motion.button>
+    </motion.div>
+  );
+};

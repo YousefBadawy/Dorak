@@ -4,4 +4,13 @@
     <string name="title_activity_main">dorak</string>
     <string name="package_name">app.dorak.clinic</string>
     <string name="custom_url_scheme">app.dorak.clinic</string>
+    <string name="live_channel">Live queue</string>
+    <string name="live_channel_desc">Your place in line while you wait for the doctor</string>
+    <string name="live_turn_in">Your turn in %1$d min</string>
+    <string name="live_next">You’re next</string>
+    <string name="live_ready">It’s your turn</string>
+    <string name="live_ready_body">%1$s is ready for you · %2$s</string>
+    <string name="live_in_line">#%1$d in line</string>
+    <string name="live_now">Now</string>
+    <string name="live_min">%1$d min</string>
 </resources>

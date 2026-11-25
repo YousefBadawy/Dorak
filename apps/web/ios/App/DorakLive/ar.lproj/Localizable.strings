@@ -1,0 +1,13 @@
+/* DorakLive widget: lock screen and Dynamic Island. Digits stay Western in every language. */
+"live.turnIn" = "دورك بعد";
+"live.next" = "إنت اللي عليه الدور";
+"live.ready" = "جه دورك";
+"live.now" = "دلوقتي";
+"live.inLine %lld" = "#%lld في الدور";
+"live.inLineShort" = "في الدور";
+"live.leave %lld" = "اخرج من البيت بعد %lld د";
+"live.leaveNow" = "وقت الخروج";
+"live.min %lld" = "%lld د";
+"live.step.booked" = "محجوز";
+"live.step.in" = "سجّلت حضورك";
+"live.step.doctor" = "الدكتور";

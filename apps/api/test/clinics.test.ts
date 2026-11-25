@@ -132,6 +132,10 @@ describe('booking and roles', () => {
     const visits = await t.call('GET', '/api/me/visits', undefined, patient.accessToken);
     expect(visits.body.visits).toHaveLength(1);
     expect(visits.body.visits[0]).toMatchObject({ doctor: 'Dr. Test', forName: 'Laila Ahmed', reason: 'followup', note: 'cough' });
+    const rate = (stars: number, token = patient.accessToken) => t.call('POST', '/api/me/visit-rating', { clinicId: 'c-test', day, entryId, stars }, token);
+    expect((await rate(5)).status).toBe(200);
+    expect((await rate(6)).status).toBe(400);
+    expect((await rate(4, other.accessToken)).status).toBe(404); // only your own visit
     const mine = await t.call('GET', '/api/me/bookings', undefined, patient.accessToken);
     expect(mine.body.bookings[0].status).toBe('done');
   });

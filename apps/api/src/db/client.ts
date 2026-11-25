@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { MIGRATIONS } from './schema';
 
 /**
@@ -58,9 +59,31 @@ const openPostgres = async (url: string): Promise<Db> => {
   return wrap(pool, 'postgres', tx, () => pool.end());
 };
 
+/**
+ * Dev only. On Windows `tsx watch` restarts the API by killing it, so PGlite never closes and its folder
+ * can be left in a state it won't reopen (it aborts, and a second instance in the same process can't start).
+ * So a throwaway child process tries the folder first; only when it reports DAMAGED is the folder moved
+ * aside (kept, never deleted) for a fresh one the dev seed fills again. Production uses DATABASE_URL.
+ */
+const rescueDevFolder = (dir: string) => {
+  if (process.env.NODE_ENV === 'production' || !existsSync(dir)) return;
+  const probe = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { PGlite } from '@electric-sql/pglite';
+    const l = new PGlite(${JSON.stringify(dir)});
+    try { await l.waitReady; await l.close(); console.log('OK'); } catch { console.log('DAMAGED'); }
+    process.exit(0);`], { encoding: 'utf8', timeout: 60_000 });
+  if (!probe.stdout?.includes('DAMAGED')) return; // fine, or the probe itself couldn't run: leave the data alone
+  const aside = `${dir}-damaged-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  renameSync(dir, aside);
+  console.warn(`[db] ${dir} could not be opened (left half-written by a hard restart); moved it to ${aside} and started a fresh dev database`);
+};
+
 const openPglite = async (dir?: string): Promise<Db> => {
   const { PGlite } = await import('@electric-sql/pglite');
-  if (dir) mkdirSync(dir, { recursive: true });
+  if (dir) {
+    rescueDevFolder(dir);
+    mkdirSync(dir, { recursive: true });
+  }
   const lite = new PGlite(dir);
   await lite.waitReady;
   // Same value types as the pg driver above. PGlite 0.5 ignores constructor-level parsers, so they

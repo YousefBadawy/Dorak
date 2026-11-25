@@ -53,3 +53,30 @@ export const liveContent = (s: ClinicState, entryId: string, now: number, travel
     updatedAt: now,
   };
 };
+
+/**
+ * Where the patient is in the visit, from the engine's own status (no second state machine):
+ * booked (turn > 90 min away) → home → leave (time to leave) → way (on the way) → arrived (said "I'm here")
+ * → room (waiting room) → next → inside (with the doctor) → after; plus the ended ones.
+ */
+export type Phase = 'booked' | 'home' | 'leave' | 'way' | 'arrived' | 'room' | 'next' | 'inside' | 'after' | 'cancelled' | 'no_show';
+export const PHASES: Phase[] = ['booked', 'home', 'leave', 'way', 'arrived', 'room', 'next', 'inside', 'after', 'cancelled', 'no_show'];
+
+export const journeyPhase = (s: ClinicState, entryId: string, now: number, travelMin?: number): Phase => {
+  const e = s.entries[entryId];
+  if (!e) return 'cancelled';
+  switch (e.status) {
+    case 'done': return 'after';
+    case 'cancelled': return 'cancelled';
+    case 'no_show': return 'no_show';
+    case 'with_doctor': return 'inside';
+    case 'here_claimed': return 'arrived';
+    case 'coming': return 'way';
+    default: break;
+  }
+  const w = waitFor(s, entryId, now, travelMin);
+  if (e.status === 'checked_in') return w && w.ahead <= 1 ? 'next' : 'room';
+  if (!w) return 'home';
+  if (w.leaveInMin !== null && w.leaveInMin <= 0) return 'leave';
+  return w.minutes > 90 ? 'booked' : 'home';
+};

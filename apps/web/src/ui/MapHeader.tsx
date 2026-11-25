@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { mapProvider, type MapScene, type MapView } from '../lib/map';
 
 /** The map behind the top of the screen. Without a clinic location it is a plain grey band. */
-export const MapHeader = ({ scene, label, children }: { scene: MapScene; label: string; children?: ReactNode }) => {
+export const MapHeader = ({ scene, label, children, size = 'md' }: { scene: MapScene; label: string; children?: ReactNode; size?: 'sm' | 'md' | 'lg' }) => {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
   const latest = useRef(scene);
@@ -29,7 +29,7 @@ export const MapHeader = ({ scene, label, children }: { scene: MapScene; label: 
   useEffect(() => view.current?.show(scene), [scene]);
 
   return (
-    <div className={`q-map${hasMap ? '' : ' q-map-empty'}`}>
+    <div className={`q-map q-map-${size}${hasMap ? '' : ' q-map-empty'}`}>
       {hasMap && <div ref={box} className="q-map-canvas" role="img" aria-label={label} />}
       {children}
     </div>

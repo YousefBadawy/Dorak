@@ -33,3 +33,21 @@ describe('lock-screen content', () => {
     expect(stageOf('with_doctor', 0)).toBe('ready');
   });
 });
+
+describe('journey phase', () => {
+  it('follows the entry from booked to after the visit', async () => {
+    const { journeyPhase } = await import('../src');
+    let s = apply(createDemoState(T0), { type: 'book', patientId: 'p-laila', rangeId: 'r1', reason: 'followup', source: 'app' }, T0).state;
+    const id = Object.values(s.entries).find((e) => e.patientId === 'p-laila' && e.status === 'booked')!.id;
+    expect(['booked', 'home', 'leave']).toContain(journeyPhase(s, id, T0));
+    expect(journeyPhase(s, id, T0, 24 * 60)).toBe('leave'); // a day's drive away: leave now
+    s = apply(s, { type: 'coming', entryId: id }, T0).state;
+    expect(journeyPhase(s, id, T0)).toBe('way');
+    s = apply(s, { type: 'claimHere', entryId: id, via: 'app' }, T0).state;
+    expect(journeyPhase(s, id, T0)).toBe('arrived');
+    s = apply(s, { type: 'checkIn', entryId: id }, T0).state;
+    expect(['room', 'next']).toContain(journeyPhase(s, id, T0));
+    s = apply(s, { type: 'cancel', entryId: id }, T0).state;
+    expect(journeyPhase(s, id, T0)).toBe('cancelled');
+  });
+});

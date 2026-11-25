@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="live_channel">File en direct</string>
+    <string name="live_channel_desc">Votre place dans la file pendant que vous attendez le médecin</string>
+    <string name="live_turn_in">Votre tour dans %1$d min</string>
+    <string name="live_next">Vous êtes le prochain</string>
+    <string name="live_ready">C’est votre tour</string>
+    <string name="live_ready_body">%1$s vous attend · %2$s</string>
+    <string name="live_in_line">n° %1$d dans la file</string>
+    <string name="live_now">Maintenant</string>
+    <string name="live_min">%1$d min</string>
+</resources>

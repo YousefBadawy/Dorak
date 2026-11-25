@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { haptic } from '../lib/haptics';
 import { SPRING, TONE } from './motion';
 
 /**
@@ -16,11 +17,22 @@ export const SlideToArrive = ({ label, claimedLabel, inLabel, state, onDone, rtl
   useEffect(() => { if (track.current) setMax(track.current.offsetWidth - 60); }, []);
   const fade = useTransform(x, (v) => 1 - Math.min(1, Math.abs(v) / (max * 0.5)));
 
-  if (state !== 'idle') {
+  if (state === 'claimed') {
+    return (
+      <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING} role="status" className="q-slide-done q-slide-wait">
+        <span className="q-shimmer" aria-hidden="true" />{claimedLabel}
+      </motion.div>
+    );
+  }
+  if (state === 'in') {
     return (
       <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING} role="status"
-        className="q-slide-done" style={{ background: state === 'in' ? TONE.ready : '#000' }}>
-        <Check size={20} strokeWidth={3} aria-hidden="true" />{state === 'in' ? inLabel : claimedLabel}
+        className="q-slide-done" style={{ background: TONE.ready }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <motion.path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+            initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.45 }} />
+        </svg>
+        {inLabel}
       </motion.div>
     );
   }
@@ -29,7 +41,7 @@ export const SlideToArrive = ({ label, claimedLabel, inLabel, state, onDone, rtl
     <div ref={track} className="q-slide">
       <motion.span style={{ opacity: fade }} className="q-slide-label" aria-hidden="true">{label}</motion.span>
       <motion.button drag="x" dragConstraints={rtl ? { left: -max, right: 0 } : { left: 0, right: max }} dragElastic={0.02} dragMomentum={false}
-        style={{ x }} aria-label={label} className="q-slide-knob"
+        style={{ x }} aria-label={label} className="q-slide-knob" onDragStart={() => haptic('light')}
         onDragEnd={() => {
           if (Math.abs(x.get()) > max * 0.85) {
             void animate(x, dir * max, SPRING);
