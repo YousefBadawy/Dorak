@@ -9,8 +9,9 @@ import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } f
 import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
+import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { scheduleReminders } from '../lib/reminders';
-import { ALL_COMPLAINTS, complaintsFor, type VisitMode } from '@dorak/core';
+import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -39,7 +40,8 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   }, [net]);
   const [tab, setTab] = useState<Tab>(startTab);
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
-  const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
+  const [bookRange, setBookRange] = useState<string | undefined>(startRange);
+  const book = (mode: VisitMode, rangeId?: string) => { setBookMode(mode); setBookRange(rangeId); setTab('book'); };
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
@@ -71,7 +73,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
 
   const screen = {
     home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} />,
-    book: <Book s={s} me={me} now={now} mode={bookMode} range={startRange} back={() => setTab('home')} send={send}
+    book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send}
       onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     health: <HealthScreen me={me} save={saveProfile} />,
@@ -303,20 +305,18 @@ const greetingKey = () => {
 };
 
 const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, send }: {
-  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode) => void; save: Save; onChangeClinic?: () => void; unread?: number; send: Send;
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode, rangeId?: string) => void; save: Save; onChangeClinic?: () => void; unread?: number; send: Send;
 }) => {
   const i = useT();
   const hx = useHx();
   const fmt = useTimeFmt();
   const tz = s.settings.timeZone;
   const w = entry ? waitFor(s, entry.id, now) : null;
-  const doc = doctorLine(s, i);
-  const lineMin = Math.round(s.order.reduce((m, id) => m + (s.entries[id]?.expectedMin ?? 0), 0) * (1 + s.settings.bufferPct));
+  // the doctor card's strip from the live evening: the queue's own estimate, lengths only
+  const preview = useMemo(() => bookingPreview(s, now), [s, now]);
   const next = availability(s, 'followup', now).find((a) => a.canFit);
   const video = entry?.mode === 'video';
   const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
-  const avg = s.settings.avgByReason;
-  const avgMin = Math.round((avg.new + avg.followup + avg.results + avg.procedure) / 4);
   const reminders = me.reminders ?? [];
   const doses = todaysDoses(reminders);
   const nextDose = doses.find((d) => d.state === 'due') ?? doses.find((d) => d.state === 'upcoming') ?? doses.find((d) => d.state === 'missed');
@@ -430,36 +430,15 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
           {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={onChangeClinic}>{i.t('home.change')}</button>}
         </div>
-        <article className="ap-card" style={{ padding: 0 }}>
-          <div className="row" style={{ gap: 12, padding: 16 }}>
-            <Avatar name={s.doctor.name} size={52} tone="mint" photo={s.doctor.photo} />
-            <div className="grow" style={{ minWidth: 0 }}>
-              <strong className="ellipsis" style={{ display: 'block', fontSize: 17 }}>{s.doctor.name}</strong>
-              <div className="ellipsis" style={{ color: 'var(--muted)', fontSize: 13.5 }}>
-                {s.doctor.specialty} · {s.clinic.area}{s.doctor.rating > 0 ? <> · <span className="num">★ {s.doctor.rating}</span></> : null}
-              </div>
-              <div className="strip" style={{ marginTop: 6 }}><span className={`live-dot${doc.dot}`} />{doc.text}</div>
-            </div>
-          </div>
-          <div className="ap-stats">
-            {([
-              [i.t('home.liveWait'), `${lineMin}`, i.t('common.min'), 'clock', 'c-teal'],
-              [i.t('home.inLine'), String(s.order.length), '', 'family', 'c-blue'],
-              [hx('avgVisit'), String(avgMin), i.t('common.min'), 'timer', 'c-pink'],
-              [i.t('home.fee'), String(s.doctor.fee), i.t('common.egp'), 'coins', 'c-orange'],
-            ] as [string, string, string, IconName, string][]).map(([k, v, unit, icon, tone]) => (
-              <div key={k} className="ap-stat">
-                <span className={`ap-ico sm ${tone}`}><Icon name={icon} size={15} color="#fff" weight="fill" /></span>
-                <div className="ap-v" style={{ fontSize: 22 }}><span className="num">{v}</span>{unit && <span className="ap-unit">{unit}</span>}</div>
-                <div className="ap-k">{k}</div>
-              </div>
-            ))}
-          </div>
-        </article>
+        <DoctorCardLive initials={initialsOf(s.doctor.name)} photo={s.doctor.photo} name={s.doctor.name} specialty={s.doctor.specialty} area={s.clinic.area}
+          rating={s.doctor.rating} reviews={s.doctor.reviews} fee={s.doctor.fee} status={s.doctorStatus.status} preview={preview} at={now} tz={s.settings.timeZone}
+          dayText={null} onOpen={() => book('clinic')} onBook={(rangeId) => book('clinic', rangeId ?? undefined)} />
       </section>
     </div>
   );
 };
+
+const initialsOf = (name: string) => name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
 // ---------------------------------------------------------------- booking
 
