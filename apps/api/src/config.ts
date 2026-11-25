@@ -39,6 +39,8 @@ export interface Config {
   openwa?: { url: string; apiKey: string; sessionId: string; webhookSecret?: string; minGapMs: number; allowTo?: Set<string> };
   sms: { provider: 'none' | 'console' | 'twilio'; twilioSid?: string; twilioToken?: string; twilioFrom?: string };
   fcmServiceAccount?: string;
+  /** iOS Live Activity pushes (token-based .p8 key). All four must be set, or iOS lock-screen updates stay off. */
+  apns?: { keyId: string; teamId: string; keyP8: string; bundleId: string; sandbox: boolean };
   serveWeb: boolean;
   /** App Store / Play review sign-in: this phone accepts this fixed code and no message is sent. */
   review?: { phone: string; code: string };
@@ -100,6 +102,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
       twilioFrom: str(env.TWILIO_FROM),
     },
     fcmServiceAccount: str(env.FCM_SERVICE_ACCOUNT_JSON),
+    apns: env.APNS_KEY_ID && env.APNS_TEAM_ID && env.APNS_KEY_P8 && env.APNS_BUNDLE_ID
+      ? { keyId: env.APNS_KEY_ID, teamId: env.APNS_TEAM_ID, keyP8: env.APNS_KEY_P8, bundleId: env.APNS_BUNDLE_ID, sandbox: env.APNS_ENV !== 'production' }
+      : undefined,
     serveWeb: env.SERVE_WEB !== 'false',
   };
   // WhatsApp provider: WA_PROVIDER wins; otherwise Meta's API when WA_TOKEN is set, else the log-only mock.

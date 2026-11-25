@@ -63,6 +63,7 @@ const users = (db: Db) => ({
     await db.query('DELETE FROM papers WHERE user_id = $1', [id]);
     await db.query('DELETE FROM visits WHERE user_id = $1', [id]);
     await db.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM live_activity_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM staff WHERE user_id = $1', [id]);
     await db.query('UPDATE bookings SET user_id = NULL, name = $2 WHERE user_id = $1', [id, 'Deleted']);
@@ -494,6 +495,26 @@ const webhooks = (db: Db) => ({
     (await db.query('INSERT INTO webhook_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [id])).length === 1,
 });
 
+export interface LiveToken { token: string; userId: string; entryId: string; platform: 'ios' | 'android' }
+
+const live = (db: Db) => ({
+  register: (t: LiveToken & { clinicId: string; day: string }) =>
+    db.query(
+      `INSERT INTO live_activity_tokens (token, user_id, clinic_id, day, entry_id, platform) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, clinic_id = EXCLUDED.clinic_id, day = EXCLUDED.day,
+         entry_id = EXCLUDED.entry_id, platform = EXCLUDED.platform`,
+      [t.token, t.userId, t.clinicId, t.day, t.entryId, t.platform],
+    ),
+  remove: (userId: string, token: string) => db.query('DELETE FROM live_activity_tokens WHERE user_id = $1 AND token = $2', [userId, token]),
+  drop: (token: string) => db.query('DELETE FROM live_activity_tokens WHERE token = $1', [token]),
+  dropEntry: (clinicId: string, day: string, entryId: string) =>
+    db.query('DELETE FROM live_activity_tokens WHERE clinic_id = $1 AND day = $2 AND entry_id = $3', [clinicId, day, entryId]),
+  forEvening: async (clinicId: string, day: string): Promise<LiveToken[]> =>
+    (await db.query<{ token: string; user_id: string; entry_id: string; platform: 'ios' | 'android' }>(
+      'SELECT token, user_id, entry_id, platform FROM live_activity_tokens WHERE clinic_id = $1 AND day = $2', [clinicId, day],
+    )).map((r) => ({ token: r.token, userId: r.user_id, entryId: r.entry_id, platform: r.platform })),
+});
+
 export const makeRepos = (db: Db) => ({
   db,
   users: users(db),
@@ -503,6 +524,7 @@ export const makeRepos = (db: Db) => ({
   bookings: bookings(db),
   auth: auth(db),
   push: push(db),
+  live: live(db),
   consents: consents(db),
   logs: logs(db),
   webhooks: webhooks(db),

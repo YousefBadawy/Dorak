@@ -1,3 +1,4 @@
+import type { LiveUpdates } from './messaging/live';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Role } from '@dorak/core';
@@ -20,6 +21,7 @@ export interface AppCtx {
   auth: AuthService;
   whatsapp: WhatsApp;
   notify: Notifier;
+  live: LiveUpdates;
   now: () => number;
 }
 

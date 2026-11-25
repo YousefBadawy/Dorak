@@ -145,6 +145,7 @@ export interface Settings {
   avgByReason: Record<Reason, number>;
   timeZone: string;
   room: string;
+  floor?: string; // e.g. "Floor 2"; shown with the room
 }
 
 export interface Doctor {

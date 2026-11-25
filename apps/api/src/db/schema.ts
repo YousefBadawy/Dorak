@@ -249,4 +249,22 @@ ALTER TABLE clinics ADD COLUMN lat DOUBLE PRECISION;
 ALTER TABLE clinics ADD COLUMN lng DOUBLE PRECISION;
 `,
   },
+  {
+    id: 5,
+    name: 'live_activity_tokens',
+    // one row per device showing a booking outside the app (iOS Live Activity, Android live notification)
+    sql: `
+CREATE TABLE live_activity_tokens (
+  token TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  clinic_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  entry_id TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('ios', 'android')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX live_activity_tokens_evening ON live_activity_tokens (clinic_id, day);
+CREATE INDEX live_activity_tokens_user ON live_activity_tokens (user_id);
+`,
+  },
 ];

@@ -16,6 +16,7 @@ import { eveningService } from './evenings';
 import { errorHandler, roleAt, userFromToken, type AppCtx } from './http';
 import { notifier } from './messaging/notify';
 import type { Push } from './messaging/push';
+import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
 import { adminRoutes } from './routes/admin';
@@ -34,6 +35,8 @@ export interface AppDeps {
   whatsapp: WhatsApp;
   sms: Sms | null;
   push: Push | null;
+  /** Lock-screen updates (APNs Live Activity / FCM data); null = off. */
+  live?: LiveSender | null;
   now?: () => number;
 }
 
@@ -92,9 +95,14 @@ export const buildApp = async (deps: AppDeps) => {
   };
 
   const notify = notifier({ db, whatsapp: deps.whatsapp, push: deps.push, log });
-  const evenings = eveningService({ db, now, onChange: broadcast, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
+  const live = liveUpdates({ repos: makeRepos(db), sender: deps.live ?? liveSender({}), now, log });
+  const onChange = (clinicId: string, day: string, state: ClinicState) => {
+    broadcast(clinicId, day, state);
+    live.onState(clinicId, day, state);
+  };
+  const evenings = eveningService({ db, now, onChange, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
   const ctx: AppCtx = {
-    config, db, repos: makeRepos(db), evenings, now, notify, whatsapp: deps.whatsapp,
+    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp,
     auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
   };
 

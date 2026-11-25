@@ -260,11 +260,13 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
             const at = parseLatLng(where);
             if (where.trim() && !at) return setNote('Location must look like 30.0626, 31.2197');
             const { id: _id, lat: _lat, lng: _lng, ...rest } = c0;
-            void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { clinic: { ...rest, ...at } }), 'Location saved. Patients see it from the next evening.');
+            void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { clinic: { ...rest, ...at } }), 'Location saved. Patients see it on the map now.');
           }}>Save</button>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>In Google Maps, long-press the clinic and copy the two numbers. Patients see the clinic on the map of their live turn.</p>
       </section>
+
+      <RoomFloor id={id} settings={record.settings} run={run} />
 
       <section className="col" style={{ gap: 8 }}>
         <div className="label">Doctor photo</div>
@@ -295,3 +297,19 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
 
 /** The doctor fields the admin API accepts (everything but the id). */
 const docFields = ({ id: _id, ...d }: Doctor) => d;
+
+/** Where patients go when it's their turn: shown on the live turn, the pass and the lock screen. */
+const RoomFloor = ({ id, settings, run }: { id: string; settings: Settings; run: (f: () => Promise<unknown>, ok: string) => Promise<void> | void }) => {
+  const [room, setRoom] = useState(settings.room);
+  const [floor, setFloor] = useState(settings.floor ?? '');
+  return (
+    <section className="col" style={{ gap: 8 }}>
+      <div className="label">Room and floor</div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input className="input" style={{ width: 160, minHeight: 38 }} placeholder="Room 2" value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Room" />
+        <input className="input" style={{ width: 160, minHeight: 38 }} placeholder="Floor 2" value={floor} onChange={(e) => setFloor(e.target.value)} aria-label="Floor" />
+        <button className="btn btn-ghost btn-sm" disabled={!room.trim()} onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { settings: { room: room.trim(), floor: floor.trim() } }), 'Saved.')}>Save</button>
+      </div>
+    </section>
+  );
+};

@@ -8,6 +8,7 @@ import { openDb } from './db/client';
 import { makeRepos } from './db/repos';
 import { DEMO_CLINIC_ID, seedDevClinic } from './db/seed';
 import { fcmPush, mockPush } from './messaging/push';
+import { apnsLive, fcmLive, liveSender, mockLive } from './messaging/live';
 import { consoleSms, twilioSms } from './messaging/sms';
 import { openwaWhatsApp } from './messaging/openwa';
 import { cloudWhatsApp, mockWhatsApp } from './messaging/whatsapp';
@@ -37,7 +38,13 @@ const sms =
       : null;
 const push = config.fcmServiceAccount ? fcmPush(config.fcmServiceAccount) : config.isProd ? null : mockPush();
 
-const { app, ctx, tick } = await buildApp({ config, db, whatsapp, sms, push });
+// lock-screen updates: real APNs / FCM when configured; in dev a logging mock stands in for each missing one
+const devLive = config.isProd ? null : mockLive();
+const live = liveSender({
+  ios: config.apns ? apnsLive(config.apns) : devLive,
+  android: config.fcmServiceAccount && push ? fcmLive(push) : devLive,
+});
+const { app, ctx, tick } = await buildApp({ config, db, whatsapp, sms, push, live });
 
 // Development: the demo clinic, opening on the demo evening.
 if (!config.isProd && (await seedDevClinic(makeRepos(db)))) {
@@ -62,7 +69,7 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
 app.log.info(
-  `Dorak API on :${config.port} · db: ${db.kind} · WhatsApp: ${whatsapp.name} · SMS: ${sms?.name ?? 'off'} · push: ${push?.name ?? 'off'} · AI intents: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'rules only'}`,
+  `Dorak API on :${config.port} · db: ${db.kind} · WhatsApp: ${whatsapp.name} · SMS: ${sms?.name ?? 'off'} · push: ${push?.name ?? 'off'} · live: ${live.name} · AI intents: ${process.env.ANTHROPIC_API_KEY ? 'on' : 'rules only'}`,
 );
 if (config.isProd && whatsapp.name === 'mock') {
   app.log.warn('WhatsApp is not configured: patient messages are only logged, not sent. Set WA_PROVIDER (see .env.example).');

@@ -5,6 +5,7 @@ import { openDb, type Db } from '../src/db/client';
 import type { WhatsApp } from '../src/messaging/whatsapp';
 import type { Push } from '../src/messaging/push';
 import type { Sms } from '../src/messaging/sms';
+import { mockLive, type LiveSent } from '../src/messaging/live';
 
 export const ADMIN = '+201000000001';
 
@@ -42,7 +43,9 @@ export const makeApp = async (
       return token.startsWith('dead') ? 'invalid' : 'ok';
     },
   };
-  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, now: opts.now });
+  const liveSent: LiveSent[] = [];
+  const live = mockLive(() => {}, liveSent);
+  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, live, now: opts.now });
   await built.app.ready();
   const { app } = built;
 
@@ -83,5 +86,5 @@ export const makeApp = async (
     if (!keepDb) await db.close();
   };
 
-  return { app, db, ctx: built.ctx, tick: built.tick, call, login, createClinic, tomorrow, whatsappSent, pushSent, close };
+  return { app, db, ctx: built.ctx, tick: built.tick, call, login, createClinic, tomorrow, whatsappSent, pushSent, liveSent, close };
 };

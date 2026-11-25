@@ -175,6 +175,26 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: true };
   });
 
+  // ---- live activity tokens (lock screen / Dynamic Island / Android live notification)
+  app.post('/api/me/live-activity-tokens', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({
+      token: z.string().min(10).max(4096), platform: z.enum(['ios', 'android']),
+      clinicId: z.string().min(1).max(64), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), entryId: z.string().min(1).max(64),
+    }), req.body);
+    const state = await ctx.evenings.get(b.clinicId, b.day);
+    if (state.entries[b.entryId]?.patientId !== user.id) throw new HttpError('forbidden', 403);
+    await repos.live.register({ ...b, userId: user.id });
+    await ctx.live.welcome(b.clinicId, b.day, state, { token: b.token, userId: user.id, entryId: b.entryId, platform: b.platform }); // current numbers at once
+    return { ok: true };
+  });
+  app.delete('/api/me/live-activity-tokens', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({ token: z.string().min(10).max(4096) }), req.body);
+    await repos.live.remove(user.id, b.token);
+    return { ok: true };
+  });
+
   // ---- consents
   app.get('/api/me/consents', async (req) => {
     const user = await requireUser(ctx, req);

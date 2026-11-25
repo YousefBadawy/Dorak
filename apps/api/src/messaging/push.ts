@@ -5,12 +5,18 @@ export interface Push {
   name: string;
   /** 'invalid' means the token is dead and should be deleted. */
   send: (token: string, msg: { title: string; body: string; data?: Record<string, string> }) => Promise<'ok' | 'invalid'>;
+  /** A silent data message (Android live notification updates); urgent = high priority. */
+  sendData?: (token: string, data: Record<string, string>, urgent: boolean) => Promise<'ok' | 'invalid'>;
 }
 
 export const mockPush = (log: (line: string) => void = console.log): Push => ({
   name: 'mock',
   send: async (token, msg) => {
     log(`[push:mock] → ${token.slice(0, 12)}…: ${msg.body}`);
+    return 'ok';
+  },
+  sendData: async (token, data) => {
+    log(`[push:mock] data → ${token.slice(0, 12)}…: ${data.type ?? ''}`);
     return 'ok';
   },
 });
@@ -54,8 +60,22 @@ export const fcmPush = (serviceAccountJson: string): Push => {
     return cached.token;
   };
 
+  const post = async (message: Record<string, unknown>): Promise<'ok' | 'invalid'> => {
+    const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return 'ok';
+    const text = await res.text();
+    if (res.status === 404 || text.includes('UNREGISTERED') || text.includes('registration-token-not-registered')) return 'invalid';
+    throw new Error(`FCM ${res.status}: ${text.slice(0, 200)}`);
+  };
+
   return {
     name: 'fcm',
+    sendData: (token, data, urgent) => post({ token, data, android: { priority: urgent ? 'high' : 'normal', ttl: '300s' } }),
     send: async (token, msg) => {
       const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
         method: 'POST',

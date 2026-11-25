@@ -1,0 +1,55 @@
+import { waitFor } from './estimate';
+import type { ClinicState, EntryStatus } from './types';
+
+/** waiting (white), next (orange #FF9500), ready (green #34C759): the only three looks outside the app. */
+export type LiveStage = 'waiting' | 'next' | 'ready';
+
+/**
+ * What the iOS Live Activity and the Android live notification show. The same fields on both
+ * platforms and in the push payloads, so the widget never has to know queue rules.
+ */
+export interface LiveContent {
+  ticket: number;
+  position: number; // 1 = you are next in line; 0 = with the doctor
+  patientsAhead: number;
+  minutesLeft: number;
+  etaEpoch: number; // ms; the widgets count down to it on their own
+  leaveInMin: number | null; // null once the patient is on the way or at the clinic
+  stage: LiveStage;
+  step: 0 | 1 | 2; // checked in · waiting room · doctor (the 3 bars)
+  doctorName: string;
+  room: string;
+  floor: string;
+  clinicName: string;
+  updatedAt: number;
+}
+
+const OVER: EntryStatus[] = ['done', 'cancelled', 'no_show'];
+
+/** The patient is next when at most one person is ahead (the one with the doctor) or the line is theirs. */
+export const stageOf = (status: EntryStatus, ahead: number): LiveStage =>
+  status === 'with_doctor' ? 'ready' : ahead <= 1 ? 'next' : 'waiting';
+
+/** Lock-screen content for one booking, or null when the visit is over (the activity should end). */
+export const liveContent = (s: ClinicState, entryId: string, now: number, travelMin?: number): LiveContent | null => {
+  const e = s.entries[entryId];
+  if (!e || OVER.includes(e.status)) return null;
+  const w = waitFor(s, entryId, now, travelMin);
+  if (!w) return null;
+  const stage = stageOf(e.status, w.ahead);
+  return {
+    ticket: e.token,
+    position: e.status === 'with_doctor' ? 0 : w.ahead + 1,
+    patientsAhead: w.ahead,
+    minutesLeft: w.minutes,
+    etaEpoch: now + w.minutes * 60_000,
+    leaveInMin: e.status === 'booked' ? w.leaveInMin : null,
+    stage,
+    step: e.status === 'with_doctor' ? 2 : e.status === 'checked_in' ? 1 : 0,
+    doctorName: s.doctor.name,
+    room: s.settings.room,
+    floor: s.settings.floor ?? '',
+    clinicName: s.clinic.name,
+    updatedAt: now,
+  };
+};

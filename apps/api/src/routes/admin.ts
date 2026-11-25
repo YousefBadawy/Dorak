@@ -47,6 +47,7 @@ const settingsFields = z
     avgByReason: z.record(z.enum(Object.keys(REASONS) as [Reason, ...Reason[]]), z.number().min(1).max(180)),
     timeZone: str(64),
     room: str(40),
+    floor: str(40),
   })
   .partial();
 
