@@ -3,7 +3,7 @@ import { healthScore, insightsFor, ownReadings, vitalStatus, vitalText, type Ins
 import { useT, type Lang } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { AreaTrend, InsightOrb, MiniWave, ScoreRing, Segmented, useCountUp, type TrendPoint } from '../lib/viz';
-import { todaysDoses, useHx, VITALS } from './Health';
+import { PATIENT_VITALS, todaysDoses, useHx, VITALS } from './Health';
 
 /**
  * Health score, plain-language insights and trends, all from the patient's own readings and doses.
@@ -103,7 +103,7 @@ export const HealthScoreCard = ({ me, onOpen }: { me: Profile; onOpen: () => voi
 /** Latest own readings as small tiles with a wave (Home). */
 export const OverviewTiles = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
   const hx = useHx();
-  const kinds: VitalKind[] = ['pulse', 'spo2', 'bp', 'temp', 'sugar'];
+  const kinds: VitalKind[] = ['temp', 'sugar', 'weight'];
   const tiles = kinds.map((k) => ({ k, rs: ownReadings(me.vitals, k) })).filter((x) => x.rs.length).slice(0, 3);
   if (!tiles.length) return null;
   return (
@@ -161,9 +161,9 @@ export const TodayBento = ({ me, onOpen }: { me: Profile; onOpen: () => void }) 
         </span>
         <span className="bento-k">{doses.length ? (taken === doses.length ? ix('allTaken') : ix('dosesToday')) : ix('addMed')}</span>
       </button>
-      {tile('pulse', 'g-coral')}
-      {tile('bp', 'g-blue')}
-      {tile('spo2', 'g-mint')}
+      {tile('sugar', 'g-coral')}
+      {tile('temp', 'g-blue')}
+      {tile('weight', 'g-mint')}
     </div>
   );
 };
@@ -226,7 +226,7 @@ export const TrendsView = ({ me }: { me: Profile }) => {
   const ix = useIx();
   const hx = useHx();
   const [range, setRange] = useState<Range>('week');
-  const kinds = VITALS.filter((v) => ownReadings(me.vitals, v.kind).length > 0).map((v) => v.kind);
+  const kinds = PATIENT_VITALS.filter((v) => ownReadings(me.vitals, v.kind).length > 0).map((v) => v.kind);
   const [kind, setKind] = useState<VitalKind | null>(kinds[0] ?? null);
   const now = new Date();
   const bs = buckets(range, now, i.lang);

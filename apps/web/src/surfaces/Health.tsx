@@ -85,6 +85,9 @@ export const VITALS: { kind: VitalKind; icon: IconName; tone: string; unit: stri
   { kind: 'weight', icon: 'scale', tone: 'c-blue', unit: 'kg', min: 2, max: 300, step: 0.1 },
   { kind: 'spo2', icon: 'wind', tone: 'c-green', unit: '%', min: 70, max: 100, step: 1 },
 ];
+/** What patients log and see themselves: no oxygen, heart rate or blood pressure (a doctor's plan can still ask for them). */
+const HIDDEN: VitalKind[] = ['bp', 'pulse', 'spo2'];
+export const PATIENT_VITALS = VITALS.filter((v) => !HIDDEN.includes(v.kind));
 
 export { vitalStatus, vitalText } from '@dorak/core';
 import { vitalStatus, vitalText } from '@dorak/core';
@@ -249,7 +252,7 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
           }} />
         )}
         <div className="vital-grid vital-panel">
-          {VITALS.map((v) => {
+          {PATIENT_VITALS.map((v) => {
             const mine = vitals.filter((r) => r.kind === v.kind && !r.forName);
             const last = mine[mine.length - 1];
             const st = last ? vitalStatus(last) : null;
@@ -276,46 +279,9 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
             );
           })}
         </div>
-        <BpChart readings={vitals.filter((r) => r.kind === 'bp' && !r.forName)} />
       </section>
       </>)}
     </div>
-  );
-};
-
-/** Blood pressure as floating bars (lower to upper) for the latest readings, with the normal band marked. */
-const BpChart = ({ readings }: { readings: VitalReading[] }) => {
-  const i = useT();
-  const hx = useHx();
-  const last = readings.slice(-12);
-  if (last.length < 2) return null;
-  const lo = 50, hi = 190, H = 120, W = 300;
-  const y = (v: number) => H - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * H;
-  const step = W / last.length;
-  return (
-    <section className="ap-card bp-card" aria-label={hx('bpChart')}>
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <strong style={{ fontSize: 17 }}>{hx('bpChart')}</strong>
-        <span className="ap-k">{hx('bpSub', { n: last.length })}</span>
-      </div>
-      <svg viewBox={`0 0 ${W} ${H + 22}`} width="100%" role="img" aria-label={last.map(vitalText).join(', ')} style={{ marginTop: 10, overflow: 'visible' }}>
-        <rect x="0" y={y(120)} width={W} height={y(80) - y(120)} rx="8" fill="rgba(36,87,245,0.07)" />
-        {last.map((r, n) => {
-          const x = n * step + step / 2;
-          const top = y(r.value), bottom = y(r.value2 ?? r.value - 30);
-          const high = vitalStatus(r) === 'high';
-          return (
-            <g key={r.id} className="bp-bar" style={{ animationDelay: `${n * 50}ms` }}>
-              <line x1={x} x2={x} y1={top} y2={bottom} stroke={high ? "#e5484d" : "#2457f5"} strokeWidth={Math.min(12, step * 0.42)} strokeLinecap="round" />
-              <line x1={x} x2={x} y1={(top + bottom) / 2 - 3} y2={(top + bottom) / 2 + 3} stroke="#fff" strokeWidth={Math.min(12, step * 0.42) - 4} strokeLinecap="round" />
-              {n % Math.ceil(last.length / 6) === 0 && (
-                <text x={x} y={H + 18} textAnchor="middle" fontSize="11" fill="#64748b">{new Date(r.at).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'numeric' })}</text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-    </section>
   );
 };
 
