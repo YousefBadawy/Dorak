@@ -9,7 +9,7 @@ import { Globe } from 'lucide-react';
 import { VisitHistory } from '../ui/VisitHistory';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { DoseRow, HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
-import { HealthScoreCard, TodayBento } from './Insights';
+import { TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
@@ -391,7 +391,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         ))}
       </nav>
 
-      <HealthScoreCard me={me} onOpen={() => go('health')} />
 
 
       {(

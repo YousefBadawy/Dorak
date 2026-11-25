@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { healthScore, insightsFor, ownReadings, vitalStatus, vitalText, type Insight, type InsightId, type Profile, type VitalKind } from '@dorak/core';
 import { useT, type Lang } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
@@ -70,35 +70,6 @@ const TONE_ICON: Record<Insight['tone'], IconName> = { alert: 'alert', watch: 'e
 
 // ---------------------------------------------------------------- health score (Home)
 
-export const HealthScoreCard = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
-  const ix = useIx();
-  const now = new Date();
-  const s = healthScore(me, now);
-  const before = healthScore(me, new Date(now.getTime() - 7 * 86_400_000)).score;
-  const shown = useCountUp(s.score ?? 0);
-  const daily = useMemo(() => Array.from({ length: 7 }, (_, n) => healthScore(me, new Date(now.getTime() - (6 - n) * 86_400_000)).score ?? 0), [me]); // eslint-disable-line react-hooks/exhaustive-deps
-  const delta = s.score !== null && before !== null ? s.score - before : null;
-  return (
-    <button className="score-card tap" onClick={onOpen} aria-label={`${ix('score')}: ${s.score ?? '—'}`}>
-      <div className="score-main">
-        <span className="score-k">{ix('score')}</span>
-        {s.score !== null ? (
-          <>
-            <span className="score-v num">{shown}<small>{ix('of100')}</small></span>
-            {delta !== null && delta !== 0 && (
-              <span className={`score-delta ${delta > 0 ? 'up' : 'down'}`}><Icon name={delta > 0 ? 'arrowUp' : 'arrowDown'} size={13} weight="bold" />{ix('vsLast', { d: `${delta > 0 ? '+' : ''}${delta}` })}</span>
-            )}
-          </>
-        ) : <span className="score-empty">{ix('scoreEmpty')}</span>}
-        <MiniWave values={s.score !== null ? daily : []} className="score-wave" />
-      </div>
-      <span className="score-heart" aria-hidden="true">
-        {s.score !== null && <ScoreRing score={s.score} size={104} stroke={9} />}
-        <span className="glass-heart"><Icon name="heart" size={40} weight="fill" /></span>
-      </span>
-    </button>
-  );
-};
 
 /** Latest own readings as small tiles with a wave (Home). */
 export const OverviewTiles = ({ me, onOpen }: { me: Profile; onOpen: () => void }) => {
