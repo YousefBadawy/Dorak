@@ -2602,3 +2602,7 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .bk > .col > .drk-logo:first-child, .q-live-col > .drk-logo { align-self: center; }
 .lt-hero header.row { position: relative; justify-content: flex-end; }
 .lt-hero header.row > .drk-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+
+/* Today at a glance: only the medicines card, full width */
+.bento:has(> :only-child) { grid-template-columns: 1fr !important; grid-auto-rows: auto !important; }
+.bento:has(> :only-child) > .bento-tall { grid-row: auto !important; height: auto; gap: 12px; padding-bottom: 18px; }
