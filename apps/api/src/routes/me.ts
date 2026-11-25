@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { makeRepos } from '../db/repos';
+import { MED_FORMS } from '@dorak/core';
 import { HttpError, parse, requireUser, type AppCtx } from '../http';
 
 const str = (max: number) => z.string().trim().max(max);
@@ -15,21 +16,18 @@ const vital = z.object({
   at: z.number().int().min(0),
   forName: str(80).optional(),
 }).strict();
-const reminder = z.object({
-  id: rid,
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** A medicine the patient adds or edits (home-plan items come only from a doctor, see clinics.ts). */
+const medicine = z.object({
   name: str(80).min(1),
   dose: str(60),
-  times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(8),
+  form: z.enum(MED_FORMS),
+  times: z.array(hhmm).min(1).max(8).transform((t) => [...new Set(t)].sort()),
   forName: str(80).optional(),
-  taken: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)).max(60),
   active: z.boolean(),
-  vital: z.enum(['bp', 'pulse', 'temp', 'sugar', 'weight', 'spo2']).optional(),
-  by: str(80).optional(),
-  byClinic: str(64).optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  sentAt: z.number().int().min(0).optional(),
 }).strict();
+const medId = z.object({ id: z.string().trim().min(1).max(40) });
+const doseSlot = z.object({ id: z.string().trim().min(1).max(40), slot: z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/) });
 
 const profilePatch = z
   .object({
@@ -42,7 +40,6 @@ const profilePatch = z
     medications: list,
     emergencyContact: str(120).nullable(),
     vitals: z.array(vital).max(300),
-    reminders: z.array(reminder).max(30),
   })
   .partial()
   .strict();
@@ -91,18 +88,45 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const patch = parse(profilePatch, req.body);
     // nulls clear a field; the repository treats undefined as "clear" for present keys
     const clean = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v ?? undefined]));
-    if (patch.reminders) {
-      // Only a doctor can put an item on a home plan: keep the plan fields of items the server already
-      // holds, and drop them from anything new the app sends (the patient still edits, ticks or removes).
-      const before = new Map(((await repos.profiles.load(user.id, 0))?.reminders ?? []).map((r) => [r.id, r]));
-      clean.reminders = patch.reminders.map((r) => {
-        const { by: _b, byClinic: _c, from: _f, until: _u, sentAt: _s, ...own } = r;
-        const old = before.get(r.id);
-        return old?.byClinic ? { ...own, by: old.by, byClinic: old.byClinic, from: old.from, until: old.until, sentAt: old.sentAt, vital: old.vital } : own;
-      });
-    }
     await repos.profiles.patch(user.id, clean);
     return { ok: true, profile: await repos.profiles.load(user.id) };
+  });
+
+  // ---- medicines and dose logs (each answer is the fresh profile, so the app can just show it)
+  const fresh = async (userId: string) => ({ ok: true, profile: await repos.profiles.load(userId) });
+  app.post('/api/me/medicines', async (req) => {
+    const user = await requireUser(ctx, req);
+    const m = parse(medicine, req.body);
+    if ((await repos.medicines.list(user.id)).length >= 40) throw new HttpError('too_many_medicines');
+    await repos.medicines.create(user.id, m);
+    return fresh(user.id);
+  });
+  app.patch('/api/me/medicines/:id', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(medId, req.params);
+    const p = parse(medicine.partial().strict(), req.body);
+    if (!(await repos.medicines.update(user.id, id, p))) throw new HttpError('medicine_not_found', 404);
+    return fresh(user.id);
+  });
+  app.delete('/api/me/medicines/:id', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(medId, req.params);
+    if (!(await repos.medicines.remove(user.id, id))) throw new HttpError('medicine_not_found', 404);
+    return fresh(user.id);
+  });
+  /** Log one dose: taken or skipped. DELETE undoes it. */
+  app.put('/api/me/medicines/:id/doses/:slot', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id, slot } = parse(doseSlot, req.params);
+    const { status } = parse(z.object({ status: z.enum(['taken', 'skipped']) }).strict(), req.body);
+    if (!(await repos.medicines.log(user.id, id, slot, status))) throw new HttpError('medicine_not_found', 404);
+    return fresh(user.id);
+  });
+  app.delete('/api/me/medicines/:id/doses/:slot', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id, slot } = parse(doseSlot, req.params);
+    if (!(await repos.medicines.log(user.id, id, slot, null))) throw new HttpError('medicine_not_found', 404);
+    return fresh(user.id);
   });
 
   /** Account deletion (required by Google Play and the App Store). Irreversible. */

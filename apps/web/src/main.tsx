@@ -95,6 +95,19 @@ const DemoMe = ({ children }: { children: ReactNode }) => {
   const value: MeApi = {
     me: s?.patients[DEMO_PATIENT] ?? null,
     update: (patch) => backend.send({ type: 'updateProfile', patientId: DEMO_PATIENT, patch }),
+    // the offline demo keeps medicines on the demo patient, the same shape the server returns
+    medicine: (op) => {
+      const list = s?.patients[DEMO_PATIENT]?.reminders ?? [];
+      const next = op.type === 'add' ? [...list, { id: `md${Date.now()}`, taken: [], skipped: [], ...op.med }]
+        : op.type === 'remove' ? list.filter((r) => r.id !== op.id)
+          : op.type === 'edit' ? list.map((r) => (r.id === op.id ? { ...r, ...op.patch } : r))
+            : list.map((r) => (r.id !== op.id ? r : {
+              ...r,
+              taken: op.status === 'taken' ? [...r.taken.filter((k) => k !== op.slot), op.slot] : r.taken.filter((k) => k !== op.slot),
+              skipped: op.status === 'skipped' ? [...(r.skipped ?? []).filter((k) => k !== op.slot), op.slot] : (r.skipped ?? []).filter((k) => k !== op.slot),
+            }));
+      return backend.send({ type: 'updateProfile', patientId: DEMO_PATIENT, patch: { reminders: next } });
+    },
     addFamily: (member) => backend.send({ type: 'addFamily', patientId: DEMO_PATIENT, member }),
   };
   return <MeContext.Provider value={value}>{children}</MeContext.Provider>;

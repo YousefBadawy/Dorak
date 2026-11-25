@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { rangesFor, defaultSettings } from '@dorak/core';
+import { scheduleReminders } from '../lib/reminders';
 import { api, ApiError, type Me, type PublicClinic } from '../lib/api';
 import { remoteBackend } from '../lib/backend';
 import { BackendContext, MeContext, errorText, useClinic, type MeApi } from '../lib/hooks';
 import { registerPush } from '../lib/push';
 import { useSession } from '../lib/session';
-import { LangSwitch, useT } from '../lib/i18n';
+import { useT } from '../lib/i18n';
 import { Icon, Logo } from '../lib/ui';
 import { AdminApp } from './Admin';
 import { DeskApp } from './Desk';
@@ -138,7 +139,6 @@ const StaffBar = ({ onSwitch }: { onSwitch?: () => void }) => {
   const i = useT();
   return (
     <nav className="dk lt ap fx row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
-      <LangSwitch />
       {onSwitch && <button className="dk-langbtn" style={{ border: 'none' }} onClick={onSwitch}>{i.t('common.switch')}</button>}
       <button className="dk-langbtn" style={{ border: 'none' }} onClick={() => void logout()}>{i.t('common.signOut')}</button>
     </nav>
@@ -247,6 +247,16 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
       try {
         const r = await api.updateMe(patch);
         setMe({ ...me, profile: r.profile, user: { ...me.user, name: r.profile.name } });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+      }
+    },
+    medicine: async (op) => {
+      try {
+        const r = await api.medicine(op);
+        setMe({ ...me, profile: r.profile });
+        void scheduleReminders(r.profile.reminders ?? [], i.lang);
         return { ok: true };
       } catch (err) {
         return { ok: false, error: err instanceof ApiError ? err.code : 'network' };

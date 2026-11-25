@@ -134,23 +134,21 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     if (!profile) throw new HttpError('patient_not_found', 404);
     const today = dayKey(ctx.now(), state.settings.timeZone);
     const forName = profile.name === e.name ? undefined : e.name;
-    const added: MedReminder[] = body.items.map((it) => ({
-      id: `pl${randomBytes(6).toString('hex')}`,
-      name: it.vital ? VITAL_EN[it.vital] : it.name!,
-      dose: it.dose ?? '',
-      times: [...new Set(it.times)].sort(),
-      forName,
-      taken: [],
-      active: true,
-      vital: it.vital,
-      by: state.doctor.name,
-      byClinic: id,
-      from: today,
-      until: addDays(today, body.days - 1),
-      sentAt: ctx.now(),
-    }));
-    await repos.profiles.patch(e.patientId, { reminders: [...(profile.reminders ?? []), ...added].slice(-30) });
-    return { ok: true, added: added.length };
+    for (const it of body.items) {
+      await repos.medicines.create(e.patientId, {
+        name: it.vital ? VITAL_EN[it.vital] : it.name!,
+        dose: it.dose ?? '',
+        times: [...new Set(it.times)].sort(),
+        forName,
+        vital: it.vital,
+        by: state.doctor.name,
+        byClinic: id,
+        from: today,
+        until: addDays(today, body.days - 1),
+        sentAt: ctx.now(),
+      });
+    }
+    return { ok: true, added: body.items.length };
   });
 
   /** Patients on a home plan from this clinic: what they track, their latest readings, and doses taken this week. */

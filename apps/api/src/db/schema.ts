@@ -272,4 +272,58 @@ CREATE INDEX live_activity_tokens_user ON live_activity_tokens (user_id);
     name: 'visit_rating',
     sql: `ALTER TABLE visits ADD COLUMN rating SMALLINT CHECK (rating BETWEEN 1 AND 5);`,
   },
+  {
+    id: 7,
+    name: 'medicines_and_dose_logs',
+    // Medicines (and doctors' home-plan measurements) move out of the profile JSON into their own
+    // tables: one row per medicine, one row per dose taken or skipped, one row per alert sent.
+    sql: `
+CREATE TABLE medicines (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  for_name TEXT,
+  name TEXT NOT NULL,
+  dose TEXT NOT NULL DEFAULT '',
+  form TEXT NOT NULL DEFAULT 'tablet',
+  times JSONB NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT true,
+  vital TEXT,
+  by_name TEXT,
+  by_clinic TEXT,
+  from_day TEXT,
+  until_day TEXT,
+  sent_at BIGINT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX medicines_user ON medicines (user_id);
+CREATE INDEX medicines_clinic ON medicines (by_clinic);
+CREATE TABLE dose_logs (
+  medicine_id TEXT NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+  slot TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('taken', 'skipped')),
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (medicine_id, slot)
+);
+CREATE TABLE dose_alerts (
+  medicine_id TEXT NOT NULL REFERENCES medicines(id) ON DELETE CASCADE,
+  slot TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (medicine_id, slot)
+);
+INSERT INTO medicines (id, user_id, for_name, name, dose, times, active, vital, by_name, by_clinic, from_day, until_day, sent_at)
+  SELECT r->>'id', p.user_id, r->>'forName', coalesce(r->>'name', ''), coalesce(r->>'dose', ''), r->'times',
+    coalesce((r->>'active')::boolean, true), r->>'vital', r->>'by', r->>'byClinic', r->>'from', r->>'until', (r->>'sentAt')::bigint
+  FROM patient_profiles p, jsonb_array_elements(p.reminders) r
+  WHERE r->>'id' IS NOT NULL AND jsonb_typeof(r->'times') = 'array'
+  ON CONFLICT (id) DO NOTHING;
+INSERT INTO dose_logs (medicine_id, slot, status)
+  SELECT r->>'id', t, 'taken'
+  FROM patient_profiles p, jsonb_array_elements(p.reminders) r, jsonb_array_elements_text(coalesce(r->'taken', '[]'::jsonb)) t
+  WHERE EXISTS (SELECT 1 FROM medicines m WHERE m.id = r->>'id' AND m.user_id = p.user_id)
+  ON CONFLICT DO NOTHING;
+UPDATE patient_profiles SET reminders = '[]'::jsonb;
+`,
+  },
 ];

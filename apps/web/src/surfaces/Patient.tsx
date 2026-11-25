@@ -4,13 +4,14 @@ import {
   type ClinicState, type Entry, type Profile, type Reason, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
-import { LangSwitch, useT, type I18n } from '../lib/i18n';
+import { useT, type I18n } from '../lib/i18n';
+import { Globe } from 'lucide-react';
+import { VisitHistory } from '../ui/VisitHistory';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
-import { DoseRow, HealthScreen, SINCE, toggleTaken, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { DoseRow, HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { HealthScoreCard, TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
-import { scheduleReminders } from '../lib/reminders';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
 
 /**
@@ -342,7 +343,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           <div className="ap-k">{i.t(greetingKey())}</div>
           <strong className="ellipsis" style={{ display: 'block', fontSize: 18 }}>{me.name}</strong>
         </div>
-        <LangSwitch />
         <button className="icon-btn" style={{ position: 'relative' }} aria-label={i.t('tab.updates')} onClick={() => go('updates')}>
           <Icon name="bell" size={22} />
           {unread > 0 && <span className="bell-badge num">{unread}</span>}
@@ -413,8 +413,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           <div className="ap-card" style={{ padding: 6 }}>
             <DoseRow d={nextDose} fmt={fmt} onToggle={() => {
               if (nextDose.r.vital && nextDose.state !== 'taken') { go('health'); return; }
-              const list = toggleTaken(reminders, nextDose);
-              void save((m) => m.update({ reminders: list })).then((r) => { if (r.ok) void scheduleReminders(list, i.lang); });
+              void save((m) => m.medicine({ type: 'dose', id: nextDose.r.id, slot: nextDose.key, status: nextDose.state === 'taken' ? null : 'taken' }));
             }} />
             {doses.length > 1 && <div className="ap-k" style={{ padding: '4px 12px 8px' }}>{doses.filter((d) => d.state === 'taken').length}/{doses.length} · {hx('taken')}</div>}
           </div>
@@ -869,7 +868,6 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
             <div className="display ellipsis" style={{ fontSize: 23, fontWeight: 800 }}>{me.name}</div>
             <div className="num" dir="ltr" style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'start' }}>{me.phone}</div>
           </div>
-          <LangSwitch />
         </div>
         <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', marginTop: 16 }}>
           {[[i.t('prof.age'), age ? String(age) : '–'], [i.t('prof.blood.short'), me.bloodType ?? '–'], [i.t('prof.visits'), String(me.visits.length)]].map(([k, v], n) => (
@@ -953,19 +951,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
           )}
         </section>
 
-        <section className="card" style={{ padding: 16 }}>
-          <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.history')}</h2>
-          {me.visits.map((v) => (
-            <div key={v.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="stetho" size={18} color="var(--blue-text)" /></span>
-              <div className="grow" style={{ minWidth: 0 }}>
-                <strong style={{ fontSize: 14 }}>{v.forName.split(' ')[0]} · {v.doctor}</strong>
-                <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{i.reason(v.reason)} · <span className="num">{v.date}</span>{v.note ? ` · ${v.note}` : ''}</div>
-              </div>
-              {v.waitedMin !== undefined && <span className="pill pill-mint num">{i.t('prof.waited', { n: v.waitedMin })}</span>}
-            </div>
-          ))}
-        </section>
+        <VisitHistory visits={me.visits} papers={me.papers} reason={i.reason} />
 
         <section className="card" style={{ padding: 16 }}>
           <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.papers')}</h2>
@@ -980,10 +966,34 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
           ))}
           <p style={{ fontSize: 12.5, margin: '8px 0 0', color: 'var(--muted)' }}>{i.t('prof.papersHint')}</p>
         </section>
+        <SettingsSection />
         {account && <AccountSection account={account} />}
         <span style={{ height: 6 }} />
       </div>
     </div>
+  );
+};
+
+// ---------------------------------------------------------------- settings
+
+/** Settings: the only place to change the app's language (Arabic flips everything to right-to-left). */
+const SettingsSection = () => {
+  const i = useT();
+  return (
+    <section className="st" aria-labelledby="st-title">
+      <h2 id="st-title" className="vh-title">{i.t('st.title')}</h2>
+      <div className="st-list">
+        <div className="st-row">
+          <span className="st-ico"><Globe size={16} /></span>
+          <span className="st-label">{i.t('st.language')}</span>
+          <div className="st-langs" role="group" aria-label={i.t('st.language')}>
+            {(['en', 'ar', 'fr'] as const).map((l) => (
+              <button key={l} lang={l} aria-pressed={i.lang === l} className={i.lang === l ? 'on' : ''} onClick={() => i.setLang(l)}>{l === 'ar' ? 'ع' : l.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 };
 

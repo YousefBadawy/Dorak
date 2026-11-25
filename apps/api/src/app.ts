@@ -17,6 +17,7 @@ import { errorHandler, roleAt, userFromToken, type AppCtx } from './http';
 import { notifier } from './messaging/notify';
 import type { Push } from './messaging/push';
 import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
+import { doseAlerts } from './messaging/doseAlerts';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
 import { adminRoutes } from './routes/admin';
@@ -164,12 +165,15 @@ export const buildApp = async (deps: AppDeps) => {
   });
 
   /** Timed rules (30-minute check, "you're next") for every clinic's current evening. */
+  const alerts = doseAlerts({ repos: ctx.repos, whatsapp: deps.whatsapp, now, log });
   const tick = async () => {
     for (const c of await ctx.repos.clinics.list()) {
       const day = evenings.currentDay(c, now());
       if (!(await ctx.repos.evenings.get(c.clinic.id, day))) continue;
       await evenings.dispatch(c.clinic.id, day, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
     }
+    // medicine time: one WhatsApp alert per due dose
+    await alerts().catch((err: Error) => log(`[dose alerts] ${err.message}`));
   };
 
   return { app, io, ctx, tick };

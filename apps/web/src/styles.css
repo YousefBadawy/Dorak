@@ -2490,3 +2490,115 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .fx .hero-book::before, .fx .hero-book::after { display: none !important; }
 .fx .hero-book .hero-chip { background: rgba(255, 255, 255, 0.14) !important; color: #fff !important; border: 0 !important; box-shadow: none !important; }
 .fx .hero-book .hero-btn { background: #fff !important; color: #000 !important; border: 0 !important; box-shadow: none !important; }
+
+/* ================================================================ Medicines (src/ui/tabs/MedsTab.tsx, design DorakApp.jsx) */
+.md { display: flex; flex-direction: column; color: #000; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif; }
+[lang='ar'] .md, [dir='rtl'] .md { font-family: 'SF Arabic', 'Noto Sans Arabic', -apple-system, Inter, sans-serif; }
+.md button { font: inherit; color: inherit; cursor: pointer; }
+.md :focus-visible, .pm-sheet :focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.md-tnum { font-variant-numeric: tabular-nums; }
+.md-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 4px 12px; }
+.md-head h2 { margin: 0; font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -0.035em; }
+[lang='ar'] .md-head h2 { letter-spacing: 0; }
+.md-add { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 999px; background: #000; color: #fff !important; }
+.md-week { display: flex; justify-content: space-between; padding: 12px; border-radius: 22px; background: #fff; }
+.md-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; }
+.md-day span { font-size: 11px; font-weight: 600; color: #8E8E93; }
+.md-day.today { background: #000; }
+.md-day.today span { color: rgba(255, 255, 255, 0.7); }
+.md-count { margin: 8px 4px 0; font-size: 13px; color: #8E8E93; }
+.md-group { margin: 28px 4px 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.md-list { overflow: hidden; border-radius: 22px; background: #fff; }
+.md-row { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.md-row + .md-row { border-top: 1px solid #F0F0F2; }
+.md-row-main { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; text-align: start; }
+.md-row-text { display: flex; flex-direction: column; min-width: 0; }
+.md-row-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; }
+.md-row-text b.done { color: #AEAEB2; }
+.md-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #8E8E93; }
+.md-skip { flex: none; height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: #8E8E93 !important; font-size: 13px; font-weight: 600; }
+.md-take { position: relative; flex: none; display: flex; align-items: center; justify-content: center; min-width: 76px; height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: #F2F2F7; font-size: 14px; font-weight: 600; transition: background-color 200ms; }
+.md-take.on { background: #34C759; color: #fff !important; }
+.md-take-in { display: inline-flex; align-items: center; gap: 4px; }
+.md-take-ring { position: absolute; inset: 0; border: 2px solid #34C759; border-radius: 999px; pointer-events: none; }
+.md-note { display: flex; align-items: flex-start; gap: 12px; margin-top: 24px; padding: 16px; border-radius: 22px; background: #fff; font-size: 14px; line-height: 1.4; color: #6B6B6B; }
+.md-note svg { flex: none; margin-top: 2px; color: #000; }
+
+/* sheets (src/ui/primitives.tsx) */
+.pm-scrim { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0.3); }
+.pm-sheet { width: 100%; max-width: 430px; max-height: 88vh; overflow-y: auto; padding: 0 16px calc(var(--sab) + 32px); border-radius: 28px 28px 0 0; background: #F2F2F7; color: #000; outline: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, system-ui, sans-serif; }
+[dir='rtl'] .pm-sheet { font-family: 'SF Arabic', 'Noto Sans Arabic', -apple-system, Inter, sans-serif; }
+.pm-sheet button { font: inherit; color: inherit; cursor: pointer; }
+.pm-sheet-head { position: sticky; top: 0; z-index: 1; padding: 10px 0 8px; background: #F2F2F7; }
+.pm-grabber { width: 36px; height: 5px; margin: 0 auto; border-radius: 999px; background: #C7C7CC; }
+.pm-sheet-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 0 4px; }
+.pm-sheet-bar h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.pm-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: #E5E5EA; }
+.pm-pill { display: grid; flex: none; place-items: center; border-radius: 999px; background: #F2F2F7; }
+
+/* the medicine sheet */
+.md-label { display: block; margin: 16px 4px 6px; font-size: 13px; color: #8E8E93; }
+.md-input { width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: #fff; color: #000; font: inherit; font-size: 16px; outline: none; }
+.md-input:focus { box-shadow: 0 0 0 2px #0A84FF; }
+.md-forms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.md-forms button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border: 0; border-radius: 16px; background: #fff; font-size: 13px; font-weight: 600; }
+.md-forms button.on { background: #000; color: #fff !important; }
+.md-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.md-chips button { height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #fff; font-size: 14px; font-weight: 600; }
+.md-chips button.on { background: #000; color: #fff !important; }
+.md-custom { display: flex; gap: 8px; margin-top: 8px; }
+.md-custom .md-input { flex: 1; }
+.md-chip-add { flex: none; height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: #E5E5EA; font-weight: 600; }
+.md-chip-add:disabled { opacity: 0.4; }
+.md-plan { margin: 8px 4px 0; font-size: 14px; color: #6B6B6B; }
+.md-save { width: 100%; height: 56px; margin-top: 24px; border: 0; border-radius: 16px; background: #000; color: #fff !important; font-size: 17px; font-weight: 600; }
+.md-save:disabled { opacity: 0.35; }
+.md-secondary { width: 100%; height: 52px; margin-top: 8px; border: 0; border-radius: 16px; background: #fff; font-size: 16px; font-weight: 600; }
+.md-secondary.danger { color: #FF3B30 !important; }
+
+/* visit history and settings on Profile (DorakApp.jsx) */
+.vh-title { margin: 8px 4px 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+[lang='ar'] .vh-title { letter-spacing: 0; }
+.vh-empty { margin: 0 4px; font-size: 14px; color: #8E8E93; }
+.vh-list, .st-list { overflow: hidden; border-radius: 22px; background: #fff; }
+.vh-item + .vh-item { border-top: 1px solid #F0F0F2; }
+.vh-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.vh-date { display: flex; flex: none; flex-direction: column; align-items: center; width: 48px; }
+.vh-date small { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #FF3B30; }
+.vh-date b { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.vh-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.vh-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; }
+.vh-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #8E8E93; }
+.vh-chev { display: inline-flex; color: #C7C7CC; }
+.vh-more { overflow: hidden; padding: 0 16px; }
+.vh-stats { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; border-radius: 16px; background: #F2F2F7; }
+.vh-stats > div { display: flex; flex-direction: column; padding: 0 16px; }
+.vh-stats > div + div { border-inline-start: 1px solid #E5E5EA; }
+.vh-stats small { font-size: 12px; color: #8E8E93; }
+.vh-stats b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vh-line { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 14px; color: #6B6B6B; }
+.vh-papers { display: grid; gap: 8px; margin-top: 12px; }
+.vh-paper { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #F0F0F2; border-radius: 16px; }
+.vh-paper-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: #000; color: #fff; }
+.vh-paper-t { flex: 1; font-size: 15px; font-weight: 500; }
+.vh-paper small { font-size: 12px; color: #8E8E93; }
+.vh-more > :last-child { margin-bottom: 16px; }
+.st-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; }
+.st-ico { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 7px; background: #000; color: #fff; }
+.st-label { flex: 1; font-size: 16px; }
+.st-langs { display: flex; padding: 2px; border-radius: 999px; background: #F2F2F7; }
+.st-langs button { width: 40px; height: 32px; border: 0; border-radius: 999px; background: none; color: #6B6B6B; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.st-langs button.on { background: #000; color: #fff; }
+
+/* the logo sits in the middle at the top of every screen */
+.pt-brand { justify-content: center; }
+.q-brand { inset-inline-start: auto; left: 50%; transform: translateX(-50%); }
+.q-ended-logo { inset-inline-start: auto; left: 50%; transform: translateX(-50%); }
+.q-after > .drk-logo { display: flex; width: fit-content; margin-inline: auto; }
+.wl-top, .wl-signin-top { position: relative; min-height: 36px; }
+.wl-top > .wl-mark, .wl-signin-top > .drk-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.wl-top { justify-content: flex-end; }
+.bk > .col > .drk-logo:first-child, .q-live-col > .drk-logo { align-self: center; }
+.lt-hero header.row { position: relative; justify-content: flex-end; }
+.lt-hero header.row > .drk-logo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }

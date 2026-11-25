@@ -56,9 +56,18 @@ export const useNow = (everyMs = 10_000): number => {
  * The signed-in patient's own profile and how to change it. In the offline demo it is a patient
  * in the clinic state changed by engine commands; with a server it comes from /api/me.
  */
+/** One change to the patient's medicines: add, edit, remove, or log a dose (null status undoes it). */
+export type MedOp =
+  | { type: 'add'; med: { name: string; dose: string; form: string; times: string[]; forName?: string; active: boolean } }
+  | { type: 'edit'; id: string; patch: Partial<{ name: string; dose: string; form: string; times: string[]; forName: string; active: boolean }> }
+  | { type: 'remove'; id: string }
+  | { type: 'dose'; id: string; slot: string; status: 'taken' | 'skipped' | null };
+
 export interface MeApi {
   me: Profile | null;
-  update: (patch: Partial<Omit<Profile, 'id' | 'phone' | 'family' | 'papers' | 'visits'>>) => Promise<SendResult>;
+  update: (patch: Partial<Omit<Profile, 'id' | 'phone' | 'family' | 'papers' | 'visits' | 'reminders'>>) => Promise<SendResult>;
+  /** Medicines and dose logs (their own server tables); reschedules the phone's dose alerts. */
+  medicine: (op: MedOp) => Promise<SendResult>;
   addFamily: (member: Omit<FamilyMember, 'id'>) => Promise<SendResult>;
   /** Account screens (sign out, delete) exist only with a server. */
   account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult> };

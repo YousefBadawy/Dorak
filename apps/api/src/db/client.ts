@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { MIGRATIONS } from './schema';
 
 /**
@@ -78,9 +78,39 @@ const rescueDevFolder = (dir: string) => {
   console.warn(`[db] ${dir} could not be opened (left half-written by a hard restart); moved it to ${aside} and started a fresh dev database`);
 };
 
+const alive = (pid: number) => {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
+};
+
+/**
+ * Dev only: one process at a time opens the PGlite folder. On Windows `tsx watch` starts the new API before
+ * the old one has exited; two PGlite instances on one folder is what damages it. The new process waits
+ * (up to 20 s) for the old one to let go. The lock is `<dir>.lock` holding the owner's pid.
+ */
+const lockDevFolder = async (dir: string) => {
+  const file = `${dir}.lock`;
+  for (let n = 0; n < 100; n++) {
+    try {
+      writeFileSync(file, String(process.pid), { flag: 'wx' });
+      break;
+    } catch {
+      const owner = Number(readFileSync(file, 'utf8').trim());
+      if (!owner || owner === process.pid || !alive(owner)) { rmSync(file, { force: true }); continue; } // left by a dead process
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  const release = () => {
+    try { if (Number(readFileSync(file, 'utf8').trim()) === process.pid) rmSync(file, { force: true }); } catch { /* already gone */ }
+  };
+  process.once('exit', release);
+  return release;
+};
+
 const openPglite = async (dir?: string): Promise<Db> => {
   const { PGlite } = await import('@electric-sql/pglite');
+  let release = () => {};
   if (dir) {
+    if (process.env.NODE_ENV !== 'production') release = await lockDevFolder(dir);
     rescueDevFolder(dir);
     mkdirSync(dir, { recursive: true });
   }
@@ -103,7 +133,7 @@ const openPglite = async (dir?: string): Promise<Db> => {
     chain = run.catch(() => {});
     return run;
   };
-  return wrap(typed(lite as unknown as Queryable), 'pglite', tx, () => lite.close());
+  return wrap(typed(lite as unknown as Queryable), 'pglite', tx, async () => { await lite.close(); release(); });
 };
 
 /** DATABASE_URL=postgres://… for production; otherwise PGlite in PGLITE_DIR (or memory when empty). */

@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import type {
-  ClinicConfig, ClinicState, Entry, FamilyMember, Paper, Profile, Reason, Session, VisitRecord,
+  ClinicConfig, ClinicState, Entry, FamilyMember, MedReminder, Paper, Profile, Reason, Session, VisitRecord,
 } from '@dorak/core';
 import type { Db } from './client';
 
@@ -63,6 +64,7 @@ const users = (db: Db) => ({
     await db.query('DELETE FROM papers WHERE user_id = $1', [id]);
     await db.query('DELETE FROM visits WHERE user_id = $1', [id]);
     await db.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM medicines WHERE user_id = $1', [id]);
     await db.query('DELETE FROM live_activity_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM staff WHERE user_id = $1', [id]);
@@ -94,7 +96,117 @@ const toVisit = (r: VisitRow): VisitRecord => ({
 });
 
 export type ProfilePatch = Partial<Pick<Profile,
-  'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact' | 'vitals' | 'reminders'>>;
+  'name' | 'birthYear' | 'sex' | 'bloodType' | 'allergies' | 'conditions' | 'medications' | 'emergencyContact' | 'vitals'>>;
+
+// ---------------------------------------------------------------- medicines and dose logs
+
+interface MedRow {
+  id: string; user_id: string; for_name: string | null; name: string; dose: string; form: string; times: string[]; active: boolean;
+  vital: MedReminder['vital'] | null; by_name: string | null; by_clinic: string | null; from_day: string | null; until_day: string | null; sent_at: number | string | null;
+}
+const MED_COLS = ['id', 'user_id', 'for_name', 'name', 'dose', 'form', 'times', 'active', 'vital', 'by_name', 'by_clinic', 'from_day', 'until_day', 'sent_at'];
+const medCols = (alias = '') => MED_COLS.map((c) => alias + c).join(', ');
+/** Logs newer than this many days come back with each medicine (the week view and today's doses need 7). */
+const LOG_DAYS = 14;
+
+const toMeds = async (db: Db, rows: MedRow[]): Promise<MedReminder[]> => {
+  if (!rows.length) return [];
+  const logs = await db.query<{ medicine_id: string; slot: string; status: 'taken' | 'skipped' }>(
+    `SELECT medicine_id, slot, status FROM dose_logs WHERE medicine_id = ANY($1) AND at > now() - interval '${LOG_DAYS} days' ORDER BY slot`,
+    [rows.map((r) => r.id)],
+  );
+  return rows.map((r) => {
+    const mine = logs.filter((l) => l.medicine_id === r.id);
+    return {
+      id: r.id, name: r.name, dose: r.dose, form: r.form, times: r.times, active: r.active,
+      taken: mine.filter((l) => l.status === 'taken').map((l) => l.slot),
+      skipped: mine.filter((l) => l.status === 'skipped').map((l) => l.slot),
+      ...(r.for_name ? { forName: r.for_name } : {}),
+      ...(r.vital ? { vital: r.vital } : {}),
+      ...(r.by_name ? { by: r.by_name } : {}),
+      ...(r.by_clinic ? { byClinic: r.by_clinic } : {}),
+      ...(r.from_day ? { from: r.from_day } : {}),
+      ...(r.until_day ? { until: r.until_day } : {}),
+      ...(r.sent_at !== null ? { sentAt: Number(r.sent_at) } : {}),
+    };
+  });
+};
+
+export type NewMedicine = Pick<MedReminder, 'name' | 'dose' | 'times'> & Partial<Pick<MedReminder, 'forName' | 'form' | 'vital' | 'active' | 'by' | 'byClinic' | 'from' | 'until' | 'sentAt'>>;
+
+const medicines = (db: Db) => ({
+  list: async (userId: string) =>
+    toMeds(db, await db.query<MedRow>(`SELECT ${medCols()} FROM medicines WHERE user_id = $1 ORDER BY created_at`, [userId])),
+  create: async (userId: string, m: NewMedicine) => {
+    const id = `md${randomBytes(8).toString('hex')}`;
+    await db.query(
+      `INSERT INTO medicines (${medCols()})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [id, userId, m.forName ?? null, m.name, m.dose, m.form ?? 'tablet', json(m.times), m.active ?? true, m.vital ?? null,
+        m.by ?? null, m.byClinic ?? null, m.from ?? null, m.until ?? null, m.sentAt ?? null],
+    );
+    return id;
+  },
+  /** The patient's own edit. A doctor's home-plan item keeps its plan fields; only its times and on/off change. */
+  update: async (userId: string, id: string, p: Partial<Pick<MedReminder, 'name' | 'dose' | 'form' | 'times' | 'forName' | 'active'>>) => {
+    const row = await db.one<MedRow>(`SELECT ${medCols()} FROM medicines WHERE id = $1 AND user_id = $2`, [id, userId]);
+    if (!row) return false;
+    const plan = !!row.by_clinic;
+    const cols: [string, unknown][] = [];
+    if (p.times) cols.push(['times', json(p.times)]);
+    if (p.active !== undefined) cols.push(['active', p.active]);
+    if (!plan) {
+      if (p.name !== undefined) cols.push(['name', p.name]);
+      if (p.dose !== undefined) cols.push(['dose', p.dose]);
+      if (p.form !== undefined) cols.push(['form', p.form]);
+      if ('forName' in p) cols.push(['for_name', p.forName ?? null]);
+    }
+    if (cols.length) {
+      const set = cols.map(([c], i) => `${c} = $${i + 3}`).join(', ');
+      await db.query(`UPDATE medicines SET ${set}, updated_at = now() WHERE id = $1 AND user_id = $2`, [id, userId, ...cols.map(([, v]) => v)]);
+    }
+    return true;
+  },
+  remove: async (userId: string, id: string) =>
+    (await db.query<{ id: string }>('DELETE FROM medicines WHERE id = $1 AND user_id = $2 RETURNING id', [id, userId])).length > 0,
+  /** Mark one dose taken or skipped (null undoes it). Only the owner's medicines. */
+  log: async (userId: string, id: string, slot: string, status: 'taken' | 'skipped' | null) => {
+    const own = await db.one<{ id: string }>('SELECT id FROM medicines WHERE id = $1 AND user_id = $2', [id, userId]);
+    if (!own) return false;
+    if (status === null) await db.query('DELETE FROM dose_logs WHERE medicine_id = $1 AND slot = $2', [id, slot]);
+    else await db.query(
+      `INSERT INTO dose_logs (medicine_id, slot, status) VALUES ($1, $2, $3)
+       ON CONFLICT (medicine_id, slot) DO UPDATE SET status = EXCLUDED.status, at = now()`, [id, slot, status]);
+    return true;
+  },
+  /** Patients with at least one home-plan item from this clinic, with that clinic's items. */
+  fromClinic: async (clinicId: string) => {
+    const rows = await db.query<MedRow & { patient_name: string; vitals: Profile['vitals'] | null }>(
+      `SELECT ${medCols('m.')}, u.name AS patient_name, p.vitals
+       FROM medicines m JOIN users u ON u.id = m.user_id LEFT JOIN patient_profiles p ON p.user_id = m.user_id
+       WHERE m.by_clinic = $1 AND u.deleted_at IS NULL ORDER BY m.created_at LIMIT 500`, [clinicId]);
+    const meds = await toMeds(db, rows);
+    const byUser = new Map<string, { id: string; name: string; vitals: Profile['vitals'] | null; reminders: MedReminder[] }>();
+    rows.forEach((r, n) => {
+      const u = byUser.get(r.user_id) ?? { id: r.user_id, name: r.patient_name, vitals: r.vitals, reminders: [] };
+      u.reminders.push(meds[n]!);
+      byUser.set(r.user_id, u);
+    });
+    return [...byUser.values()];
+  },
+  /** Active medicines of everyone with a phone number, for dose alerts. */
+  forAlerts: async () => {
+    const rows = await db.query<MedRow & { phone: string; patient_name: string }>(
+      `SELECT ${medCols('m.')}, u.phone, u.name AS patient_name
+       FROM medicines m JOIN users u ON u.id = m.user_id WHERE m.active AND u.deleted_at IS NULL AND u.phone IS NOT NULL`);
+    const meds = await toMeds(db, rows);
+    return rows.map((r, n) => ({ userId: r.user_id, phone: r.phone, name: r.patient_name, med: meds[n]! }));
+  },
+  /** Claim the alert for one dose; false when it was already sent, so it never goes twice. */
+  claimAlert: async (id: string, slot: string, channel: string) =>
+    (await db.query<{ slot: string }>(
+      'INSERT INTO dose_alerts (medicine_id, slot, channel) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING slot', [id, slot, channel])).length > 0,
+});
 
 const profiles = (db: Db) => ({
   /** The whole profile in the engine's shape (id = user id). */
@@ -106,13 +218,14 @@ const profiles = (db: Db) => ({
       [userId],
     );
     if (!r) return undefined;
-    const [family, papers, visits] = await Promise.all([
+    const [family, papers, visits, reminders] = await Promise.all([
       db.query<FamilyRow>('SELECT id, name, relation, birth_year, allergies, conditions FROM family_members WHERE user_id = $1 ORDER BY created_at', [userId]),
       db.query<PaperRow>('SELECT id, kind, title, date, for_name FROM papers WHERE user_id = $1 ORDER BY date DESC, created_at DESC', [userId]),
       db.query<VisitRow>(
         'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',
         [userId, visitLimit],
       ),
+      medicines(db).list(userId),
     ]);
     return {
       id: r.id,
@@ -126,19 +239,14 @@ const profiles = (db: Db) => ({
       medications: r.medications ?? [],
       emergencyContact: opt(r.emergency_contact),
       vitals: r.vitals ?? [],
-      reminders: r.reminders ?? [],
+      reminders,
       family: family.map(toFamily),
       papers: papers.map(toPaper),
       visits: visits.map(toVisit),
     };
   },
   /** Patients with at least one home-plan item from this clinic (for the doctor's follow-up list). */
-  withPlansFrom: async (clinicId: string) =>
-    db.query<{ id: string; name: string; vitals: Profile['vitals'] | null; reminders: Profile['reminders'] | null }>(
-      `SELECT u.id, u.name, p.vitals, p.reminders FROM patient_profiles p JOIN users u ON u.id = p.user_id
-       WHERE u.deleted_at IS NULL AND p.reminders @> $1::jsonb ORDER BY p.updated_at DESC LIMIT 200`,
-      [json([{ byClinic: clinicId }])],
-    ),
+  withPlansFrom: (clinicId: string) => medicines(db).fromClinic(clinicId),
   /** Update only the fields present in the patch; `null`-ish clears optional ones. */
   patch: async (userId: string, p: ProfilePatch) => {
     if (p.name !== undefined) await db.query('UPDATE users SET name = $2 WHERE id = $1', [userId, p.name.trim().slice(0, 80)]);
@@ -152,7 +260,6 @@ const profiles = (db: Db) => ({
     if ('medications' in p) cols.push(['medications', json(p.medications ?? [])]);
     if ('emergencyContact' in p) cols.push(['emergency_contact', p.emergencyContact ?? null]);
     if ('vitals' in p) cols.push(['vitals', json(p.vitals ?? [])]);
-    if ('reminders' in p) cols.push(['reminders', json(p.reminders ?? [])]);
     if (!cols.length) return;
     const set = cols.map(([c], i) => `${c} = $${i + 2}`).join(', ');
     await db.query(`UPDATE patient_profiles SET ${set}, updated_at = now() WHERE user_id = $1`, [userId, ...cols.map(([, v]) => v)]);
@@ -530,6 +637,7 @@ export const makeRepos = (db: Db) => ({
   auth: auth(db),
   push: push(db),
   live: live(db),
+  medicines: medicines(db),
   consents: consents(db),
   logs: logs(db),
   webhooks: webhooks(db),

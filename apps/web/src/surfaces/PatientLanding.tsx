@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { defaultSettings, rangesFor, SPECIALTIES, specialtyOf } from '@dorak/core';
 import { api, type Booking, type Me, type PublicClinic } from '../lib/api';
 import { errorText } from '../lib/hooks';
-import { LangSwitch, useT, type I18n } from '../lib/i18n';
+import { useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
 
@@ -106,7 +106,6 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           <Logo />
           <div className="row" style={{ gap: 8 }}>
             {onSwitch && <button className="dk-langbtn" onClick={onSwitch}>{i.t('common.switch')}</button>}
-            <LangSwitch />
           </div>
         </header>
 

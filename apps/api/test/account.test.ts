@@ -38,17 +38,44 @@ describe('profile', () => {
 });
 
 describe('health: vitals, medicine reminders and video visits', () => {
-  it('saves readings and reminders on the profile, with validation', async () => {
+  it('saves readings on the profile, with validation', async () => {
     const p = await t.login('+201008880010', 'Vital Signs');
     const tok = p.accessToken;
     const vitals = [{ id: 'v1', kind: 'bp', value: 128, value2: 84, at: Date.now() }];
-    const reminders = [{ id: 'm1', name: 'Metformin', dose: '500 mg', times: ['08:00', '20:00'], taken: ['2026-11-22T08:00'], active: true }];
-    const r = await t.call('PATCH', '/api/me', { vitals, reminders }, tok);
+    const r = await t.call('PATCH', '/api/me', { vitals }, tok);
     expect(r.status).toBe(200);
-    expect(r.body.profile).toMatchObject({ vitals, reminders });
-    expect((await t.call('GET', '/api/me', undefined, tok)).body.profile.reminders[0].times).toEqual(['08:00', '20:00']);
+    expect(r.body.profile).toMatchObject({ vitals });
     expect((await t.call('PATCH', '/api/me', { vitals: [{ id: 'v2', kind: 'mood', value: 1, at: 0 }] }, tok)).status).toBe(400);
-    expect((await t.call('PATCH', '/api/me', { reminders: [{ ...reminders[0], times: ['25:00'] }] }, tok)).status).toBe(400);
+    expect((await t.call('PATCH', '/api/me', { reminders: [] }, tok)).status).toBe(400); // medicines have their own endpoints now
+  });
+
+  it('adds, edits, logs and removes medicines; nobody else can touch them', async () => {
+    const p = await t.login('+201008880012', 'Med Owner');
+    const other = await t.login('+201008880013', 'Someone Else');
+    const tok = p.accessToken;
+    const base = { name: 'Metformin', dose: '500 mg', form: 'tablet', times: ['20:00', '08:00', '08:00'], active: true };
+    expect((await t.call('POST', '/api/me/medicines', { ...base, times: ['25:00'] }, tok)).status).toBe(400);
+    expect((await t.call('POST', '/api/me/medicines', { ...base, form: 'potion' }, tok)).status).toBe(400);
+    const made = (await t.call('POST', '/api/me/medicines', base, tok)).body.profile.reminders;
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ name: 'Metformin', form: 'tablet', times: ['08:00', '20:00'], taken: [], skipped: [] }); // sorted, no repeats
+    const id = made[0].id;
+
+    // dose logging: taken, then changed to skipped, then undone
+    const slot = '2026-11-22T08:00';
+    expect((await t.call('PUT', `/api/me/medicines/${id}/doses/${slot}`, { status: 'taken' }, tok)).body.profile.reminders[0].taken).toEqual([slot]);
+    const skipped = (await t.call('PUT', `/api/me/medicines/${id}/doses/${slot}`, { status: 'skipped' }, tok)).body.profile.reminders[0];
+    expect(skipped).toMatchObject({ taken: [], skipped: [slot] });
+    expect((await t.call('DELETE', `/api/me/medicines/${id}/doses/${slot}`, undefined, tok)).body.profile.reminders[0].skipped).toEqual([]);
+    expect((await t.call('PUT', `/api/me/medicines/${id}/doses/2026-11-22T8:00`, { status: 'taken' }, tok)).status).toBe(400);
+
+    // edit, and the owner check
+    const edited = (await t.call('PATCH', `/api/me/medicines/${id}`, { dose: '1000 mg', forName: 'Samia' }, tok)).body.profile.reminders[0];
+    expect(edited).toMatchObject({ dose: '1000 mg', forName: 'Samia' });
+    expect((await t.call('PATCH', `/api/me/medicines/${id}`, { dose: 'x' }, other.accessToken)).status).toBe(404);
+    expect((await t.call('PUT', `/api/me/medicines/${id}/doses/${slot}`, { status: 'taken' }, other.accessToken)).status).toBe(404);
+    expect((await t.call('DELETE', `/api/me/medicines/${id}`, undefined, other.accessToken)).status).toBe(404);
+    expect((await t.call('DELETE', `/api/me/medicines/${id}`, undefined, tok)).body.profile.reminders).toEqual([]);
   });
 
   it('books a video visit from the app', async () => {
@@ -78,12 +105,14 @@ describe('home plans from the doctor', () => {
     expect(me.reminders[0]).toMatchObject({ vital: 'bp', byClinic: 'c-test', times: ['08:00'] });
     expect(me.reminders[1]).toMatchObject({ name: 'Amlodipine', byClinic: 'c-test' });
 
-    // the patient ticks a dose (allowed) and tries to plant a fake plan item (stripped)
-    const ticked = me.reminders.map((r: any, n: number) => (n === 1 ? { ...r, taken: [`${r.from}T08:00`] } : r));
-    const fake = { id: 'fake1', name: 'Fake', dose: '', times: ['09:00'], taken: [], active: true, by: 'Dr. Nobody', byClinic: 'c-other' };
-    const after = (await t.call('PATCH', '/api/me', { reminders: [...ticked, fake] }, p.accessToken)).body.profile.reminders;
-    expect(after[1].byClinic).toBe('c-test');
-    expect(after[2].byClinic).toBeUndefined();
+    // the patient ticks a dose (allowed), can't rename a doctor's item, and can't plant a fake plan item
+    const amlo = me.reminders[1];
+    const ticked = (await t.call('PUT', `/api/me/medicines/${amlo.id}/doses/${amlo.from}T08:00`, { status: 'taken' }, p.accessToken)).body.profile.reminders[1];
+    expect(ticked.taken).toEqual([`${amlo.from}T08:00`]);
+    const renamed = (await t.call('PATCH', `/api/me/medicines/${amlo.id}`, { name: 'Something else', times: ['09:00'] }, p.accessToken)).body.profile.reminders[1];
+    expect(renamed).toMatchObject({ name: 'Amlodipine', times: ['09:00'], byClinic: 'c-test' });
+    const fake = { name: 'Fake', dose: '', form: 'tablet', times: ['09:00'], active: true, byClinic: 'c-other' };
+    expect((await t.call('POST', '/api/me/medicines', fake, p.accessToken)).status).toBe(400);
 
     const fu = await t.call('GET', '/api/clinics/c-test/followups', undefined, doc.accessToken);
     const mine = fu.body.patients.find((x: any) => x.name === 'Plan Patient');

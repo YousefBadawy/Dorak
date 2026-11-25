@@ -92,6 +92,10 @@ export interface MedReminder {
   forName?: string;
   /** Doses marked taken, as "YYYY-MM-DDTHH:MM" keys (latest 60). */
   taken: string[];
+  /** Doses the patient chose to skip, same keys. */
+  skipped?: string[];
+  /** tablet, capsule, inhaler, liquid, injection or drops (see MED_FORMS). */
+  form?: string;
   active: boolean;
   /** A daily measurement to log instead of a medicine (e.g. blood pressure every morning). */
   vital?: VitalKind;

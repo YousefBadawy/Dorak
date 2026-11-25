@@ -41,7 +41,6 @@ type Screen = 'welcome' | 'onboard' | 'staff' | 'phone';
  * phone + code; clinic staff pick doctor or secretary, then phone + code. Creates the account on first sign-in.
  */
 export const Login = () => {
-  const i = useT();
   const { reload } = useSession();
   const [screen, setScreen] = useState<Screen>('welcome');
   const [role, setRoleState] = useState<RolePick | null>(() => {

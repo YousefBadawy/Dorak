@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { Entry, MedReminder, Profile, Reason, VitalKind, VitalReading } from '@dorak/core';
+import type { Entry, MedReminder, Profile, VitalKind, VitalReading } from '@dorak/core';
 import type { MeApi } from '../lib/hooks';
+import { MedsTab } from '../ui/tabs/MedsTab';
 import { useT, type I18n } from '../lib/i18n';
-import { remindersSupported, scheduleReminders } from '../lib/reminders';
 import { Icon, type IconName } from '../lib/ui';
 import { Segmented } from '../lib/viz';
 import { HeartLine } from '../lib/ui';
@@ -160,7 +160,6 @@ const VitalForm = ({ kind, people, initial, onSave, onCancel }: { kind: VitalKin
 
 // ---------------------------------------------------------------- medicines
 
-const SLOTS: [HKey, string, IconName][] = [['morning', '08:00', 'sunrise'], ['noon', '14:00', 'sun'], ['evening', '20:00', 'moon'], ['night', '23:00', 'moon']];
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const minutesOf = (t: string) => { const [h = 0, m = 0] = t.split(':').map(Number); return h * 60 + m; };
 
@@ -177,9 +176,6 @@ export const todaysDoses = (list: MedReminder[] = [], now = new Date()): Dose[] 
   })).sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
 };
 
-/** Mark one dose taken (or undo it); keeps the newest 60 marks. */
-export const toggleTaken = (list: MedReminder[], d: Dose): MedReminder[] =>
-  list.map((r) => (r.id !== d.r.id ? r : { ...r, taken: r.taken.includes(d.key) ? r.taken.filter((k) => k !== d.key) : [...r.taken, d.key].slice(-60) }));
 
 export const DoseRow = ({ d, onToggle, fmt }: { d: Dose; onToggle: () => void; fmt: (t: string) => string }) => {
   const hx = useHx();
@@ -203,52 +199,6 @@ export const DoseRow = ({ d, onToggle, fmt }: { d: Dose; onToggle: () => void; f
   );
 };
 
-const MedForm = ({ people, onSave, onCancel }: { people: string[]; onSave: (r: MedReminder) => void; onCancel: () => void }) => {
-  const hx = useHx();
-  const [name, setName] = useState('');
-  const [dose, setDose] = useState('');
-  const [times, setTimes] = useState<string[]>(['08:00']);
-  const [custom, setCustom] = useState('');
-  const [who, setWho] = useState(people[0] ?? '');
-  const toggle = (t: string) => setTimes((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t].sort()));
-  return (
-    <form className="ap-card col rise" style={{ gap: 12 }} onSubmit={(e) => {
-      e.preventDefault();
-      if (!name.trim() || !times.length) return;
-      onSave({ id: newId(), name: name.trim(), dose: dose.trim(), times, forName: who === people[0] ? undefined : who, taken: [], active: true });
-    }}>
-      <label className="field"><span>{hx('medName')}</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={hx('medPh')} dir="auto" autoFocus maxLength={80} /></label>
-      <label className="field"><span>{hx('dose')}</span><input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder={hx('dosePh')} dir="auto" maxLength={60} /></label>
-      <div className="col" style={{ gap: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>{hx('times')}</span>
-        <div className="seg">
-          {SLOTS.map(([k, t, icon]) => (
-            <button type="button" key={t} aria-pressed={times.includes(t)} onClick={() => toggle(t)}>
-              <span className="row" style={{ gap: 6 }}><Icon name={icon} size={16} weight="fill" />{hx(k)} <span className="num" style={{ opacity: 0.8 }}>{t}</span></span>
-            </button>
-          ))}
-          {times.filter((t) => !SLOTS.some(([, s]) => s === t)).map((t) => (
-            <button type="button" key={t} aria-pressed onClick={() => toggle(t)}><span className="num">{t}</span> <Icon name="x" size={14} /></button>
-          ))}
-        </div>
-        <div className="row" style={{ gap: 8 }}>
-          <input className="input num" type="time" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label={hx('times')} style={{ maxWidth: 150 }} />
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!custom || times.includes(custom)} onClick={() => { toggle(custom); setCustom(''); }}><Icon name="plus" size={15} /></button>
-        </div>
-      </div>
-      {people.length > 1 && (
-        <div className="seg" role="group" aria-label={hx('for')}>
-          {people.map((p, n) => <button type="button" key={p} aria-pressed={who === p} onClick={() => setWho(p)}>{n === 0 ? hx('me') : p.split(' ')[0]}</button>)}
-        </div>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>{hx('cancel')}</button>
-        <button type="submit" className="btn btn-primary" disabled={!name.trim() || !times.length}>{hx('save')}</button>
-      </div>
-    </form>
-  );
-};
-
 /** "08:00" in the reader's clock style. */
 export const useTimeFmt = () => {
   const i = useT();
@@ -266,18 +216,10 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   const hx = useHx();
   const fmt = useTimeFmt();
   const [adding, setAdding] = useState<VitalKind | null>(null);
-  const [addingMed, setAddingMed] = useState(false);
-  const [forDose, setForDose] = useState<Dose | null>(null);
+  const [forDose, setForDose] = useState<{ id: string; slot: string; forName?: string } | null>(null);
   const [view, setView] = useState<'live' | 'trends'>('live');
   const people = [me.name, ...me.family.map((f) => f.name)];
   const vitals = me.vitals ?? [];
-  const reminders = me.reminders ?? [];
-  const doses = todaysDoses(reminders);
-  const saveReminders = async (next: MedReminder[], ok?: string) => {
-    const r = await save((m) => m.update({ reminders: next }), ok);
-    if (r.ok) void scheduleReminders(next, i.lang);
-    return r;
-  };
 
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
@@ -287,55 +229,22 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
       </header>
       <Segmented label={hx('tab')} value={view} onChange={setView} options={[['live', hx('live')], ['trends', hx('trends')]]} />
       {view === 'trends' ? <TrendsView me={me} /> : (<>
-      <HealthStage vitals={vitals} onLog={(k) => { setAdding(k); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); }} />
       <InsightsCard me={me} />
 
-      <section className="col" style={{ gap: 10 }} id="meds">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{hx('today')}</h2>
-          {!addingMed && <button className="btn btn-ghost btn-sm" onClick={() => setAddingMed(true)}><Icon name="plus" size={15} weight="bold" />{hx('addMed')}</button>}
-        </div>
-        {addingMed && <MedForm people={people} onCancel={() => setAddingMed(false)} onSave={async (r) => { const res = await saveReminders([...reminders, r], hx('saved')); if (res.ok) setAddingMed(false); }} />}
-        {doses.length > 0 ? (
-          <div className="ap-card" style={{ padding: 6 }}>
-            {doses.map((d) => <DoseRow key={d.key + d.r.id} d={d} fmt={fmt} onToggle={() => {
-              if (d.r.vital && d.state !== 'taken') { setForDose(d); setAdding(d.r.vital); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); return; }
-              void saveReminders(toggleTaken(reminders, d));
-            }} />)}
-          </div>
-        ) : !addingMed && (
-          <div className="ap-card row" style={{ gap: 14 }}>
-            <span className="ap-ico c-orange" style={{ width: 52, height: 52, borderRadius: 16 }}><Icon name="alarm" size={26} color="#fff" weight="fill" /></span>
-            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>{hx('noMeds')}</p>
-          </div>
-        )}
-        <p className="row" style={{ margin: 0, gap: 6, fontSize: 12.5, color: 'var(--muted)' }}><Icon name="bell" size={14} />{remindersSupported() ? hx('remindHint') : hx('webHint')}</p>
-        {reminders.length > 0 && <WeekDoses reminders={reminders} />}
-        {reminders.length > 0 && (
-          <div className="ap-card" style={{ padding: 0 }}>
-            {reminders.map((r, n) => (
-              <div key={r.id} className="row" style={{ gap: 12, padding: '12px 14px', borderTop: n ? '1px solid var(--border)' : 'none' }}>
-                <span className={`ap-ico sm ${VITALS.find((v) => v.kind === r.vital)?.tone ?? 'c-orange'}`}><Icon name={VITALS.find((v) => v.kind === r.vital)?.icon ?? 'pill'} size={15} color="#fff" weight="fill" /></span>
-                <span className="grow" style={{ minWidth: 0 }}>
-                  <strong className="ellipsis" style={{ display: 'block' }} dir="auto">{r.vital ? hx(r.vital) : r.name}{r.forName ? ` · ${r.forName.split(' ')[0]}` : ''}</strong>
-                  <span className="num" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{r.times.map(fmt).join(' · ')}{r.until ? ` · ${hx('planUntil', { d: r.until.slice(5).split('-').reverse().join('/') })}` : ''}</span>
-                  {r.by && <span className="pill pill-blue row" style={{ gap: 4, marginTop: 4, width: 'fit-content' }}><Icon name="stetho" size={12} weight="fill" />{hx('fromDr', { n: r.by })}</span>}
-                </span>
-                <button className="btn btn-danger btn-sm" onClick={() => void saveReminders(reminders.filter((x) => x.id !== r.id))} aria-label={`${hx('remove')} ${r.name}`}><Icon name="trash" size={16} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <div id="meds">
+        <MedsTab me={me} people={people} fmt={fmt} notifyHint={i.t('md.notify')}
+          op={(o, ok) => save((m) => m.medicine(o), ok)}
+          onLogVital={(k, slot, id, forName) => { setForDose({ id, slot, forName }); setAdding(k); document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }); }} />
+      </div>
 
       <section className="col" style={{ gap: 10 }} id="vitals" data-focus={focus === 'vitals' || undefined}>
         <h2 className="kicker" style={{ margin: 0 }}>{hx('vitals')}</h2>
         <p style={{ margin: '-4px 0 2px', fontSize: 13, color: 'var(--muted)' }}>{hx('vitalsSub')}</p>
         {adding && (
-          <VitalForm kind={adding} people={people} initial={forDose?.r.forName} onCancel={() => { setAdding(null); setForDose(null); }} onSave={async (r) => {
-            const reading = r;
-            const nextReminders = forDose && forDose.r.vital === r.kind ? toggleTaken(reminders, forDose) : undefined;
-            const res = await save((m) => m.update(nextReminders ? { vitals: [...vitals, reading].slice(-300), reminders: nextReminders } : { vitals: [...vitals, reading].slice(-300) }), hx('saved'));
+          <VitalForm kind={adding} people={people} initial={forDose?.forName} onCancel={() => { setAdding(null); setForDose(null); }} onSave={async (reading) => {
+            const res = await save((m) => m.update({ vitals: [...vitals, reading].slice(-300) }), hx('saved'));
+            // a doctor's daily measurement counts as done once the reading is saved
+            if (res.ok && forDose) await save((m) => m.medicine({ type: 'dose', id: forDose.id, slot: forDose.slot, status: 'taken' }));
             if (res.ok) { setAdding(null); setForDose(null); }
           }} />
         )}
@@ -370,96 +279,6 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
         <BpChart readings={vitals.filter((r) => r.kind === 'bp' && !r.forName)} />
       </section>
       </>)}
-    </div>
-  );
-};
-
-/** A soft line through the latest values (a gentle placeholder wave when there are none yet). */
-const Wave = ({ values }: { values: number[] }) => {
-  const W = 120, H = 34;
-  const vs = values.length >= 2 ? values : [3, 5, 4, 6, 4, 5, 3, 5];
-  const lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
-  const pts = vs.map((v, n) => [(n / (vs.length - 1)) * W, H - 4 - ((v - lo) / span) * (H - 8)] as const);
-  const d = pts.map(([x, y], n) => {
-    if (n === 0) return `M${x.toFixed(1)} ${y.toFixed(1)}`;
-    const [px, py] = pts[n - 1]!;
-    const mx = (px + x) / 2;
-    return `C${mx.toFixed(1)} ${py.toFixed(1)} ${mx.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
-  }).join(' ');
-  return (
-    <svg className={`hx-wave${values.length >= 2 ? '' : ' ghost'}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-};
-
-/** The top of the Health tab: the lungs drawing with three frosted reading cards floating over it. */
-const HealthStage = ({ vitals, onLog }: { vitals: VitalReading[]; onLog: (k: VitalKind) => void }) => {
-  const hx = useHx();
-  const kinds: VitalKind[] = ['spo2', 'pulse', 'bp'];
-  return (
-    <div className="hx-stage">
-      {kinds.map((k, n) => {
-        const mine = vitals.filter((r) => r.kind === k && !r.forName);
-        const last = mine[mine.length - 1];
-        const meta = VITALS.find((v) => v.kind === k)!;
-        return (
-          <button key={k} className={`hx-glass hx-g${n} tap`} onClick={() => onLog(k)} aria-label={`${hx('addReading')}: ${hx(k)}`}>
-            <span className="row" style={{ gap: 8 }}>
-              <span className="hx-ico"><Icon name={meta.icon} size={15} weight="bold" /></span>
-              <span className="hx-k">{hx(k)}</span>
-            </span>
-            <span className="hx-v num">{last ? vitalText(last) : '—'}<small>{last ? meta.unit : hx('tapLog')}</small></span>
-            <Wave values={mine.slice(-8).map((r) => r.value)} />
-          </button>
-        );
-      })}
-    </div>
-  );
-};
-
-/** Doses taken over the last 7 days as bars, today in blue, with the week's share on top. */
-const WeekDoses = ({ reminders }: { reminders: MedReminder[] }) => {
-  const i = useT();
-  const hx = useHx();
-  const now = new Date();
-  const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const days = Array.from({ length: 7 }, (_, n) => {
-    const d = new Date(now);
-    d.setDate(now.getDate() - (6 - n));
-    const key = dayKey(d);
-    let expected = 0, taken = 0;
-    for (const r of reminders) {
-      if (!r.active || (r.from && key < r.from) || (r.until && key > r.until)) continue;
-      for (const t of r.times) {
-        if (n === 6 && t > nowHm) continue;
-        expected++;
-        if (r.taken.includes(`${key}T${t}`)) taken++;
-      }
-    }
-    return { d, expected, taken };
-  });
-  const exp = days.reduce((s, x) => s + x.expected, 0);
-  const got = days.reduce((s, x) => s + x.taken, 0);
-  const pct = exp ? Math.round((got / exp) * 100) : 0;
-  return (
-    <div className="ap-card week-card">
-      <div className="row" style={{ gap: 10 }}>
-        <span className="hx-ico solid"><Icon name="chart" size={16} weight="bold" /></span>
-        <span className="grow" style={{ minWidth: 0 }}>
-          <span className="ap-k" style={{ display: 'block', fontSize: 12.5 }}>{hx('week')}</span>
-          <strong className="num" style={{ fontSize: 24, letterSpacing: '-0.03em' }}>{pct}%</strong>
-          <span className="ap-k" style={{ fontSize: 12.5 }}> {hx('weekSub')}</span>
-        </span>
-      </div>
-      <div className="week-bars" role="img" aria-label={`${hx('week')}: ${pct}%`}>
-        {days.map((x, n) => (
-          <span key={n} className={`week-col${n === 6 ? ' today' : ''}`}>
-            <span className="week-bar"><span style={{ height: `${x.expected ? Math.max(8, (x.taken / x.expected) * 100) : 8}%`, animationDelay: `${n * 50}ms` }} /></span>
-            <span className="week-day">{x.d.toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'narrow' })}</span>
-          </span>
-        ))}
-      </div>
     </div>
   );
 };

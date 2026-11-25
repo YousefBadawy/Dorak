@@ -180,6 +180,15 @@ export const api = {
     api.request<{ profile: Profile }>('PATCH', '/api/me', patch),
   addFamily: (m: Omit<FamilyMember, 'id'>) => api.request<{ member: FamilyMember }>('POST', '/api/me/family', m),
   removeFamily: (id: string) => api.request('DELETE', `/api/me/family/${id}`),
+  /** Medicines and dose logs; every answer is the fresh profile. */
+  medicine: (op: import('./hooks').MedOp) => {
+    const at = (id: string) => `/api/me/medicines/${encodeURIComponent(id)}`;
+    if (op.type === 'add') return api.request<{ profile: Profile }>('POST', '/api/me/medicines', op.med);
+    if (op.type === 'edit') return api.request<{ profile: Profile }>('PATCH', at(op.id), op.patch);
+    if (op.type === 'remove') return api.request<{ profile: Profile }>('DELETE', at(op.id));
+    const dose = `${at(op.id)}/doses/${encodeURIComponent(op.slot)}`;
+    return op.status ? api.request<{ profile: Profile }>('PUT', dose, { status: op.status }) : api.request<{ profile: Profile }>('DELETE', dose);
+  },
   addPaper: (p: Omit<Paper, 'id'>) => api.request<{ paper: Paper }>('POST', '/api/me/papers', p),
   visits: () => api.request<{ visits: VisitRecord[] }>('GET', '/api/me/visits'),
   bookings: () => api.request<{ bookings: Booking[] }>('GET', '/api/me/bookings'),
