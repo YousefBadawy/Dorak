@@ -2226,10 +2226,6 @@ button.q-row:disabled { opacity: 0.4; cursor: default; }
 .q-map .maplibregl-ctrl-bottom-right, .q-map .maplibregl-ctrl-bottom-left { bottom: 28px; }
 
 /* where you are in the visit: home, on the way, waiting room, with the doctor */
-.q-scene { margin: 20px 0 0; padding: 14px 16px 12px; border-radius: 16px; background: #F6F6F6; }
-.q-scene-art { height: 96px; }
-.q-scene-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.q-scene figcaption { margin-top: 8px; font-size: 13px; font-weight: 600; color: #000; }
 /* the whole screen sits on iOS grouped grey, so the page never shows a white or dark gap */
 .q { background: #F2F2F7; }
 html:has(.q), body:has(.q) { background: #F2F2F7; }
@@ -2274,10 +2270,6 @@ html:has(.q), body:has(.q) { background: #F2F2F7; }
 .q-new { padding: 2px 8px; border-radius: 999px; background: #000; color: #fff; font-size: 11px; font-weight: 600; }
 .q-turn-place { display: inline-flex; align-items: center; gap: 6px; }
 .q-action-blue { color: #0A84FF !important; }
-.q-phases { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 4px 0; }
-.q-phases button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #fff; font-size: 13px; cursor: pointer; }
-.q-phases button[aria-pressed='true'] { background: #000; color: #fff !important; }
-.q-phases button.real { box-shadow: inset 0 0 0 1.5px #0A84FF; }
 
 /* after the visit, and cancelled / missed */
 .q-after, .q-ended { min-height: 100%; padding: calc(var(--sat) + 56px) 20px calc(120px + var(--sab)); background: #F2F2F7; }
@@ -2606,3 +2598,58 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 /* Today at a glance: only the medicines card, full width */
 .bento:has(> :only-child) { grid-template-columns: 1fr !important; grid-auto-rows: auto !important; }
 .bento:has(> :only-child) > .bento-tall { grid-row: auto !important; height: auto; gap: 12px; padding-bottom: 18px; }
+
+/* Dorak · Art edition (DorakArt.jsx): evening Cairo in white ink on black */
+.art-sky { display: block; width: 100%; }
+.art-hit { cursor: pointer; outline: none; }
+.art-hit:focus-visible > :first-child { stroke: #0A84FF; stroke-width: 2; }
+.art-hero { position: relative; overflow: hidden; border-radius: 24px; background: #000; color: #fff; }
+.art-book { margin: 0; border-radius: 0; }
+.art-health, .art-fleet { min-height: 220px; }
+.art-health .art-sky, .art-fleet .art-sky { height: 240px; }
+.art-cap { display: flex; flex-direction: column; padding: 18px 20px 0; }
+.art-fleet { margin: 0 16px; }
+.art-cap small { font-size: 13px; color: rgba(255,255,255,.55); }
+.art-cap b { font-size: 15px; font-weight: 600; }
+.art-specs { display: flex; gap: 8px; margin-inline: -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+.art-spec { display: flex; flex: none; flex-direction: column; align-items: flex-start; width: 96px; padding: 12px; border: 0; border-radius: 16px; background: #F3F3F3; color: #000; font: inherit; text-align: start; cursor: pointer; transition: background-color .2s, color .2s; }
+.art-spec.on { background: #000; color: #fff; }
+.art-spec b { margin-top: 8px; overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+.art-spec small { font-size: 12px; color: #6B6B6B; }
+.art-spec.on small { color: rgba(255,255,255,.55); }
+.art-spec-ico { width: 44px; height: 44px; }
+.art-spec:focus-visible, .art-lan-btn:focus-visible, .art-lan-add:focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.art-scene { display: block; width: 100%; height: 100%; }
+.art-stage { margin: 0; overflow: hidden; border-radius: 20px; background: #000; }
+.art-stage-in { aspect-ratio: 390 / 240; }
+.art-stage figcaption { padding: 0 16px 14px; font-size: 14px; color: rgba(255,255,255,.7); }
+.art-lanterns { overflow: hidden; border-radius: 22px; background: #000; color: #fff; }
+.art-lan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 16px 16px 0; font-size: 15px; font-weight: 600; }
+.art-done { font-size: 13px; color: #34C759; }
+.art-lan-svg { display: block; width: 100%; }
+.art-lan-row { display: grid; padding: 0 8px 12px; }
+.art-lan-btn { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 12px; background: none; color: #fff; font: inherit; text-align: center; cursor: pointer; }
+.art-lan-btn b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.art-lan-btn small { display: block; font-size: 12px; color: rgba(255,255,255,.5); font-variant-numeric: tabular-nums; }
+.art-lan-btn small.on { color: #FF9F0A; }
+.art-lan-add { grid-column: 1 / -1; height: 44px; margin: 0 8px; border: 0; border-radius: 12px; background: #fff; color: #000; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.art-ticket { position: relative; overflow: hidden; margin-top: 16px; border-radius: 20px; background: #000; color: #fff; }
+.art-ticket-top { display: flex; flex-direction: column; padding: 20px; padding-inline-end: 100px; }
+.art-ticket-top small { font-size: 13px; color: rgba(255,255,255,.55); }
+.art-ticket-top b { margin: 4px 0; font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+[lang='ar'] .art-ticket-top b { letter-spacing: 0; }
+.art-ticket-cut { position: relative; display: flex; align-items: center; }
+.art-ticket-cut span { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
+.art-ticket-cut span:first-child { inset-inline-start: -12px; }
+.art-ticket-cut span:last-child { inset-inline-end: -12px; }
+.art-ticket-cut i { flex: 1; margin: 0 20px; border-top: 1px dashed rgba(255,255,255,.3); }
+.art-ticket-bottom { display: flex; align-items: flex-end; justify-content: space-between; padding: 20px; }
+.art-ticket-bottom small { display: block; font-size: 12px; color: rgba(255,255,255,.55); }
+.art-tnum { font-variant-numeric: tabular-nums; }
+.art-ticket-bottom b.art-tnum { font-size: 44px; font-weight: 700; line-height: 1; }
+.art-ticket-bottom span.art-tnum { font-size: 17px; font-weight: 600; }
+.art-end { text-align: end; }
+.art-stamp { position: absolute; inset-inline-end: 20px; top: 20px; display: grid; place-items: center; width: 74px; height: 74px; border: 2px solid #34C759; border-radius: 50%; color: #34C759; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+.art-ticket-note { margin: 16px 0; font-size: 14px; color: #6B6B6B; }
+/* the patient app is one centred phone-width column on every screen size */
+.pt-app, .lt-hero > .col, .lt-sheet { width: 100%; max-width: 430px !important; margin-inline: auto !important; }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Entry, MedReminder, Profile, VitalKind, VitalReading } from '@dorak/core';
 import type { MeApi } from '../lib/hooks';
 import { MedsTab } from '../ui/tabs/MedsTab';
+import { HealthSky, Lanterns } from '../ui/DorakArt';
 import { useT, type I18n } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { Segmented } from '../lib/viz';
@@ -180,28 +181,6 @@ export const todaysDoses = (list: MedReminder[] = [], now = new Date()): Dose[] 
 };
 
 
-export const DoseRow = ({ d, onToggle, fmt }: { d: Dose; onToggle: () => void; fmt: (t: string) => string }) => {
-  const hx = useHx();
-  const done = d.state === 'taken';
-  const meta = d.r.vital ? VITALS.find((v) => v.kind === d.r.vital) : undefined;
-  const title = d.r.vital ? hx(d.r.vital) : d.r.name;
-  return (
-    <div className={`dose dose-${d.state}`}>
-      <span className="dose-time num">{fmt(d.time)}</span>
-      <span className={`ap-ico sm ${meta?.tone ?? 'c-orange'}`}><Icon name={meta?.icon ?? 'pill'} size={15} color="#fff" weight="fill" /></span>
-      <span className="grow" style={{ minWidth: 0 }}>
-        <strong className="ellipsis" style={{ display: 'block', fontSize: 15 }} dir="auto">{title}</strong>
-        <span className="ellipsis" style={{ display: 'block', fontSize: 12.5, color: 'var(--muted)' }} dir="auto">
-          {[d.r.dose, d.r.forName, d.r.by ? hx('fromDr', { n: d.r.by }) : ''].filter(Boolean).join(' · ') || hx(d.state === 'missed' ? 'missed' : d.state === 'due' ? 'due' : d.state === 'taken' ? 'taken' : 'upcoming')}
-        </span>
-      </span>
-      <button className={`dose-btn${done ? ' on' : ''}${d.r.vital ? ' log' : ''}`} onClick={onToggle} aria-pressed={done} aria-label={`${d.r.vital ? hx('log') : hx('take')} ${title} ${d.time}`}>
-        {done ? <Icon name="check" size={18} weight="bold" /> : d.r.vital ? hx('log') : hx('take')}
-      </button>
-    </div>
-  );
-};
-
 /** "08:00" in the reader's clock style. */
 export const useTimeFmt = () => {
   const i = useT();
@@ -223,9 +202,21 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   const [view, setView] = useState<'live' | 'trends'>('live');
   const people = [me.name, ...me.family.map((f) => f.name)];
   const vitals = me.vitals ?? [];
+  const doses = todaysDoses(me.reminders ?? []);
+  const logVital = (k: VitalKind) => { setView('live'); setAdding(k); setTimeout(() => document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }), 50); };
+  // the sky: one star per vital the patient logs, lit by the latest own reading
+  const stars = PATIENT_VITALS.map((v) => {
+    const last = [...vitals].reverse().find((r) => r.kind === v.kind && !r.forName);
+    return { kind: v.kind, name: hx(v.kind), unit: v.unit, value: last ? vitalText(last) : undefined };
+  });
+  const lit = stars.filter((x) => x.value).length;
 
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
+      <div className="art-hero art-health">
+        <div className="art-cap"><small>{i.t('art.skyTitle')}</small><b>{i.t('art.skyLit', { n: lit, total: stars.length })}</b></div>
+        <HealthSky stars={stars} label={i.t('art.skyTitle')} onPick={(k) => logVital(k as VitalKind)} />
+      </div>
       <header className="ap-large hello-block">
         <h1 className="ap-title ap-title-xl">{hx('titleA')} <b>{hx('titleB')}</b></h1>
         <HeartLine className="under-hello" />
@@ -233,6 +224,15 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
       <Segmented label={hx('tab')} value={view} onChange={setView} options={[['live', hx('live')], ['trends', hx('trends')]]} />
       {view === 'trends' ? <TrendsView me={me} /> : (<>
       <InsightsCard me={me} />
+
+      <Lanterns doses={doses.map((d) => ({ key: `${d.r.id}|${d.key}`, name: d.r.vital ? hx(d.r.vital) : d.r.name, time: fmt(d.time), taken: d.state === 'taken' }))}
+        onAdd={() => document.getElementById('meds')?.scrollIntoView({ behavior: 'smooth' })}
+        onTap={(k) => {
+          const d = doses.find((x) => `${x.r.id}|${x.key}` === k);
+          if (!d) return;
+          if (d.r.vital && d.state !== 'taken') { setForDose({ id: d.r.id, slot: d.key, forName: d.r.forName }); logVital(d.r.vital); return; }
+          void save((m) => m.medicine({ type: 'dose', id: d.r.id, slot: d.key, status: d.state === 'taken' ? null : 'taken' }));
+        }} />
 
       <div id="meds">
         <MedsTab me={me} people={people} fmt={fmt} notifyHint={i.t('md.notify')}

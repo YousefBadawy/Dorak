@@ -5,6 +5,7 @@ import { errorText } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
+import { Skyline, SpecialtyRow } from '../ui/DorakArt';
 
 /**
  * The patient's first screen: find a doctor. Laid out like a departures board: one row per
@@ -87,6 +88,14 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   const present = new Set((clinics ?? []).map((c) => specialtyOf(c.doctor.specialty).id));
   const specialties = SPECIALTIES.filter((sp) => present.has(sp.id));
 
+  // the skyline: each lit building is a doctor seeing patients today, its pin the live wait from the queue
+  const sky = (clinics ?? []).filter((c) => c.live).sort((a, b) => (a.live!.waitMin) - (b.live!.waitMin)).slice(0, 6).map((c) => ({
+    id: c.id, name: c.doctor.name, full: !c.live!.next, dim: !!spec && specialtyOf(c.doctor.specialty).id !== spec,
+    label: c.live!.next ? i.t('art.wait', { n: c.live!.waitMin }) : i.t('art.full'),
+  }));
+  const countOf = (n: number) => (n === 1 ? tx('count1') : tx('count', { n }));
+  const specItems = [{ id: 'all', name: i.t('art.all'), sub: countOf((clinics ?? []).length) },
+    ...specialties.map((sp) => ({ id: sp.id, name: i.lang === 'ar' ? sp.ar : sp.en, sub: countOf((clinics ?? []).filter((c) => specialtyOf(c.doctor.specialty).id === sp.id).length) }))];
   const needle = q.trim().toLowerCase();
   const matches = (clinics ?? []).filter((c) =>
     (!spec || specialtyOf(c.doctor.specialty).id === spec) &&
@@ -109,6 +118,8 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           </div>
         </header>
 
+        {sky.length > 0 && <div className="art-hero"><Skyline docs={sky} onPick={(id) => onPick(id)} height={260} /></div>}
+
         <section className="col" style={{ gap: 14 }}>
           <div>
             <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
@@ -128,15 +139,8 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           <div className="seg" role="group" style={{ flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', padding: '2px 0 8px' }}>
             <button aria-pressed={today} onClick={() => setToday(true)}><Icon name="clock" size={16} /> {tx('today')}</button>
             <button aria-pressed={!today} onClick={() => setToday(false)}>{tx('any')}</button>
-            {specialties.map((sp) => {
-              const on = spec === sp.id;
-              return (
-                <button key={sp.id} aria-pressed={on} onClick={() => setSpec(on ? null : sp.id)}>
-                  <span className="row" style={{ gap: 6 }}><Icon name={sp.icon as IconName} size={16} />{i.lang === 'ar' ? sp.ar : sp.en}</span>
-                </button>
-              );
-            })}
           </div>
+          {specialties.length > 0 && <SpecialtyRow items={specItems} value={spec ?? 'all'} onChange={(id) => setSpec(id === 'all' ? null : id)} label={tx('findCare')} />}
         </section>
 
         {active && activeClinic && (

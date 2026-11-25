@@ -8,10 +8,12 @@ import { useT, type I18n } from '../lib/i18n';
 import { Globe } from 'lucide-react';
 import { VisitHistory } from '../ui/VisitHistory';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
-import { DoseRow, HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
+import { HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
+import { Fleet, Lanterns, Skyline, TicketSheet, VideoArt } from '../ui/DorakArt';
+import { Sheet } from '../ui/primitives';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
 
 /**
@@ -43,6 +45,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
   const [bookRange, setBookRange] = useState<string | undefined>(startRange);
   const book = (mode: VisitMode, rangeId?: string) => { setBookMode(mode); setBookRange(rangeId); setTab('book'); };
+  const [ticket, setTicket] = useState<Booked | null>(null);
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0, liveScreen = false) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
@@ -79,13 +82,22 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const screen = {
     home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} />,
     book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send}
-      onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
+      onBooked={setTicket} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     health: <HealthScreen me={me} save={saveProfile} />,
     updates: <Updates s={s} me={me} entry={active} send={send} />,
     profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
   }[tab];
-  return shell(screen, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
+  const tz = s.settings.timeZone;
+  const booked = ticket && (ticket.entryId ? s.entries[ticket.entryId] : undefined);
+  const ticketSheet = (
+    <TicketSheet open={!!ticket} onClose={() => { setTicket(null); setTab('home'); }} onSee={() => { setTicket(null); setTab('visit'); }}
+      doctor={`${s.doctor.name} · ${s.doctor.specialty}`}
+      when={ticket ? `${new Date(ticket.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'long', day: 'numeric', month: 'short', timeZone: tz })} · ${i.range(ticket, tz)}` : ''}
+      place={[s.clinic.area, ticket?.mode === 'video' ? i.t('art.video') : s.settings.room, ticket?.mode === 'video' ? '' : s.settings.floor ?? ''].filter(Boolean).join(' · ')}
+      number={booked?.token ?? '–'} fee={`${s.doctor.fee} ${i.t('common.egp')}`} />
+  );
+  return shell(<>{screen}{ticketSheet}</>, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
 };
 
 // ---------------------------------------------------------------- shared pieces
@@ -324,7 +336,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
   const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
   const reminders = me.reminders ?? [];
   const doses = todaysDoses(reminders);
-  const nextDose = doses.find((d) => d.state === 'due') ?? doses.find((d) => d.state === 'upcoming') ?? doses.find((d) => d.state === 'missed');
   const latest = VITALS.map((v) => ({ v, r: [...(me.vitals ?? [])].reverse().find((r) => r.kind === v.kind && !r.forName) })).filter((x) => x.r).slice(0, 3);
 
   const quick: [string, IconName, string, () => void, string][] = [
@@ -408,23 +419,13 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           <h2 className="kicker" style={{ margin: 0 }}>{hx('today')}</h2>
           <button className="btn btn-ghost btn-sm" onClick={() => go('health')}>{doses.length ? hx('quickMeds') : hx('addMed')}</button>
         </div>
-        {nextDose ? (
-          <div className="ap-card" style={{ padding: 6 }}>
-            <DoseRow d={nextDose} fmt={fmt} onToggle={() => {
-              if (nextDose.r.vital && nextDose.state !== 'taken') { go('health'); return; }
-              void save((m) => m.medicine({ type: 'dose', id: nextDose.r.id, slot: nextDose.key, status: nextDose.state === 'taken' ? null : 'taken' }));
-            }} />
-            {doses.length > 1 && <div className="ap-k" style={{ padding: '4px 12px 8px' }}>{doses.filter((d) => d.state === 'taken').length}/{doses.length} · {hx('taken')}</div>}
-          </div>
-        ) : doses.length ? (
-          <div className="ap-card row" style={{ gap: 12 }}><span className="ap-ico c-green"><Icon name="checkCircle" size={22} color="#fff" weight="fill" /></span><strong>{hx('allDone')}</strong></div>
-        ) : (
-          <button className="ap-card row tap" style={{ gap: 14, border: 'none', textAlign: 'start', width: '100%' }} onClick={() => go('health')}>
-            <span className="ap-ico c-orange" style={{ width: 46, height: 46, borderRadius: 14 }}><Icon name="alarm" size={24} color="#fff" weight="fill" /></span>
-            <span className="grow"><strong style={{ display: 'block', fontSize: 16 }}>{hx('setupMeds')}</strong><span style={{ fontSize: 13.5, color: 'var(--muted)' }}>{hx('setupMedsSub')}</span></span>
-            <Icon name="right" size={18} color="var(--muted)" />
-          </button>
-        )}
+        <Lanterns doses={doses.map((d) => ({ key: `${d.r.id}|${d.key}`, name: d.r.vital ? hx(d.r.vital) : d.r.name, time: fmt(d.time), taken: d.state === 'taken' }))}
+          onAdd={() => go('health')} onTap={(k) => {
+            const d = doses.find((x) => `${x.r.id}|${x.key}` === k);
+            if (!d) return;
+            if (d.r.vital && d.state !== 'taken') { go('health'); return; }
+            void save((m) => m.medicine({ type: 'dose', id: d.r.id, slot: d.key, status: d.state === 'taken' ? null : 'taken' }));
+          }} />
       </section>
 
       <section className="col" style={{ gap: 10 }}>
@@ -448,7 +449,10 @@ type Send = ReturnType<typeof useCommand>['send'];
 const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
 const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue', results: 'c-pink', procedure: 'c-orange', urgent: 'c-red' };
 
-const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: () => void; send: Send }) => {
+/** What the ticket shows after a booking: the real range, and the entry (its number) once the engine made it. */
+type Booked = { entryId?: string; start: number; end: number; mode: VisitMode };
+
+const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: (b: Booked) => void; send: Send }) => {
   const i = useT();
   const hx = useHx();
   const [mode, setMode] = useState<VisitMode>(initialMode);
@@ -472,12 +476,16 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { 
     const fullNote = [words.join(', '), when ? (i.lang === 'ar' ? when.ar : when.en) : '', note.trim()].filter(Boolean).join(' · ').slice(0, 280);
     const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: fullNote, source: 'app', mode });
     setBusy(false);
-    if (r.ok) onBooked();
+    if (r.ok) onBooked({ entryId: r.entryId, start: chosen.range.start, end: chosen.range.end, mode });
   };
 
   return (
     <div style={{ paddingBottom: 120 }}>
-      <header style={{ padding: '48px 16px 4px' }}>
+      <div className="art-hero art-book" key={mode}>
+        {mode === 'video' ? <VideoArt height={240} />
+          : <Skyline docs={[{ id: 'doc', name: s.doctor.name, full: !chosen, label: chosen ? i.range(chosen.range, tz) : i.t('art.full') }]} pick="doc" height={240} />}
+      </div>
+      <header style={{ padding: '16px 16px 4px' }}>
         <button className="ap-back" onClick={back}><Icon name="back" size={20} />{i.t('tab.home')}</button>
         <h1 className="ap-title" style={{ marginTop: 10 }}>{i.t('book.title')}</h1>
         <div className="row" style={{ gap: 10, marginTop: 10 }}>
@@ -860,6 +868,11 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 
   return (
     <div className="rise">
+      <div className="art-hero art-fleet">
+        <div className="art-cap"><small>{i.t('art.sailing')}</small><b>{me.family.length ? i.t('art.fleetN', { n: me.family.length }) : i.t('art.fleet0')}</b></div>
+        <Fleet me={initialsOf(me.name)} family={me.family.map((f) => ({ id: f.id, initials: initialsOf(f.name) }))} onAdd={() => setAdding(true)}
+          label={me.family.length ? i.t('art.fleetN', { n: me.family.length }) : i.t('art.fleet0')} addLabel={i.t('art.addFamily')} />
+      </div>
       <div style={{ padding: '12px 16px 20px', borderBottom: '1px solid var(--border)' }}>
         <div className="row" style={{ gap: 14 }}>
           <Avatar name={me.name} size={60} tone="mint" />
@@ -913,7 +926,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
         <section className="card" style={{ padding: 16 }}>
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
             <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.family')}</h2>
-            <button className="btn btn-ghost btn-sm" onClick={() => setAdding((a) => !a)} aria-expanded={adding}><Icon name="plus" size={15} />{i.t('common.add')}</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setAdding(true)} aria-haspopup="dialog"><Icon name="plus" size={15} />{i.t('common.add')}</button>
           </div>
           {me.family.map((f) => (
             <div key={f.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)', alignItems: 'flex-start' }}>
@@ -927,8 +940,8 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
               </div>
             </div>
           ))}
-          {adding && (
-            <form className="col" style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }} onSubmit={async (e) => {
+          <Sheet open={adding} onClose={() => setAdding(false)} title={i.t('art.addFamily')} closeLabel={i.t('md.close')}>
+            <form className="col" style={{ paddingTop: 12 }} onSubmit={async (e) => {
               e.preventDefault();
               if (!member.name.trim()) return;
               const r = await saveWith((m) => m.addFamily({ name: member.name.trim(), relation: member.relation, birthYear: member.birthYear ? Number(member.birthYear) : undefined }), i.t('prof.memberAdded'));
@@ -945,9 +958,9 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
                 </label>
                 <label className="field" style={{ width: 120 }}><span>{i.t('prof.birthYear')}</span><input className="input num" inputMode="numeric" value={member.birthYear} onChange={(e) => setMember({ ...member, birthYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} /></label>
               </div>
-              <button className="btn btn-primary" type="submit" disabled={!member.name.trim()}>{i.t('prof.saveMember')}</button>
+              <button className="md-save" type="submit" disabled={!member.name.trim()}>{i.t('prof.saveMember')}</button>
             </form>
-          )}
+          </Sheet>
         </section>
 
         <VisitHistory visits={me.visits} papers={me.papers} reason={i.reason} />

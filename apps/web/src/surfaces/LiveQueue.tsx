@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { CalendarPlus, Clock, Lock, MapPin, Navigation, Pill, SkipForward, Star } from 'lucide-react';
-import { dayKey, journeyPhase, PHASES, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
+import { dayKey, journeyPhase, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
 import { useBackend, useMe, type useCommand } from '../lib/hooks';
@@ -22,7 +22,7 @@ import { MapHeader } from '../ui/MapHeader';
 import { FADE, SHEET, SPRING, TONE, type Tone } from '../ui/motion';
 import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
-import { StageScene, type Stage } from '../ui/StageScene';
+import { HomeScene, InsideScene, RoomScene } from '../ui/DorakArt';
 import { Toggle } from '../ui/Toggle';
 import { TripProgress } from '../ui/TripProgress';
 import { WalletPass } from '../ui/WalletPass';
@@ -33,7 +33,10 @@ type Send = ReturnType<typeof useCommand>['send'];
 /** The engine's own default trip time when we don't know where the patient is. */
 const DEFAULT_TRIP_MIN = 15;
 const STEP: Record<EntryStatus, number> = { booked: 0, coming: 1, here_claimed: 1, checked_in: 2, with_doctor: 3, done: 3, no_show: 0, cancelled: 0 };
-const SCENE: Partial<Record<Phase, Stage>> = { home: 'home', leave: 'home', way: 'drive', arrived: 'wait', inside: 'room' };
+/** The art scene follows the visit status: still out (booked, on the way) → at home; checked in → waiting room; called → inside. */
+type Scene = 'home' | 'room' | 'inside';
+const sceneOf = (status: EntryStatus): Scene | null =>
+  status === 'with_doctor' ? 'inside' : status === 'checked_in' ? 'room' : status === 'booked' || status === 'coming' || status === 'here_claimed' ? 'home' : null;
 const TONE_OF: Partial<Record<Phase, Tone>> = { leave: 'soon', next: 'soon', inside: 'ready' };
 const MIN = 60_000;
 
@@ -96,11 +99,8 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   const [seenTurn, setSeenTurn] = useState<string | null>(null);
   const [lock, setLock] = useState(lockScreenOn);
 
-  // the dev build can show any phase on the real data, to check each screen (never in store builds)
-  const [preview, setPreview] = useState<Phase | null>(null);
   const trip = route?.minutes ?? DEFAULT_TRIP_MIN;
-  const real = journeyPhase(s, entry.id, now, trip);
-  const phase: Phase = import.meta.env.DEV && preview ? preview : real;
+  const phase: Phase = journeyPhase(s, entry.id, now, trip);
 
   useLiveActivity(s, entry, now, lock);
   useWakeLock(phase === 'room' || phase === 'next');
@@ -156,7 +156,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   const docNote = doc.status === 'not_arrived' ? i.t('doc.notArrived') : null;
   const behind = entry.lateMoves > 0 ? s.entries[s.order[s.order.indexOf(entry.id) - 1] ?? '']?.token : undefined;
   const indoors = phase === 'room' || phase === 'next' || inside;
-  const stage = SCENE[phase];
+  const art = sceneOf(entry.status);
 
   // the headline: one per phase, crossfaded
   const minutesBig = (
@@ -260,9 +260,15 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
           </AnimatePresence>
 
           <TripProgress steps={steps} step={step} color={color} />
-          {stage && phase !== 'booked' && (
-            <StageScene stage={stage} color={color} ahead={ahead}
-              caption={stage === 'home' ? i.t('q.sceneHome') : stage === 'drive' ? i.t('q.sceneDrive') : stage === 'room' ? i.t('q.sceneRoom', { doctor: s.doctor.name, room }) : i.t('q.waitDesk')} />
+          {art && (
+            <figure className="art-stage">
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={art} className="art-stage-in" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+                  {art === 'home' ? <HomeScene mins={minutes} /> : art === 'room' ? <RoomScene pos={ahead + 1} room={room} you={i.t('q.you')} /> : <InsideScene />}
+                </motion.div>
+              </AnimatePresence>
+              <figcaption>{art === 'home' ? i.t('q.sceneHome') : art === 'room' ? i.t('art.room') : i.t('q.sceneRoom', { doctor: s.doctor.name, room })}</figcaption>
+            </figure>
           )}
           {!inside && <AheadAvatars label={i.t('q.ahead')} tokens={tokens} you={i.t('q.you')} />}
 
@@ -313,11 +319,6 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
                 <GroupedRow icon={<SkipForward size={16} className="q-flip" />} color="#0A84FF" label={i.t('q.advance')}
                   onClick={() => void send({ type: 'callNext', by: 'desk' })} />
               </GroupedList>
-              <div className="q-phases" role="group" aria-label="Preview a phase (dev only)">
-                {PHASES.map((p) => (
-                  <button key={p} aria-pressed={phase === p} className={p === real ? 'real' : ''} onClick={() => setPreview(p === real ? null : p)}>{p}</button>
-                ))}
-              </div>
             </>
           )}
         </div>
