@@ -23,14 +23,14 @@ type Tab = 'home' | 'book' | 'visit' | 'health' | 'updates' | 'profile';
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
-export const PatientApp = ({ fullscreen = false, onChangeClinic }: { fullscreen?: boolean; onChangeClinic?: () => void }) => {
+export const PatientApp = ({ fullscreen = false, startTab = 'home', onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; onChangeClinic?: () => void }) => {
   const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
   const { send, flash, setFlash } = useCommand(i.lang);
   const meApi = useMe();
   const net = useConnection();
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>(startTab);
   const [bookMode, setBookMode] = useState<VisitMode>('clinic');
   const book = (mode: VisitMode) => { setBookMode(mode); setTab('book'); };
 

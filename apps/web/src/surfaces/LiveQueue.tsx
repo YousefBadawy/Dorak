@@ -17,6 +17,7 @@ import { MapHeader } from '../ui/MapHeader';
 import { SPRING, TONE, type Tone } from '../ui/motion';
 import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
+import { StageScene, type Stage } from '../ui/StageScene';
 import { Toggle } from '../ui/Toggle';
 import { TripProgress } from '../ui/TripProgress';
 import { WalletPass } from '../ui/WalletPass';
@@ -26,6 +27,7 @@ type Send = ReturnType<typeof useCommand>['send'];
 
 /** The engine's own default trip time when we don't know where the patient is. */
 const DEFAULT_TRIP_MIN = 15;
+const STAGE: Record<EntryStatus, Stage> = { booked: 'home', coming: 'drive', here_claimed: 'wait', checked_in: 'wait', with_doctor: 'room', done: 'room', no_show: 'home', cancelled: 'home' };
 const STEP: Record<EntryStatus, number> = { booked: 0, coming: 1, here_claimed: 1, checked_in: 2, with_doctor: 3, done: 3, no_show: 0, cancelled: 0 };
 
 /**
@@ -80,6 +82,9 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
   const serving = s.nowId ? s.entries[s.nowId]?.token ?? null : null;
   const steps = [i.t('q.step.booked'), i.t('q.step.coming'), i.t('q.step.in'), i.t('q.step.doctor')];
   const step = STEP[entry.status];
+  const stage = STAGE[entry.status];
+  const sceneText = stage === 'home' ? i.t('q.sceneHome') : stage === 'drive' ? i.t('q.sceneDrive') : stage === 'room' ? i.t('q.sceneRoom', { doctor: s.doctor.name, room: s.settings.room })
+    : ahead > 0 ? i.t('q.sceneWait', { n: ahead }) : i.t('q.sceneNext');
   const needsAnswer = entry.status === 'booked' && entry.asked.check;
   const canPush = !withDoc && entry.pushes < s.settings.maxPushBacks;
   const pushesLeft = s.settings.maxPushBacks - entry.pushes;
@@ -106,7 +111,8 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
             </div>
           )}
           {clinicAt && loc.pref === 'off' && (
-            <button className="q-locoff" onClick={loc.allow}>{i.t('q.locOff', { n: DEFAULT_TRIP_MIN })} · {i.t('q.locAllow')}</button>
+            <button className="q-locoff" onClick={loc.allow} aria-label={`${i.t('q.locOff', { n: DEFAULT_TRIP_MIN })} ${i.t('q.locAllow')}`}
+              title={i.t('q.locOff', { n: DEFAULT_TRIP_MIN })}><Navigation size={18} aria-hidden="true" /></button>
           )}
         </MapHeader>
 
@@ -126,7 +132,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
             <div className="q-badge"><b className="q-tnum"><span dir="ltr">#<Num value={ahead + 1} /></span></b><small>{i.t('q.inLine')}</small></div>
           </div>
 
-          <p className="q-note">
+          {(tone !== 'calm' || entry.status === 'booked') && <p className="q-note">
             {tone === 'ready' ? i.t('q.readyNote', { doctor: s.doctor.name, room })
               : tone === 'soon' ? i.t('q.soonNote')
                 : (
@@ -135,7 +141,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
                     {route && <> · {i.t('q.drive', { n: route.minutes })}</>}
                   </>
                 )}
-          </p>
+          </p>}
           {etaText && <p className="q-eta">{i.t('q.eta')} <span className="q-tnum">{etaText}</span></p>}
           {docNote && <p className="q-eta">{docNote}</p>}
           {entry.lateMoves > 0 && <p className="q-eta" style={{ color: TONE.soon }}>{i.t('visit.late')}</p>}
@@ -154,6 +160,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
           </AnimatePresence>
 
           <TripProgress steps={steps} step={step} color={color} />
+          <StageScene stage={stage} color={color} ahead={ahead} caption={sceneText} />
           <AheadAvatars label={i.t('q.ahead')} tokens={tokens} you={i.t('q.you')} />
 
           {!withDoc && (
@@ -171,7 +178,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages }: { s: ClinicState;
 
         <div className="q-below">
           <WalletPass title={i.t('q.pass')} sub={`${s.clinic.name} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
-            roomLabel={i.t('q.fRoom')} room={room} servingLabel={i.t('q.fServing')} serving={serving}
+            roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={ahead + 1} servingLabel={i.t('q.fServing')} serving={serving}
             linkLabel={i.t('q.liveLink')} link={`dorak.app/l/${entry.liveCode}`} />
 
           {!withDoc && (

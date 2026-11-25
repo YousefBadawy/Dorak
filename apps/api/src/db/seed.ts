@@ -13,8 +13,13 @@ export const DEV_STAFF = [
  * opens onto something real. Never called when NODE_ENV=production.
  */
 export const seedDevClinic = async (repos: Repos): Promise<boolean> => {
-  if ((await repos.clinics.list({ includeInactive: true })).length) return false;
   const demo = createDemoState(Date.now());
+  if ((await repos.clinics.list({ includeInactive: true })).length) {
+    // dev databases made before clinic locations existed: give the demo clinic its map pin
+    const old = await repos.clinics.byId(DEMO_CLINIC_ID);
+    if (old && old.clinic.lat === undefined) await repos.clinics.update(DEMO_CLINIC_ID, { clinic: { ...old.clinic, lat: demo.clinic.lat, lng: demo.clinic.lng } });
+    return false;
+  }
   const { id: _doctorId, ...doctor } = demo.doctor;
   const sessions: Session[] = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: '17:00', end: '23:00' }));
   await repos.clinics.create({

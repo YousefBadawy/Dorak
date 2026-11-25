@@ -233,7 +233,9 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     );
   }, [clinicId, attempt]);
 
-  const pick = (id: string | null) => {
+  const [startTab, setStartTab] = useState<'visit' | undefined>();
+  const pick = (id: string | null, tab?: 'visit') => {
+    setStartTab(tab);
     store.set('dorak-clinic', id);
     setClinicId(id);
   };
@@ -281,7 +283,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   return (
     <MeContext.Provider value={meApi}>
       <ClinicBackend clinicId={clinicId} day={day}>
-        <PatientApp fullscreen onChangeClinic={() => pick(null)} />
+        <PatientApp fullscreen startTab={startTab} onChangeClinic={() => pick(null)} />
         {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>

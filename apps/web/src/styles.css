@@ -2106,8 +2106,8 @@ button.bk-stat { cursor: pointer; }
   border-radius: 16px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .q-locask p { margin: 0; font-size: 14px; line-height: 1.35; }
 .q-locask-btns { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }
-.q-locoff { position: absolute; z-index: 2; inset-inline-start: 16px; top: calc(var(--sat) + 60px); max-width: calc(100% - 32px); padding: 8px 12px; border: 0; border-radius: 999px;
-  background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 13px; text-align: start; cursor: pointer; }
+.q-locoff { position: absolute; z-index: 2; inset-inline-end: 16px; top: calc(var(--sat) + 56px); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px;
+  background: #fff; color: #0A84FF !important; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); cursor: pointer; }
 .q-map .maplibregl-ctrl-attrib { font-size: 10px; }
 
 /* sheet */
@@ -2180,9 +2180,12 @@ button.bk-stat { cursor: pointer; }
 .q-pass-head .q-pass-field b { font-size: 17px; font-weight: 600; }
 .q-end { align-items: flex-end; }
 .q-pass-sub { padding: 12px 20px 0; font-size: 13px; color: #8E8E93; }
-.q-pass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; padding: 16px 20px; }
+.q-pass-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px 16px; padding: 16px 20px; }
 .q-pass-grid b { font-size: 28px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.q-pass-link { display: flex; flex-direction: column; gap: 2px; padding: 14px 20px 18px; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 15px; }
+.q-pass-code { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 4px 20px 20px; }
+.q-pass-qrbox { padding: 10px; border-radius: 12px; background: #fff; line-height: 0; }
+.q-pass-qr { width: 104px; height: 104px; }
+.q-pass-link { font-size: 13px; color: #8E8E93; }
 .q-group { margin-top: 20px; overflow: hidden; border-radius: 14px; background: #fff; }
 .q-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: #fff; font-size: 16px; text-align: start; }
 button.q-row { cursor: pointer; }
@@ -2238,3 +2241,12 @@ button.q-row:disabled { opacity: 0.4; cursor: default; }
 .q .q-island { color: #fff; }
 .dk.ap.fx.pt-app:has(.q) { background: #F2F2F7; }
 .q-map .maplibregl-ctrl-bottom-right, .q-map .maplibregl-ctrl-bottom-left { bottom: 28px; }
+
+/* where you are in the visit: home, on the way, waiting room, with the doctor */
+.q-scene { margin: 20px 0 0; padding: 14px 16px 12px; border-radius: 16px; background: #F6F6F6; }
+.q-scene-art { height: 96px; }
+.q-scene-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.q-scene figcaption { margin-top: 8px; font-size: 13px; font-weight: 600; color: #000; }
+/* the whole screen sits on iOS grouped grey, so the page never shows a white or dark gap */
+.q { background: #F2F2F7; }
+html:has(.q), body:has(.q) { background: #F2F2F7; }

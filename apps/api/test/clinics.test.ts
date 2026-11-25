@@ -37,11 +37,14 @@ describe('clinic setup', () => {
 
   it('stores the clinic location (both numbers or neither) and shows it to patients', async () => {
     const base = { name: 'Test Clinic', area: 'Dokki', address: '1 Test St', deskPhone: '+20233333333' };
+    const evening = () => t.call('GET', `/api/clinics/c-test/evenings/${day}`, undefined, patient.accessToken);
+    expect((await evening()).body.state.clinic.lat).toBeUndefined(); // the evening exists before the pin is set
     expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 30.06 } }, admin.accessToken)).status).toBe(400);
     expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 95, lng: 31.2 } }, admin.accessToken)).status).toBe(400);
     expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: { ...base, lat: 30.0626, lng: 31.2197 } }, admin.accessToken)).status).toBe(200);
     const c = (await t.call('GET', '/api/clinics')).body.clinics.find((x: { id: string }) => x.id === 'c-test');
     expect([c.lat, c.lng]).toEqual([30.0626, 31.2197]);
+    expect((await evening()).body.state.clinic).toMatchObject({ lat: 30.0626, lng: 31.2197 }); // tonight's map shows it at once
     expect((await t.call('PATCH', '/api/admin/clinics/c-test', { clinic: base }, admin.accessToken)).status).toBe(200);
     const cleared = (await t.call('GET', '/api/clinics')).body.clinics.find((x: { id: string }) => x.id === 'c-test');
     expect(cleared.lat).toBeUndefined();

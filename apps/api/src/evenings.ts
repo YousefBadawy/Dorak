@@ -95,7 +95,10 @@ export const eveningService = (deps: {
       await r.evenings.insert(cfg.clinic.id, day, createEvening(cfg, day, salt()));
       row = await r.evenings.get(cfg.clinic.id, day);
     }
-    return row;
+    if (!row) return row;
+    // where the clinic is follows the admin record, so a location set today shows on tonight's map
+    const { lat, lng } = cfg.clinic;
+    return { ...row, state: { ...row.state, clinic: { ...row.state.clinic, lat, lng } } };
   };
 
   /**

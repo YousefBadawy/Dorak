@@ -208,6 +208,11 @@ const en = {
   'q.locSkip': 'Not now',
   'q.locOff': 'Location is off. We assume a {n}-minute trip.',
   'q.mapLabel': 'Map from your location to the clinic',
+  'q.sceneHome': 'Wait at home. We’ll tell you when to leave.',
+  'q.sceneDrive': 'On your way to the clinic',
+  'q.sceneWait': 'In the waiting room · {n} ahead of you',
+  'q.sceneNext': 'In the waiting room · you’re next',
+  'q.sceneRoom': 'With {doctor} in {room}',
   'q.back': 'Back',
 };
 export type Key = keyof typeof en;
@@ -400,6 +405,11 @@ const ar: Record<Key, string> = {
   'q.locSkip': 'مش دلوقتي',
   'q.locOff': 'الموقع مقفول. بنحسب المشوار {n} دقيقة.',
   'q.mapLabel': 'خريطة من مكانك للعيادة',
+  'q.sceneHome': 'استنى في البيت، هنقولك إمتى تتحرك.',
+  'q.sceneDrive': 'في الطريق للعيادة',
+  'q.sceneWait': 'في غرفة الانتظار · قبلك {n}',
+  'q.sceneNext': 'في غرفة الانتظار · إنت اللي بعده',
+  'q.sceneRoom': 'مع {doctor} في {room}',
   'q.back': 'رجوع',
 };
 
@@ -456,6 +466,11 @@ const fr: Partial<Record<Key, string>> = {
   'q.locSkip': 'Plus tard',
   'q.locOff': 'Position désactivée. Nous comptons {n} min de trajet.',
   'q.mapLabel': 'Carte de votre position à la clinique',
+  'q.sceneHome': 'Attendez chez vous. Nous vous dirons quand partir.',
+  'q.sceneDrive': 'En route vers la clinique',
+  'q.sceneWait': 'En salle d’attente · {n} avant vous',
+  'q.sceneNext': 'En salle d’attente · vous êtes le prochain',
+  'q.sceneRoom': 'Avec {doctor} en {room}',
   'q.back': 'Retour',
   'visit.checkQ': 'Arriverez-vous à l’heure ?',
   'visit.checkHint': 'Sinon, reculez votre tour et gardez votre visite.',

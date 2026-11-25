@@ -55,7 +55,7 @@ const dayLabel = (day: string, today: string, i: I18n) => {
   return d.toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short', timeZone: 'UTC' });
 };
 
-export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: string) => void; onSwitch?: () => void }) => {
+export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: string, tab?: 'visit') => void; onSwitch?: () => void }) => {
   const i = useT();
   const tx = useTx(i);
   const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
@@ -140,7 +140,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
         </section>
 
         {active && activeClinic && (
-          <button className="board rise" onClick={() => onPick(active.clinicId)} style={{ textAlign: 'start', padding: 0, color: 'var(--text)', borderColor: 'var(--mint)' }}>
+          <button className="board rise" onClick={() => onPick(active.clinicId, 'visit')} style={{ textAlign: 'start', padding: 0, color: 'var(--text)', borderColor: 'var(--mint)' }}>
             <div className="board-head"><span className="live-dot" /><span className="grow">{tx('live')}</span><span className="num" style={{ color: 'var(--muted)' }}>{i.t('board.token')} {active.token}</span></div>
             <div style={{ padding: '14px 16px' }}>
               <strong className="display" style={{ fontSize: 20, display: 'block' }}>{activeClinic.doctor.name}</strong>
