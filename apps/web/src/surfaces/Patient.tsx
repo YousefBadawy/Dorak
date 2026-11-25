@@ -43,13 +43,17 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const [bookRange, setBookRange] = useState<string | undefined>(startRange);
   const book = (mode: VisitMode, rangeId?: string) => { setBookMode(mode); setBookRange(rangeId); setTab('book'); };
 
-  const shell = (body: ReactNode, bar = true, active = false, unread = 0) => (
+  const shell = (body: ReactNode, bar = true, active = false, unread = 0, liveScreen = false) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
         <div className="dk lt ap fx dk-screen pt-app" dir={i.dir} lang={i.lang}>
           {netBar && net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
-          <div className="screen-scroll" key={tab}>{body}</div>
+          <div className="screen-scroll" key={tab}>
+            {/* the logo always sits at the top; the live queue shows it over its map instead */}
+            {(tab !== 'visit' || !liveScreen) && <header className="pt-brand"><Logo size={22} /></header>}
+            {body}
+          </div>
           {bar && <TabBar tab={tab} go={setTab} live={active} onBook={() => { setBookMode('clinic'); setTab('book'); }} bookLabel={i.t('home.book')} />}
         </div>
       </Device>
@@ -80,7 +84,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
     updates: <Updates s={s} me={me} entry={active} send={send} />,
     profile: <ProfileScreen me={me} save={saveProfile} account={meApi.account} />,
   }[tab];
-  return shell(screen, tab !== 'book', !!active, unread);
+  return shell(screen, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
 };
 
 // ---------------------------------------------------------------- shared pieces
@@ -858,7 +862,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 
   return (
     <div className="rise">
-      <div style={{ padding: '52px 16px 20px', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ padding: '12px 16px 20px', borderBottom: '1px solid var(--border)' }}>
         <div className="row" style={{ gap: 14 }}>
           <Avatar name={me.name} size={60} tone="mint" />
           <div className="grow" style={{ minWidth: 0 }}>

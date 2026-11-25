@@ -231,10 +231,11 @@ export const OnboardScreen = ({ onDone }: { onDone: () => void }) => {
   return (
     <motion.div className="wl-onb" dir={i.dir} lang={i.lang} initial={{ x: i.dir === 'rtl' ? '-100%' : '100%' }} animate={{ x: 0 }} exit={{ opacity: 0 }} transition={SOFT}>
       <div className="wl-top">
-        <div className="wl-steps" role="img" aria-label={i.t('wl.step', { n: slide + 1 })}>
-          {slides.map((_, k) => <motion.span key={k} initial={false} animate={{ width: k === slide ? 28 : 8, opacity: k === slide ? 1 : 0.2 }} transition={SPRING} />)}
-        </div>
+        <Wordmark play={false} size={22} />
         <button onClick={onDone} className="wl-skip">{i.t('wl.skip')}</button>
+      </div>
+      <div className="wl-steps" role="img" aria-label={i.t('wl.step', { n: slide + 1 })}>
+        {slides.map((_, k) => <motion.span key={k} initial={false} animate={{ width: k === slide ? 28 : 8, opacity: k === slide ? 1 : 0.2 }} transition={SPRING} />)}
       </div>
       <AnimatePresence mode="wait">
         <motion.div key={slide} initial={{ x: enter, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: -enter, opacity: 0 }} transition={SOFT} className="wl-slide">
@@ -256,9 +257,10 @@ export const StaffScreen = ({ onPick, onBack }: { onPick: (role: 'doctor' | 'des
   return (
     <motion.div className="wl-welcome" dir={i.dir} lang={i.lang} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="wl-top">
-        <button className="wl-back" onClick={onBack}><ArrowRight size={18} className="wl-back-ico" aria-hidden="true" />{i.t('wl.back')}</button>
+        <Wordmark play={false} size={26} dark />
         <LangPills />
       </div>
+      <button className="wl-back wl-back-row" onClick={onBack}><ArrowRight size={18} className="wl-back-ico" aria-hidden="true" />{i.t('wl.back')}</button>
       <h1 className="wl-hero wl-hero-sm">{i.t('wl.roleQ')}</h1>
       <div className="wl-actions">
         <BigChoice light icon={<Stethoscope size={20} />} title={i.t('wl.doctor')} sub={i.t('wl.doctorSub')} onClick={() => onPick('doctor')} />

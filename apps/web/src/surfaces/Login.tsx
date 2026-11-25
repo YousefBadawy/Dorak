@@ -133,10 +133,10 @@ const PhoneSignIn = ({ staff, onBack, onDone }: { staff: boolean; onBack: () => 
   return (
     <AuthShell logo={false}>
       <div className="wl-signin-top">
+        <Logo size={22} />
         <button className="wl-back dark" onClick={step === 'code' ? () => { setStep('phone'); setCode(''); setError(''); } : onBack}>
           <ArrowRight size={18} className="wl-back-ico" aria-hidden="true" />{i.t('wl.back')}
         </button>
-        <Logo size={22} />
       </div>
       <h1 className="wl-signin-title">{step === 'phone' ? i.t('wl.phoneTitle') : i.t('wl.codeTitle')}</h1>
       {step === 'phone' ? (

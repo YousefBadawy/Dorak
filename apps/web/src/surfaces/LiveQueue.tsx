@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
 import { useBackend, useMe, type useCommand } from '../lib/hooks';
 import { useT } from '../lib/i18n';
+import { Logo } from '../lib/ui';
 import { lockScreenOn, lockScreenSupported, setLockScreen, useLiveActivity } from '../lib/live';
 import { useMyLocation } from '../lib/location';
 import { routing, type Route } from '../lib/routing';
@@ -194,11 +195,15 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
         <AnimatePresence mode="popLayout" initial={false}>
           {indoors ? (
             <motion.div key="floor" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SHEET}>
-              <FloorCard room={room} called={serving} mode={phase === 'next' ? 'next' : inside ? 'inside' : 'room'} label={i.t('q.floorLabel', { room })} />
+              <div className="q-floorwrap">
+                <span className="q-brand"><Logo size={18} /></span>
+                <FloorCard room={room} called={serving} mode={phase === 'next' ? 'next' : inside ? 'inside' : 'room'} label={i.t('q.floorLabel', { room })} />
+              </div>
             </motion.div>
           ) : (
             <motion.div key="map" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={SHEET}>
               <MapHeader scene={scene} label={i.t('q.mapLabel')} size={phase === 'booked' ? 'sm' : phase === 'way' ? 'lg' : 'md'}>
+                <span className="q-brand"><Logo size={18} /></span>
                 {clinicAt && loc.pref === 'ask' && (
                   <div className="q-locask">
                     <MapPin size={18} aria-hidden="true" />
@@ -375,6 +380,7 @@ const AfterVisit = ({ s, entry, now, onBook, onHealth }: { s: ClinicState; entry
   return (
     <MotionConfig reducedMotion="user">
       <div className="q q-after" dir={i.dir} lang={i.lang}>
+        <Logo size={22} />
         <motion.h1 className="q-title" {...card(0)}>{i.t('q.complete')}</motion.h1>
         <motion.p className="q-note" {...card(1)}>{i.t('q.completeBody', { doctor: s.doctor.name })}</motion.p>
 
@@ -429,6 +435,7 @@ const Ended = ({ noShow, onBook }: { noShow: boolean; onBook: () => void }) => {
   const i = useT();
   return (
     <motion.div className="q q-ended" dir={i.dir} lang={i.lang} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={FADE}>
+      <span className="q-ended-logo"><Logo size={22} /></span>
       <h1 className="q-title">{i.t(noShow ? 'q.missed' : 'q.cancelled')}</h1>
       <p className="q-note">{i.t(noShow ? 'q.missedBody' : 'q.cancelledBody')}</p>
       <motion.button className="q-btn-black q-wide" whileTap={{ scale: 0.97 }} transition={SPRING} onClick={onBook}>{i.t('q.bookAgain')}</motion.button>
