@@ -1,4 +1,4 @@
-import type { ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, VisitRecord } from '@dorak/core';
+import type { BookingPreview, ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, VisitRecord } from '@dorak/core';
 
 /**
  * The API client: base URL, tokens and automatic refresh.
@@ -43,6 +43,8 @@ export interface PublicClinic {
   openDays: string[];
   /** Tonight's line (clinic list only; null before anyone has booked tonight). */
   live?: ClinicPulse | null;
+  /** The doctor card's strip for the first open day with room: lengths only. */
+  preview?: (BookingPreview & { day: string }) | null;
 }
 export interface Booking {
   clinicId: string;

@@ -97,6 +97,15 @@ describe('booking and roles', () => {
     expect(live.body.clinic).toBe('Test Clinic');
   });
 
+  it('the public doctor card shows the line as lengths only', async () => {
+    const c = (await t.call('GET', '/api/clinics')).body.clinics.find((x: { id: string }) => x.id === 'c-test');
+    expect(c.openDays).toContain(c.preview.day);
+    expect(c.preview.slots.some((x: { full: boolean; seenAt: number }) => !x.full && x.seenAt > 0)).toBe(true);
+    const text = JSON.stringify(c.preview);
+    expect(text).not.toContain('Laila');
+    expect(text).not.toContain('+20100300');
+  });
+
   it('other patients see the line anonymised; the desk sees names', async () => {
     const theirs = await t.call('GET', `/api/clinics/c-test/evenings/${day}`, undefined, other.accessToken);
     expect(theirs.body.role).toBe('patient');

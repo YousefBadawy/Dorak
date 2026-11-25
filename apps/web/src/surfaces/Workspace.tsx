@@ -102,7 +102,7 @@ const MODE_LABEL = { patient: 'Book as a patient', desk: 'Secretary desk', docto
 const ModeChooser = ({ me, modes, choose, missing }: { me: Me; modes: Mode[]; choose: (m: Mode) => void; missing?: string | null }) => {
   const { logout } = useSession();
   return (
-    <div className="dk lt ap" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
+    <div className="dk lt ap fx" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 14 }}>
         <Logo />
         <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
@@ -137,7 +137,7 @@ const StaffBar = ({ onSwitch }: { onSwitch?: () => void }) => {
   const { logout } = useSession();
   const i = useT();
   return (
-    <nav className="dk lt ap row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
+    <nav className="dk lt ap fx row" dir={i.dir} aria-label="Account" style={{ position: 'fixed', insetInlineEnd: 12, bottom: 'calc(12px + var(--sab))', zIndex: 100, gap: 6, padding: 4, borderRadius: 999, background: 'var(--surface-2)', border: '1px solid var(--border-2)', minHeight: 'auto' }}>
       <LangSwitch />
       {onSwitch && <button className="dk-langbtn" style={{ border: 'none' }} onClick={onSwitch}>{i.t('common.switch')}</button>}
       <button className="dk-langbtn" style={{ border: 'none' }} onClick={() => void logout()}>{i.t('common.signOut')}</button>
@@ -156,7 +156,7 @@ const Connecting = () => {
     return () => clearTimeout(t);
   }, []);
   return (
-    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)' }} aria-busy="true">
+    <div className="dk lt ap fx" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', paddingTop: 'var(--sat)' }} aria-busy="true">
       <div className="col" style={{ maxWidth: 560, margin: '0 auto', padding: '56px 16px', gap: 16 }}>
         <div className="skel" style={{ height: 40, width: '55%' }} />
         <div className="skel" style={{ height: 190, borderRadius: 22 }} />
@@ -171,7 +171,7 @@ const Connecting = () => {
 const LoadError = ({ text, retry }: { text: string; retry: () => void }) => {
   const i = useT();
   return (
-    <div className="dk lt ap" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div className="dk lt ap fx" dir={i.dir} lang={i.lang} style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div className="state" role="alert">
         <span className="state-icon"><Icon name="alert" size={30} color="var(--amber)" /></span>
         <h2>{i.t('err.load')}</h2>
@@ -225,7 +225,8 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     setDay(null);
     setError('');
     api.clinic(clinicId).then(
-      async ({ clinic }) => setDay(await patientDay(clinic)),
+      // booking from the doctor card opens on the day it previewed (its range ids belong to that evening)
+      async ({ clinic }) => setDay(start.day && clinic.openDays.includes(start.day) ? start.day : await patientDay(clinic)),
       (err) => {
         if (err instanceof ApiError && err.status === 404) pick(null);
         else setError('network');
@@ -233,9 +234,9 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     );
   }, [clinicId, attempt]);
 
-  const [startTab, setStartTab] = useState<'visit' | undefined>();
-  const pick = (id: string | null, tab?: 'visit') => {
-    setStartTab(tab);
+  const [start, setStart] = useState<{ tab?: 'visit' | 'book'; rangeId?: string; day?: string }>({});
+  const pick = (id: string | null, tab?: 'visit' | 'book', rangeId?: string, day?: string) => {
+    setStart({ tab, rangeId, day });
     store.set('dorak-clinic', id);
     setClinicId(id);
   };
@@ -283,7 +284,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   return (
     <MeContext.Provider value={meApi}>
       <ClinicBackend clinicId={clinicId} day={day}>
-        <PatientApp fullscreen startTab={startTab} onChangeClinic={() => pick(null)} />
+        <PatientApp fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={() => pick(null)} />
         {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>

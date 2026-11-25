@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, clinicPulse, dayKey, liveStatus, rangesFor, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { addDays, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
 import { randomBytes } from 'node:crypto';
 import { isUuid } from '../db/repos';
 import type { ClinicRecord } from '../db/repos';
@@ -37,6 +37,17 @@ export const publicClinic = (c: ClinicRecord, currentDay: string, daysAhead: num
 export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   const { repos, evenings } = ctx;
 
+  /** The doctor card's strip for the first open day that still has room (lengths only, see bookingPreview). */
+  const previewFor = async (c: ClinicRecord, openDays: string[], now: number) => {
+    for (const day of openDays) {
+      // an evening that doesn't exist yet is previewed in memory; reading never creates one
+      const state = (await repos.evenings.get(c.clinic.id, day))?.state ?? createEvening(c, day, '');
+      const p = bookingPreview(state, now);
+      if (p.slots.some((x) => !x.full)) return { day, ...p };
+    }
+    return null;
+  };
+
   app.get('/api/clinics', async () => {
     const list = await repos.clinics.list();
     const now = ctx.now();
@@ -44,7 +55,8 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       const day = evenings.currentDay(c, now);
       // Tonight's line, if the evening exists yet (reading never creates one).
       const row = await repos.evenings.get(c.clinic.id, day);
-      return { ...publicClinic(c, day, ctx.config.bookingDaysAhead), live: row ? clinicPulse(row.state, now) : null };
+      const pub = publicClinic(c, day, ctx.config.bookingDaysAhead);
+      return { ...pub, live: row ? clinicPulse(row.state, now) : null, preview: await previewFor(c, pub.openDays, now) };
     }));
     return { ok: true, clinics };
   });

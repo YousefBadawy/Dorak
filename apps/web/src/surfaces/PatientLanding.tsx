@@ -4,6 +4,7 @@ import { api, type Booking, type Me, type PublicClinic } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
+import { DoctorCardLive } from '../ui/DoctorCardLive';
 
 /**
  * The patient's first screen: find a doctor. Laid out like a departures board: one row per
@@ -55,7 +56,7 @@ const dayLabel = (day: string, today: string, i: I18n) => {
   return d.toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short', timeZone: 'UTC' });
 };
 
-export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: string, tab?: 'visit') => void; onSwitch?: () => void }) => {
+export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: string, tab?: 'visit' | 'book', rangeId?: string, day?: string) => void; onSwitch?: () => void }) => {
   const i = useT();
   const tx = useTx(i);
   const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
@@ -181,7 +182,13 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
           {clinics === null && !error && [0, 1, 2].map((n) => <div key={n} className="skel" style={{ height: 88, borderRadius: 18 }} />)}
           {clinics && shown.length > 0 && (
             <div className="col" style={{ gap: 14 }}>
-              {shown.map((c) => <DoctorCard key={c.id} c={c} now={now} tx={tx} onPick={() => onPick(c.id)} />)}
+              {shown.map((c) => (
+                <DoctorCardLive key={c.id} initials={initialsOf(c.doctor.name)} photo={c.doctor.photo} name={c.doctor.name} specialty={c.doctor.specialty}
+                  area={c.area} rating={c.doctor.rating} reviews={c.doctor.reviews} fee={c.doctor.fee} status={c.live?.doctorStatus ?? null}
+                  preview={c.preview ?? null} at={now} tz={c.timeZone}
+                  dayText={c.preview && c.preview.day !== c.currentDay ? dayLabel(c.preview.day, c.currentDay, i) : null}
+                  onOpen={() => onPick(c.id)} onBook={(rangeId) => onPick(c.id, 'book', rangeId ?? undefined, c.preview?.day)} />
+              ))}
             </div>
           )}
           {clinics && !error && !shown.length && (
@@ -198,63 +205,5 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
 };
 
 /** A specialist card: who and what, then frosted tiles for the fee, the rating and the wait right now. */
-const DoctorCard = ({ c, now, tx, onPick }: { c: PublicClinic; now: number; tx: Tx; onPick: () => void }) => {
-  const i = useT();
-  const live = c.live;
-  const next = live?.next ?? null;
-  const schedule = live ? undefined : nextRangeToday(c, now);
-  const laterDay = c.openDays.find((d) => d !== c.currentDay);
-  const noLine = !!live && !!next && live.inLine === 0 && live.doctorStatus === 'in';
+const initialsOf = (name: string) => name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
-  let big: string;
-  let small: string;
-  let mint = false;
-  if (live && next && live.waitMin <= 120) {
-    mint = true;
-    big = noLine ? i.t('common.now') : String(Math.max(5, live.waitMin));
-    small = noLine ? tx('noLine') : tx('wait');
-  } else if (live && next) {
-    big = i.clock(Math.max(next.estTurn, now), c.timeZone);
-    small = tx('opens');
-  } else if (schedule) {
-    big = i.clock(Math.max(schedule.start, now), c.timeZone);
-    small = tx('opens');
-  } else {
-    big = laterDay ? dayLabel(laterDay, c.currentDay, i) : '–';
-    small = laterDay ? tx('nextDay') : tx('noHours');
-  }
-  const range = next ?? schedule;
-  const status = live?.doctorStatus === 'in' ? { dot: '', text: tx('in') }
-    : live?.doctorStatus === 'late' ? { dot: ' coral', text: tx('late', { n: live.lateMin }) }
-      : range ? { dot: ' amber', text: tx('visits', { r: i.range(range, c.timeZone) }) } : null;
-
-  const initials = c.doctor.name.replace(/^Dr\.?\s+/, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-  return (
-    <button onClick={onPick} className="doc-card tap" aria-label={`${c.doctor.name}, ${c.doctor.specialty}, ${big} ${small}`}>
-      {c.doctor.photo
-        ? <img className="doc-photo" src={c.doctor.photo} alt="" loading="lazy" />
-        : <span className="doc-mono-clean" aria-hidden="true">{initials}</span>}
-      <span className="doc-pill"><span className="doc-dot" />{c.doctor.specialty}</span>
-      <span className="doc-name" dir="auto">{c.doctor.name}</span>
-      <span className="doc-cred" dir="auto">{[c.doctor.credentials, c.area].filter(Boolean).join(' · ')}</span>
-      {status && <span className="doc-status"><span className={`live-dot${status.dot}`} style={{ width: 7, height: 7 }} />{status.text}</span>}
-      <span className="doc-tiles">
-        <span className="glass-tile">
-          <span className="gt-ico"><Icon name="coins" size={16} /></span>
-          <b className="num">{c.doctor.fee} <small>{i.t('common.egp')}</small></b>
-          <span>{tx('perVisitFee')}</span>
-        </span>
-        <span className="glass-tile">
-          <span className="gt-ico"><Icon name="star" size={16} /></span>
-          <b className="num">{c.doctor.rating > 0 ? c.doctor.rating : tx('newDoc')}</b>
-          <span>{c.doctor.reviews > 0 ? tx('reviews', { n: c.doctor.reviews }) : tx('videoToo')}</span>
-        </span>
-        <span className={`glass-tile${mint ? ' now' : ''}`}>
-          <span className="gt-ico"><Icon name="timer" size={16} /></span>
-          <b className="num" style={String(big).length > 6 ? { fontSize: 15.5 } : undefined}>{big}</b>
-          <span>{small}</span>
-        </span>
-      </span>
-    </button>
-  );
-};

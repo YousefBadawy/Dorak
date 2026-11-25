@@ -23,7 +23,7 @@ type Tab = 'home' | 'book' | 'visit' | 'health' | 'updates' | 'profile';
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
-export const PatientApp = ({ fullscreen = false, startTab = 'home', onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; onChangeClinic?: () => void }) => {
+export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: () => void }) => {
   const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
@@ -71,7 +71,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', onChangeClin
 
   const screen = {
     home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} />,
-    book: <Book s={s} me={me} now={now} mode={bookMode} back={() => setTab('home')} send={send}
+    book: <Book s={s} me={me} now={now} mode={bookMode} range={startRange} back={() => setTab('home')} send={send}
       onBooked={() => { setTab('visit'); setFlash({ text: i.t('book.done'), tone: 'ok' }); }} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     health: <HealthScreen me={me} save={saveProfile} />,
@@ -467,7 +467,7 @@ type Send = ReturnType<typeof useCommand>['send'];
 const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
 const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue', results: 'c-pink', procedure: 'c-orange', urgent: 'c-red' };
 
-const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; back: () => void; onBooked: () => void; send: Send }) => {
+const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: () => void; send: Send }) => {
   const i = useT();
   const hx = useHx();
   const [mode, setMode] = useState<VisitMode>(initialMode);
@@ -479,7 +479,7 @@ const Book = ({ s, me, now, mode: initialMode, back, onBooked, send }: { s: Clin
   const [reason, setReason] = useState<Reason>('new');
   const [note, setNote] = useState('');
   const avail = useMemo(() => availability(s, reason, now).filter((a) => a.range.end > now), [s, reason, now]);
-  const [rangeId, setRangeId] = useState<string | undefined>(undefined);
+  const [rangeId, setRangeId] = useState<string | undefined>(range); // the range picked on the doctor card, if any
   const chosen = avail.find((a) => a.range.id === rangeId && a.canFit) ?? avail.find((a) => a.canFit);
   const [busy, setBusy] = useState(false);
 

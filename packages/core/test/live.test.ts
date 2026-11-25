@@ -51,3 +51,21 @@ describe('journey phase', () => {
     expect(journeyPhase(s, id, T0)).toBe('cancelled');
   });
 });
+
+describe('booking preview (doctor card)', () => {
+  it('matches the queue estimate, keeps the real evening untouched, and carries lengths only', async () => {
+    const { bookingPreview, waitFor } = await import('../src');
+    const s = createDemoState(T0);
+    const before = JSON.stringify(s);
+    const p = bookingPreview(s, T0);
+    expect(JSON.stringify(s)).toBe(before); // a preview never books anyone
+    const open = p.slots.find((x) => !x.full)!;
+    const real = apply(s, { type: 'book', patientId: 'p-laila', rangeId: open.rangeId, reason: 'new', source: 'app' }, T0);
+    const w = waitFor(real.state, real.entryId!, T0)!;
+    expect(open.seenAt).toBe(Math.max(T0 + w.minutes * 60_000, open.start));
+    expect(open.ahead).toHaveLength(real.state.order.indexOf(real.entryId!));
+    const text = JSON.stringify(p);
+    for (const e of Object.values(s.entries)) expect(text).not.toContain(e.name);
+    expect(text).not.toContain('reason');
+  });
+});

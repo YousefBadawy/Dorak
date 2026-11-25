@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import { liveStatus } from '@dorak/core';
+import { MapPin } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { useOptionalClinic, useNow } from '../lib/hooks';
-import { Ecg, Icon, Logo } from '../lib/ui';
+import { Logo } from '../lib/ui';
+import { TONE } from '../ui/motion';
 
 type Live = NonNullable<ReturnType<typeof liveStatus>>;
 
-/** The page a patient opens from the WhatsApp link: no app, no login, no other names. */
+/**
+ * The page a patient opens from the WhatsApp link: no app, no login, no other names.
+ * Same look as the app's live turn: white sheet on grouped grey, one big number, one status colour.
+ */
 export const LivePage = ({ code }: { code: string }) => {
   const s = useOptionalClinic();
   const now = useNow(10_000);
@@ -20,42 +25,60 @@ export const LivePage = ({ code }: { code: string }) => {
     return () => clearInterval(t);
   }, [s, code]);
   const live = local ?? remote;
+  const ahead = live?.ahead ?? null;
+  const color = live?.status === 'with_doctor' ? TONE.ready : ahead !== null && ahead <= 1 ? TONE.soon : TONE.calm;
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--ink)', color: '#fff', display: 'flex', justifyContent: 'center' }}>
-      <div className="col" style={{ width: '100%', maxWidth: 460, padding: '28px 22px', gap: 18 }}>
-        <Logo light />
+    <div className="dk lt ap fx q-live">
+      <div className="q q-live-col">
+        <Logo />
         {!live ? (
-          <p style={{ color: 'rgba(255,255,255,0.75)' }}>This link has expired or the visit is finished.</p>
+          <section className="q-live-card">
+            <h1 className="q-title">This link has expired</h1>
+            <p className="q-note">The visit is finished or the link is no longer active.</p>
+          </section>
         ) : (
           <>
-            <div className="label" style={{ color: 'var(--mint)' }}>{live.clinic} · Token #{live.token}</div>
-            {live.status === 'with_doctor' ? (
-              <div className="display" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1 }}>It’s your turn.<br /><span style={{ color: 'var(--mint)' }}>Go to {live.room}.</span></div>
-            ) : live.status === 'done' ? (
-              <div className="display" style={{ fontSize: 40, fontWeight: 800 }}>Visit complete. Feel better, {live.firstName}!</div>
-            ) : (
-              <>
-                <div className="row" style={{ alignItems: 'flex-end', gap: 14 }}>
-                  <span className="display num" style={{ fontSize: 120, fontWeight: 800, lineHeight: 0.8, color: 'var(--mint)' }}>{live.ahead ?? '–'}</span>
-                  <span className="display" style={{ fontSize: 24, fontWeight: 700, paddingBottom: 10 }}>{live.ahead === 1 ? 'patient' : 'patients'} ahead<br />of {live.firstName}</span>
-                </div>
-                <div className="card" style={{ background: 'rgba(255,255,255,0.06)', borderColor: 'rgba(255,255,255,0.1)', padding: 16, color: '#fff' }}>
-                  <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.7)' }}>Estimated turn</div>
-                  <div className="display num" style={{ fontSize: 30, fontWeight: 800 }}>{live.estimate}</div>
+            <section className="q-live-card" aria-live="polite">
+              <div className="q-sub">{live.clinic} · <span className="q-tnum">#{live.token}</span></div>
+              {live.status === 'with_doctor' ? (
+                <>
+                  <div className="q-sub q-15 q-live-k">It’s your turn</div>
+                  <div className="q-big" style={{ color }}>Now</div>
+                  <p className="q-note">{live.doctor} is ready for you in <b>{live.room}</b>.</p>
+                </>
+              ) : live.status === 'done' ? (
+                <>
+                  <h1 className="q-title q-live-k">Visit complete</h1>
+                  <p className="q-note">Feel better, {live.firstName}.</p>
+                </>
+              ) : (
+                <>
+                  <div className="q-top">
+                    <div>
+                      <div className="q-sub q-15 q-live-k">Ahead of {live.firstName}</div>
+                      <div className="q-big" style={{ color }}>
+                        <span className="q-tnum">{ahead ?? '–'}</span>
+                        <span className="q-unit">{ahead === 1 ? 'patient' : 'patients'}</span>
+                      </div>
+                    </div>
+                    {ahead !== null && <div className="q-badge"><b className="q-tnum">#{ahead + 1}</b><small>in line</small></div>}
+                  </div>
+                  {live.estimate && <p className="q-note">Estimated turn <b className="q-tnum">{live.estimate}</b></p>}
                   {live.leaveInMin !== null && live.status !== 'checked_in' && (
-                    <div className="row" style={{ marginTop: 8, color: 'var(--mint)', fontWeight: 700 }}><Icon name="nav" size={16} />{live.leaveInMin > 0 ? `Leave in about ${live.leaveInMin} min` : 'Head to the clinic now'}</div>
+                    <p className="q-note"><b>{live.leaveInMin > 0 ? `Leave home in about ${live.leaveInMin} min` : 'Head to the clinic now'}</b></p>
                   )}
-                </div>
-                <div className="row" style={{ gap: 8, fontWeight: 600 }}>
-                  <span className={`live-dot${live.doctorStatus === 'in' ? '' : ' amber'}`} />
-                  {live.doctorStatus === 'in' ? `${live.doctor} is in · line moving` : live.doctorStatus === 'late' ? `${live.doctor} is running ${live.lateMin} min late` : `${live.doctor} hasn’t arrived yet`}
-                </div>
-              </>
-            )}
-            <Ecg />
-            <div className="row" style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13 }}><Icon name="pin" size={16} />{live.address}</div>
-            <p style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12 }}>Updates every few seconds. Reply on WhatsApp to push back or cancel.</p>
+                  <p className="q-eta q-live-doc">
+                    <span className={`live-dot${live.doctorStatus === 'in' ? '' : ' amber'}`} />
+                    {live.doctorStatus === 'in' ? `${live.doctor} is in · the line is moving` : live.doctorStatus === 'late' ? `${live.doctor} is running ${live.lateMin} min late` : `${live.doctor} hasn’t arrived yet`}
+                  </p>
+                </>
+              )}
+            </section>
+            <div className="q-group">
+              <div className="q-row"><span className="q-row-ico" style={{ background: '#0A84FF' }}><MapPin size={16} /></span><span className="q-row-label">{live.address}</span></div>
+            </div>
+            <p className="q-hint">Updates every few seconds. Reply on WhatsApp to push back or cancel.</p>
           </>
         )}
       </div>
