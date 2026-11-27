@@ -2614,10 +2614,6 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .art-spec.on small { color: rgba(255,255,255,.55); }
 .art-spec-ico { width: 44px; height: 44px; }
 .art-spec:focus-visible, .art-lan-btn:focus-visible, .art-lan-add:focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
-.art-scene { display: block; width: 100%; height: 100%; }
-.art-stage { margin: 0; overflow: hidden; border-radius: 20px; background: #000; }
-.art-stage-in { aspect-ratio: 390 / 240; }
-.art-stage figcaption { padding: 0 16px 14px; font-size: 14px; color: rgba(255,255,255,.7); }
 .art-lanterns { overflow: hidden; border-radius: 22px; background: #000; color: #fff; }
 .art-lan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 16px 16px 0; font-size: 15px; font-weight: 600; }
 .art-done { font-size: 13px; color: #34C759; }
@@ -2648,3 +2644,14 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .art-ticket-note { margin: 16px 0; font-size: 14px; color: #6B6B6B; }
 /* the patient app is one centred phone-width column on every screen size */
 .pt-app, .lt-hero > .col, .lt-sheet { width: 100%; max-width: 430px !important; margin-inline: auto !important; }
+
+/* My turn, illustrated (TurnArt.jsx) */
+.ta-card { position: relative; margin: 16px 0 0; overflow: hidden; border-radius: 22px; background: #000; color: #fff; }
+.ta-stage { position: relative; aspect-ratio: 390 / 240; }
+.ta-fill { position: absolute; inset: 0; }
+.ta-svg { display: block; width: 100%; height: 100%; direction: ltr; } /* the drawing is not mirrored; its labels anchor from the left */
+.ta-live { position: absolute; inset-inline-end: 12px; top: 12px; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.55); font-size: 10px; font-weight: 700; letter-spacing: .14em; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.ta-dot { width: 6px; height: 6px; border-radius: 50%; }
+.ta-cap { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.ta-cap b { white-space: nowrap; font-size: 17px; font-weight: 600; }
+.ta-cap span { font-size: 13px; color: rgba(255,255,255,.55); text-align: end; }

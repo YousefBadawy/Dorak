@@ -22,7 +22,7 @@ import { MapHeader } from '../ui/MapHeader';
 import { FADE, SHEET, SPRING, TONE, type Tone } from '../ui/motion';
 import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
-import { HomeScene, InsideScene, RoomScene } from '../ui/DorakArt';
+import { TurnArt, type TurnStage } from '../ui/TurnArt';
 import { Toggle } from '../ui/Toggle';
 import { TripProgress } from '../ui/TripProgress';
 import { WalletPass } from '../ui/WalletPass';
@@ -33,10 +33,9 @@ type Send = ReturnType<typeof useCommand>['send'];
 /** The engine's own default trip time when we don't know where the patient is. */
 const DEFAULT_TRIP_MIN = 15;
 const STEP: Record<EntryStatus, number> = { booked: 0, coming: 1, here_claimed: 1, checked_in: 2, with_doctor: 3, done: 3, no_show: 0, cancelled: 0 };
-/** The art scene follows the visit status: still out (booked, on the way) → at home; checked in → waiting room; called → inside. */
-type Scene = 'home' | 'room' | 'inside';
-const sceneOf = (status: EntryStatus): Scene | null =>
-  status === 'with_doctor' ? 'inside' : status === 'checked_in' ? 'room' : status === 'booked' || status === 'coming' || status === 'here_claimed' ? 'home' : null;
+/** The illustrated scene follows the visit status: booked → home, on the way (or at the door) → bridge, checked in → waiting room, called → the doctor. */
+const sceneOf = (status: EntryStatus): TurnStage | null =>
+  status === 'with_doctor' ? 'doctor' : status === 'checked_in' ? 'checkedin' : status === 'coming' || status === 'here_claimed' ? 'onway' : status === 'booked' ? 'booked' : null;
 const TONE_OF: Partial<Record<Phase, Tone>> = { leave: 'soon', next: 'soon', inside: 'ready' };
 const MIN = 60_000;
 
@@ -261,14 +260,9 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
 
           <TripProgress steps={steps} step={step} color={color} />
           {art && (
-            <figure className="art-stage">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div key={art} className="art-stage-in" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-                  {art === 'home' ? <HomeScene mins={minutes} /> : art === 'room' ? <RoomScene pos={ahead + 1} room={room} you={i.t('q.you')} /> : <InsideScene />}
-                </motion.div>
-              </AnimatePresence>
-              <figcaption>{art === 'home' ? i.t('q.sceneHome') : art === 'room' ? i.t('art.room') : i.t('q.sceneRoom', { doctor: s.doctor.name, room })}</figcaption>
-            </figure>
+            <TurnArt stage={art} ahead={ahead} serving={serving} you={entry.token} room={room}
+              title={i.t(`ta.${art}`)} sub={art === 'doctor' ? i.t('ta.doctorSub', { room }) : i.t(`ta.${art}Sub`)}
+              servingLabel={i.t('ta.serving')} youLabel={i.t('ta.you')} />
           )}
           {!inside && <AheadAvatars label={i.t('q.ahead')} tokens={tokens} you={i.t('q.you')} />}
 
