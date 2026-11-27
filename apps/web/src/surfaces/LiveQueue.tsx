@@ -260,7 +260,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
 
           <TripProgress steps={steps} step={step} color={color} />
           {art && (
-            <TurnArt stage={art} ahead={ahead} serving={serving} you={entry.token} room={room}
+            <TurnArt stage={art} line={[...tokens, entry.token]} serving={serving} you={entry.token} room={room}
               title={i.t(`ta.${art}`)} sub={art === 'doctor' ? i.t('ta.doctorSub', { room }) : i.t(`ta.${art}Sub`)}
               servingLabel={i.t('ta.serving')} youLabel={i.t('ta.you')} />
           )}

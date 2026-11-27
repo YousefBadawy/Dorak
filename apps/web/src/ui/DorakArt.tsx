@@ -1,8 +1,8 @@
-import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useT } from '../lib/i18n';
 import { SHEET, SPRING } from './motion';
 import { Sheet } from './primitives';
+import { keyTap } from './scenes/kit';
 
 /**
  * Dorak · Art edition (design DorakArt.jsx): evening Cairo in white ink on black. Clinics are the lit
@@ -165,48 +165,6 @@ export const TicketSheet = ({ open, onClose, onSee, doctor, when, place, number,
   );
 };
 
-// ---------------------------------------------------------------- Health: your vitals are a constellation
-
-/** Star spots on a 390×260 sky, taken in order by the vitals the patient logs. */
-const STAR_SPOTS: [number, number][] = [[104, 104], [270, 84], [200, 186], [326, 170], [60, 190], [170, 60]];
-const keyTap = (run: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } };
-
-export interface SkyStar { kind: string; name: string; value?: string; unit: string }
-
-/** One star per vital, lit when there is a reading. Tap a star to log that vital. */
-export const HealthSky = ({ stars, onPick, label }: { stars: SkyStar[]; onPick: (kind: string) => void; label: string }) => {
-  const ink = useInk();
-  const reduce = useReducedMotion();
-  const pts = stars.slice(0, STAR_SPOTS.length).map((s, n) => ({ ...s, x: STAR_SPOTS[n]![0], y: STAR_SPOTS[n]![1] }));
-  return (
-    <svg viewBox="0 0 390 260" className="art-sky" preserveAspectRatio="xMidYMid slice" role="group" aria-label={label}>
-      <rect width="390" height="260" fill="#000" />
-      {[[30, 30], [140, 130], [240, 24], [360, 90], [50, 240], [300, 230], [190, 120], [350, 30]].map(([x, y], i) => (
-        <motion.circle key={i} cx={x} cy={y} r=".9" fill="#fff" animate={reduce ? undefined : { opacity: [0.15, 0.7, 0.15] }} transition={{ duration: 3 + (i % 3), repeat: Infinity, delay: i * 0.5 }} />
-      ))}
-      <Moon />
-      {pts.length > 1 && pts.map((a, n) => {
-        if (pts.length === 2 && n === 1) return null;
-        const b = pts[(n + 1) % pts.length]!;
-        const both = !!a.value && !!b.value;
-        return <motion.path key={a.kind} {...(both ? ink(0.2 + n * 0.15, 0.8) : {})} d={`M${a.x} ${a.y} L${b.x} ${b.y}`} stroke="#fff" strokeOpacity={both ? 0.8 : 0.18} strokeWidth={both ? 1.2 : 1} strokeDasharray={both ? undefined : '2 5'} />;
-      })}
-      {pts.map(({ kind, name, value, unit, x, y }) => {
-        const on = !!value;
-        const r = on ? 7 : 4;
-        return (
-          <g key={kind} className="art-hit" role="button" tabIndex={0} aria-label={on ? `${name}: ${value} ${unit}` : name} onClick={() => onPick(kind)} onKeyDown={keyTap(() => onPick(kind))}>
-            <circle cx={x} cy={y} r="22" fill="transparent" />
-            {on && <motion.circle cx={x} cy={y} r="9" fill="#fff" fillOpacity=".12" animate={reduce ? undefined : { r: [9, 13, 9] }} transition={{ duration: 3, repeat: Infinity }} />}
-            <path d={`M${x} ${y - r} L${x + 1.4} ${y - 1.4} L${x + r} ${y} L${x + 1.4} ${y + 1.4} L${x} ${y + r} L${x - 1.4} ${y + 1.4} L${x - r} ${y} L${x - 1.4} ${y - 1.4} Z`} fill="#fff" fillOpacity={on ? 1 : 0.35} />
-            <text x={x} y={y + 24} textAnchor="middle" fontSize="11" fontWeight="600" fill="#fff" fillOpacity={on ? 0.9 : 0.45}>{on ? `${value} ${unit}` : name}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-};
-
 // ---------------------------------------------------------------- Medicines: a string of fanous lanterns
 
 const Lantern = ({ x, on, i }: { x: number; on: boolean; i: number }) => {
@@ -253,45 +211,6 @@ export const Lanterns = ({ doses, onTap, onAdd, max = 6 }: { doses: LanternDose[
         )) : <button onClick={onAdd} className="art-lan-add">{i.t('art.addMed')}</button>}
       </div>
     </div>
-  );
-};
-
-// ---------------------------------------------------------------- Profile: your family sails together
-
-/** You and up to three family members as feluccas; the dashed sail adds someone. */
-export const Fleet = ({ me, family, onAdd, label, addLabel }: { me: string; family: { id: string; initials: string }[]; onAdd: () => void; label: string; addLabel: string }) => {
-  const ink = useInk();
-  const reduce = useReducedMotion();
-  const boats = [{ id: 'me', initials: me, big: true }, ...family.slice(0, 3).map((f) => ({ ...f, big: false }))];
-  const gap = 70;
-  const start = 195 - ((boats.length + 1) * gap) / 2 + gap / 2;
-  return (
-    <svg viewBox="0 0 390 240" className="art-sky" preserveAspectRatio="xMidYMax slice" role="group" aria-label={label}>
-      <rect width="390" height="240" fill="#000" />
-      <Moon />
-      <motion.path {...ink(0, 1)} d="M0 182 H390" stroke="#fff" strokeOpacity=".35" />
-      {[198, 214, 230].map((y, i) => <motion.path key={y} d={wave(y, 2.2)} fill="none" stroke="#fff" strokeOpacity={0.45 - i * 0.1} strokeDasharray="14 10" animate={reduce ? undefined : { strokeDashoffset: [0, -48] }} transition={{ duration: 6 + i * 2, repeat: Infinity, ease: 'linear' }} />)}
-      {boats.map((b, i) => {
-        const x = start + i * gap;
-        return (
-          <motion.g key={b.id} initial={reduce ? false : { x: -120, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ ...SHEET, delay: reduce ? 0 : 0.2 + i * 0.12 }}>
-            <motion.g animate={reduce ? undefined : { y: [0, -2.5, 0], rotate: [-1.5, 1.5, -1.5] }} transition={{ duration: 3 + i * 0.5, repeat: Infinity, ease: 'easeInOut' }} style={{ originX: `${x}px`, originY: '196px' }}>
-              <g transform={`translate(${x} 196) scale(${b.big ? 1.25 : 1})`}>
-                <path d="M-22 0 Q0 10 22 0 Z" fill="#fff" />
-                <path d="M-3 0 V-56 L24 -6 Z" fill={b.big ? '#fff' : 'none'} stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" />
-                <path d="M-3 -56 L-22 -32" stroke="#fff" strokeWidth="1.3" />
-                <text x="8" y="-16" textAnchor="middle" fontSize="11" fontWeight="700" fill={b.big ? '#000' : '#fff'}>{b.initials}</text>
-              </g>
-            </motion.g>
-          </motion.g>
-        );
-      })}
-      <g transform={`translate(${start + boats.length * gap} 196)`} className="art-hit" role="button" tabIndex={0} aria-label={addLabel} onClick={onAdd} onKeyDown={keyTap(onAdd)}>
-        <rect x="-26" y="-64" width="56" height="76" fill="transparent" />
-        <path d="M-3 0 V-50 L22 -6 Z" fill="none" stroke="#fff" strokeOpacity=".5" strokeDasharray="3 4" strokeLinejoin="round" />
-        <path d="M2 -20 H12 M7 -25 V-15" stroke="#fff" strokeOpacity=".8" strokeWidth="1.5" strokeLinecap="round" />
-      </g>
-    </svg>
   );
 };
 

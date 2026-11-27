@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Entry, MedReminder, Profile, VitalKind, VitalReading } from '@dorak/core';
 import type { MeApi } from '../lib/hooks';
 import { MedsTab } from '../ui/tabs/MedsTab';
-import { HealthSky, Lanterns } from '../ui/DorakArt';
+import { SceneCard, SceneMeds, SceneRooftop } from '../ui/DorakScenes';
+import { weekDone } from '@dorak/core';
 import { useT, type I18n } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { Segmented } from '../lib/viz';
@@ -202,21 +203,20 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
   const [view, setView] = useState<'live' | 'trends'>('live');
   const people = [me.name, ...me.family.map((f) => f.name)];
   const vitals = me.vitals ?? [];
-  const doses = todaysDoses(me.reminders ?? []);
   const logVital = (k: VitalKind) => { setView('live'); setAdding(k); setTimeout(() => document.getElementById('vitals')?.scrollIntoView({ behavior: 'smooth' }), 50); };
-  // the sky: one star per vital the patient logs, lit by the latest own reading
-  const stars = PATIENT_VITALS.map((v) => {
-    const last = [...vitals].reverse().find((r) => r.kind === v.kind && !r.forName);
-    return { kind: v.kind, name: hx(v.kind), unit: v.unit, value: last ? vitalText(last) : undefined };
-  });
-  const lit = stars.filter((x) => x.value).length;
+  // the rooftop sky: one star per vital the patient logs, lit when it was logged today
+  const todayText = new Date().toDateString();
+  const stars = PATIENT_VITALS.map((v) => ({ kind: v.kind, label: hx(v.kind), on: vitals.some((r) => r.kind === v.kind && !r.forName && new Date(r.at).toDateString() === todayText) }));
+  const lit = stars.filter((x) => x.on).length;
+  // the pill organiser: this week, Saturday first, a day lit when all its doses were taken
+  const week = weekDone(me.reminders ?? [], Date.now(), LOCAL_TZ);
+  const dayLetters = week.days.map((d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : i.lang, { weekday: 'narrow', timeZone: 'UTC' }));
 
   return (
     <div className="col ap-page" style={{ gap: 22 }}>
-      <div className="art-hero art-health">
-        <div className="art-cap"><small>{i.t('art.skyTitle')}</small><b>{i.t('art.skyLit', { n: lit, total: stars.length })}</b></div>
-        <HealthSky stars={stars} label={i.t('art.skyTitle')} onPick={(k) => logVital(k as VitalKind)} />
-      </div>
+      <SceneCard ratio="390 / 260" title={i.t('art.skyLit', { n: lit, total: stars.length })}>
+        <SceneRooftop stars={stars} label={i.t('art.skyTitle')} onPick={(k) => logVital(k as VitalKind)} />
+      </SceneCard>
       <header className="ap-large hello-block">
         <h1 className="ap-title ap-title-xl">{hx('titleA')} <b>{hx('titleB')}</b></h1>
         <HeartLine className="under-hello" />
@@ -225,14 +225,9 @@ export const HealthScreen = ({ me, save, focus }: { me: Profile; save: Save; foc
       {view === 'trends' ? <TrendsView me={me} /> : (<>
       <InsightsCard me={me} />
 
-      <Lanterns doses={doses.map((d) => ({ key: `${d.r.id}|${d.key}`, name: d.r.vital ? hx(d.r.vital) : d.r.name, time: fmt(d.time), taken: d.state === 'taken' }))}
-        onAdd={() => document.getElementById('meds')?.scrollIntoView({ behavior: 'smooth' })}
-        onTap={(k) => {
-          const d = doses.find((x) => `${x.r.id}|${x.key}` === k);
-          if (!d) return;
-          if (d.r.vital && d.state !== 'taken') { setForDose({ id: d.r.id, slot: d.key, forName: d.r.forName }); logVital(d.r.vital); return; }
-          void save((m) => m.medicine({ type: 'dose', id: d.r.id, slot: d.key, status: d.state === 'taken' ? null : 'taken' }));
-        }} />
+      <SceneCard ratio="390 / 220" title={i.t('sc.medsWeek', { n: week.done.filter(Boolean).length })}>
+        <SceneMeds days={week.done} today={week.today} labels={dayLetters} />
+      </SceneCard>
 
       <div id="meds">
         <MedsTab me={me} people={people} fmt={fmt} notifyHint={i.t('md.notify')}

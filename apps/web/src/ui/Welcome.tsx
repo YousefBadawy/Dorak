@@ -1,3 +1,4 @@
+import { SceneWelcome } from './DorakScenes';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, ClipboardList, Stethoscope } from 'lucide-react';
@@ -45,32 +46,6 @@ export const Wordmark = ({ play = true, size = 64, dark = false }: { play?: bool
       <motion.span layout transition={SOFT} style={{ order: stage === 0 ? 1 : 2 }} aria-hidden="true">r</motion.span>
       <motion.span style={{ order: 3 }} initial={false} animate={{ opacity: stage === 2 ? 1 : 0, x: stage === 2 ? 0 : -size * 0.2 }} transition={SOFT} aria-hidden="true">ak</motion.span>
     </span>
-  );
-};
-
-// ---------------------------------------------------------------- the live line: dots step forward, yours is blue
-
-const LiveLine = ({ dark = true, count = 9, you = 3 }: { dark?: boolean; count?: number; you?: number }) => {
-  const i = useT();
-  const [ids, setIds] = useState(() => Array.from({ length: count }, (_, n) => n));
-  const [n, setN] = useState(count);
-  useEvery(2400, () => { setIds((a) => [...a.slice(1), n]); setN((x) => x + 1); }, [n]);
-  const back = i.dir === 'rtl' ? 20 : -20;
-  return (
-    <div className="wl-line" aria-hidden="true">
-      <span className={`wl-line-doc${dark ? '' : ' light'}`}><Stethoscope size={20} /></span>
-      <div className="wl-line-dots">
-        <AnimatePresence initial={false} mode="popLayout">
-          {ids.map((id, k) => (
-            <motion.span key={id} layout initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.2, opacity: 0, x: back }} transition={SPRING}
-              className="wl-line-dot"
-              style={{ width: k === you ? 18 : 12, height: k === you ? 18 : 12, background: k === you ? BLUE : dark ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.12)' }}>
-              {k === you && <motion.span className="wl-ring" animate={{ scale: [1, 2], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity }} />}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-    </div>
   );
 };
 
@@ -205,7 +180,7 @@ export const WelcomeScreen = ({ onPatient, onStaff }: { onPatient: () => void; o
         <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="wl-ar" lang="ar" dir="rtl">دورك… من غير طابور</motion.p>
       )}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.45 }} className="wl-linebox">
-        <LiveLine />
+        <div className="wl-scene"><SceneWelcome /></div>
         <div className="wl-cap">{i.t('wl.lineCap')}</div>
       </motion.div>
       <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...SOFT, delay: 0.55 }} className="wl-actions">

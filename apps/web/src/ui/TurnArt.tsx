@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Defs, INK, Moon, Skyline, SOFT, Stars } from './scenes/kit';
 
 /**
  * Dorak · My turn, illustrated (design TurnArt.jsx): four scenes from one evening in Cairo, picked by the
@@ -7,52 +8,12 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
  */
 export type TurnStage = 'booked' | 'onway' | 'checkedin' | 'doctor';
 
-const SOFT = { type: 'spring', stiffness: 200, damping: 28 } as const;
-const INK = { sky1: '#0D1626', sky2: '#1C2B42', far: '#1B2638', mid: '#121A28', near: '#090D15', wall: '#14141A', floor: '#0C0C10', warm: '#FFB547', blue: '#0A84FF', green: '#34C759' };
-
-// ---------------------------------------------------------------- shared pieces
-const Defs = ({ id }: { id: string }) => ( // mashrabiya lattice + sky + light falloff
-  <defs>
-    <pattern id={`mash-${id}`} width="18" height="18" patternUnits="userSpaceOnUse">
-      <path d="M9 1.5 L11.2 6.8 L16.5 9 L11.2 11.2 L9 16.5 L6.8 11.2 L1.5 9 L6.8 6.8 Z" fill="none" stroke="currentColor" strokeWidth=".9" />
-      <path d="M0 0 L4 4 M18 0 L14 4 M0 18 L4 14 M18 18 L14 14" stroke="currentColor" strokeWidth=".9" />
-      <circle cx="9" cy="9" r="1.3" fill="currentColor" />
-    </pattern>
-    <linearGradient id={`sky-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={INK.sky1} /><stop offset="1" stopColor={INK.sky2} /></linearGradient>
-    <linearGradient id={`fall-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={INK.warm} stopOpacity=".34" /><stop offset="1" stopColor={INK.warm} stopOpacity="0" /></linearGradient>
-    <linearGradient id={`water-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#13203A" /><stop offset="1" stopColor="#070A12" /></linearGradient>
-  </defs>
-);
-const Stars = ({ pts }: { pts: [number, number, number?][] }) => {
-  const reduce = useReducedMotion();
-  return <>{pts.map(([x, y, r = 0.9], i) => <motion.circle key={i} cx={x} cy={y} r={r} fill="#fff" opacity={reduce ? 0.6 : undefined} animate={reduce ? undefined : { opacity: [0.2, 0.9, 0.2] }} transition={{ duration: 2.5 + (i % 4), repeat: Infinity, delay: i * 0.3 }} />)}</>;
-};
-const Moon = ({ x, y, r = 10, bg }: { x: number; y: number; r?: number; bg: string }) => <g><circle cx={x} cy={y} r={r} fill="#F4EFE6" /><circle cx={x + r * 0.45} cy={y - r * 0.25} r={r * 0.92} fill={bg} /></g>;
-/** A band of buildings with lit windows; deterministic so it doesn't flicker on re-render. */
-const Band = ({ y, h, fill, seed = 1, lights = 0.25, width = 390, tower }: { y: number; h: number; fill: string; seed?: number; lights?: number; width?: number; tower?: number }) => {
-  const blocks: [number, number, number][] = [];
-  let x = -10, k = seed;
-  while (x < width + 10) { k = (k * 9301 + 49297) % 233280; const w = 18 + (k % 26); const bh = h * (0.45 + ((k >> 3) % 55) / 100); blocks.push([x, w, bh]); x += w + 2; }
-  return (
-    <g>
-      {tower !== undefined && (<g fill={fill}><path d={`M${tower} ${y} L${tower + 4} ${y - h * 1.9} L${tower - 2} ${y - h * 1.95} Q${tower + 6} ${y - h * 2.25} ${tower + 14} ${y - h * 1.95} L${tower + 8} ${y - h * 1.9} L${tower + 12} ${y} Z`} /><rect x={tower + 5} y={y - h * 2.3} width="2" height={h * 0.15} /></g>)}
-      {blocks.map(([bx, w, bh], i) => (
-        <g key={i}>
-          <rect x={bx} y={y - bh} width={w} height={bh + 2} fill={fill} />
-          {Array.from({ length: Math.floor(bh / 9) - 1 }, (_, r) => Array.from({ length: Math.floor((w - 4) / 6) }, (_, c) => ((i * 7 + r * 5 + c * 3 + seed) % 11) / 11 < lights &&
-            <rect key={`${r}-${c}`} x={bx + 3 + c * 6} y={y - bh + 5 + r * 9} width="2.4" height="3.4" fill={INK.warm} fillOpacity={0.55 + ((r + c) % 3) * 0.15} />))}
-        </g>
-      ))}
-    </g>
-  );
-};
-
 // ---------------------------------------------------------------- 1 · Booked: your window at home, tea steaming on the sill
 const SceneHome = () => {
   const reduce = useReducedMotion();
   const id = 'home';
   return (
-    <svg viewBox="0 0 390 240" className="ta-svg" aria-hidden="true">
+    <svg viewBox="0 0 390 240" className="sc-svg" aria-hidden="true">
       <Defs id={id} />
       <rect width="390" height="240" fill={INK.wall} />
       <clipPath id="ta-win"><path d="M70 214 V70 Q70 22 195 22 Q320 22 320 70 V214 Z" /></clipPath>
@@ -61,9 +22,9 @@ const SceneHome = () => {
         <Stars pts={[[110, 50], [150, 38], [250, 44], [290, 70], [200, 60, 1.2], [128, 88]]} />
         <Moon x={262} y={62} r={12} bg="#13203A" />
         <motion.path d="M90 80 q20 -8 40 0 q14 -6 28 0" fill="none" stroke="#fff" strokeOpacity=".12" strokeWidth="6" strokeLinecap="round" animate={reduce ? undefined : { x: [0, 40, 0] }} transition={{ duration: 40, repeat: Infinity, ease: 'easeInOut' }} />
-        <Band y={214} h={118} fill={INK.far} seed={3} lights={0.14} />
-        <Band y={214} h={70} fill={INK.mid} seed={6} lights={0.22} />
-        <Band y={214} h={36} fill={INK.near} seed={8} lights={0.32} />
+        <Skyline y={214} h={118} fill={INK.far} seed={3} lights={0.14} />
+        <Skyline y={214} h={70} fill={INK.mid} seed={6} lights={0.22} />
+        <Skyline y={214} h={36} fill={INK.near} seed={8} lights={0.32} />
       </g>
       <g style={{ color: '#E9DCC6' }} opacity=".55">
         <path d="M70 214 V70 Q70 40 112 28 V214 Z" fill={`url(#mash-${id})`} />
@@ -94,13 +55,13 @@ const SceneBridge = () => {
   const id = 'bridge';
   const lamps = Array.from({ length: 10 }, (_, i) => i * 70);
   return (
-    <svg viewBox="0 0 390 240" className="ta-svg" aria-hidden="true">
+    <svg viewBox="0 0 390 240" className="sc-svg" aria-hidden="true">
       <Defs id={id} />
       <rect width="390" height="240" fill={`url(#sky-${id})`} />
       <Stars pts={[[40, 30], [120, 22], [210, 40], [300, 26], [360, 52]]} />
       <Moon x={330} y={44} r={10} bg={INK.sky1} />
       <motion.g animate={reduce ? undefined : { x: [0, -390] }} transition={{ duration: 60, repeat: Infinity, ease: 'linear' }}>
-        <Band y={150} h={52} fill={INK.far} seed={5} lights={0.16} width={800} tower={260} />
+        <Skyline y={150} h={52} fill={INK.far} seed={5} lights={0.16} width={800} tower={260} />
       </motion.g>
       <rect y="150" width="390" height="90" fill={`url(#water-${id})`} />
       {Array.from({ length: 14 }, (_, i) => (
@@ -138,13 +99,16 @@ const SceneBridge = () => {
 // ---------------------------------------------------------------- 3 · Checked in: the waiting room, light through the mashrabiya, the board counting
 const pad2 = (n: number | null) => (n === null ? '––' : String(n).padStart(2, '0'));
 
-const SceneRoom = ({ ahead, serving, you, servingLabel, youLabel }: { ahead: number; serving: number | null; you: number; servingLabel: string; youLabel: string }) => {
+/**
+ * The waiting room with the real line: `line` is the tokens in order (first in line first, at most five
+ * fit on the bench), `mark` the token drawn in blue and shown on the board with `markLabel` (you, or
+ * the next patient on the doctor's screen). Each person is keyed by token, so whoever is called walks out.
+ */
+export const SceneRoom = ({ line, mark, serving, servingLabel, markLabel }: { line: number[]; mark: number | null; serving: number | null; servingLabel: string; markLabel: string }) => {
   const reduce = useReducedMotion();
   const id = 'room';
-  const seated = Math.min(ahead, 4); // five seats: up to four ahead of you, then you
-  const people = Array.from({ length: seated + 1 }, (_, i) => i); // 0 = first in line … seated = you
   return (
-    <svg viewBox="0 0 390 240" className="ta-svg" aria-hidden="true">
+    <svg viewBox="0 0 390 240" className="sc-svg" aria-hidden="true">
       <Defs id={id} />
       <rect width="390" height="240" fill={INK.wall} />
       <path d="M0 186 H390 V240 H0 Z" fill={INK.floor} />
@@ -160,24 +124,23 @@ const SceneRoom = ({ ahead, serving, you, servingLabel, youLabel }: { ahead: num
         <rect width="146" height="58" rx="6" fill="#050507" stroke="#2A2A33" strokeWidth="2" />
         <text x="12" y="20" fontSize="8" fontWeight="700" fill="#fff" fillOpacity=".5" letterSpacing="1.5">{servingLabel}</text>
         <text x="12" y="47" fontSize="24" fontWeight="800" fill={INK.warm} style={{ fontVariantNumeric: 'tabular-nums' }}>{pad2(serving)}</text>
-        <text x="96" y="20" fontSize="8" fontWeight="700" fill="#fff" fillOpacity=".5" letterSpacing="1.5">{youLabel}</text>
-        <text x="96" y="47" fontSize="24" fontWeight="800" fill={INK.blue} style={{ fontVariantNumeric: 'tabular-nums' }}>{pad2(you)}</text>
+        <text x="96" y="20" fontSize="8" fontWeight="700" fill="#fff" fillOpacity=".5" letterSpacing="1.5">{markLabel}</text>
+        <text x="96" y="47" fontSize="24" fontWeight="800" fill={INK.blue} style={{ fontVariantNumeric: 'tabular-nums' }}>{pad2(mark)}</text>
       </g>
       <g transform="translate(232 186)"><path d="M-10 0 L-8 -18 H8 L10 0 Z" fill="#3A2E28" /><path d="M0 -18 Q-14 -40 -20 -52 M0 -18 Q-2 -48 6 -64 M0 -18 Q12 -36 22 -44 M0 -18 Q-8 -30 -22 -30" fill="none" stroke="#5E8C6A" strokeWidth="2" strokeLinecap="round" /></g>
       <rect x="22" y="150" width="200" height="8" rx="3" fill="#2A2A33" />
       {[0, 1, 2, 3, 4].map((s) => <path key={s} d={`M${34 + s * 40} 158 V186`} stroke="#2A2A33" strokeWidth="3" />)}
-      {/* each person keeps their key (places before you), so when the first is called they walk to the door */}
       <AnimatePresence initial={false}>
-        {people.map((i) => {
-          const me = i === seated;
+        {line.slice(0, 5).map((token, i) => {
+          const me = token === mark;
           const fill = me ? INK.blue : '#D9D4CC';
           return (
-            <motion.g key={`p${i - seated}`} initial={false} animate={{ x: 192 - i * 40, opacity: 1 }} transition={reduce ? { duration: 0 } : SOFT}
+            <motion.g key={token} initial={false} animate={{ x: 192 - i * 40, opacity: 1 }} transition={reduce ? { duration: 0 } : SOFT}
               exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { x: 300, y: -6, opacity: 0, transition: { duration: 1.4, ease: 'easeIn' } }}>
               <circle cx="0" cy="118" r="8" fill={fill} />
               <path d="M-12 152 Q-12 130 0 130 Q12 130 12 152 Z" fill={fill} />
               <path d="M-6 152 V176 M6 152 V176" stroke={fill} strokeWidth="5" strokeLinecap="round" />
-              {me && <text x="0" y="102" textAnchor="middle" fontSize="10" fontWeight="800" fill={INK.blue} letterSpacing="1">{youLabel}</text>}
+              {me && <text x="0" y="102" textAnchor="middle" fontSize="10" fontWeight="800" fill={INK.blue} letterSpacing="1">{markLabel}</text>}
             </motion.g>
           );
         })}
@@ -192,7 +155,7 @@ const SceneDoctor = ({ room }: { room: string }) => {
   const id = 'doc';
   const plate = Math.max(34, 12 + room.length * 8);
   return (
-    <svg viewBox="0 0 390 240" className="ta-svg" aria-hidden="true">
+    <svg viewBox="0 0 390 240" className="sc-svg" aria-hidden="true">
       <Defs id={id} />
       <rect width="390" height="240" fill={INK.wall} />
       <path d="M0 192 H390 V240 H0 Z" fill={INK.floor} />
@@ -222,8 +185,8 @@ const SceneDoctor = ({ room }: { room: string }) => {
 // ---------------------------------------------------------------- the card
 
 /** The illustrated scene for one visit status, with the LIVE chip and the line under it. */
-export const TurnArt = ({ stage, ahead, serving, you, room, title, sub, servingLabel, youLabel }: {
-  stage: TurnStage; ahead: number; serving: number | null; you: number; room: string; title: string; sub: string; servingLabel: string; youLabel: string;
+export const TurnArt = ({ stage, line, serving, you, room, title, sub, servingLabel, youLabel }: {
+  stage: TurnStage; line: number[]; serving: number | null; you: number; room: string; title: string; sub: string; servingLabel: string; youLabel: string;
 }) => {
   const reduce = useReducedMotion();
   return (
@@ -232,7 +195,7 @@ export const TurnArt = ({ stage, ahead, serving, you, room, title, sub, servingL
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={stage} className="ta-fill" initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.03 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0.15 : 0.45 }}>
             {stage === 'booked' ? <SceneHome /> : stage === 'onway' ? <SceneBridge /> : stage === 'checkedin'
-              ? <SceneRoom ahead={ahead} serving={serving} you={you} servingLabel={servingLabel} youLabel={youLabel} /> : <SceneDoctor room={room} />}
+              ? <SceneRoom line={line.slice(-5)} mark={you} serving={serving} servingLabel={servingLabel} markLabel={youLabel} /> : <SceneDoctor room={room} />}
           </motion.div>
         </AnimatePresence>
         <span className="ta-live">

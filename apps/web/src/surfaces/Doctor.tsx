@@ -5,6 +5,8 @@ import { isLocalMode } from '../lib/backend';
 import { errorText } from '../lib/hooks';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
+import { SceneCard, SceneDoctorRoom } from '../ui/DorakScenes';
+import { SceneRoom } from '../ui/TurnArt';
 import { Avatar, Device, Icon, Toast, Render } from '../lib/ui';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
@@ -157,6 +159,9 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
 
       {tab === 'room' && (
         <>
+      <SceneCard ratio="390 / 220" title={s.nowId ? i.t('sc.roomBusy', { n: s.order.length }) : i.t('sc.roomFree')}>
+        <SceneDoctorRoom free={!s.nowId} waiting={s.order.length} />
+      </SceneCard>
       {!inClinic ? (
         <section className="board">
           <div className="board-head" style={{ color: s.doctorStatus.status === 'late' ? 'var(--coral-text)' : 'var(--amber-text)' }}>
@@ -256,6 +261,10 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
       )}
       {tab === 'line' && (
         <>
+      <SceneCard ratio="390 / 240">
+        <SceneRoom line={s.order.map((id) => s.entries[id]?.token).filter((t): t is number => t !== undefined)} mark={s.entries[s.order[0] ?? '']?.token ?? null}
+          serving={s.nowId ? s.entries[s.nowId]?.token ?? null : null} servingLabel={i.t('ta.serving')} markLabel={i.t('ta.next')} />
+      </SceneCard>
       <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
         {[[tx('seen'), String(s.seen)], [tx('waiting'), String(s.order.length)], [tx('doneBy'), i.clock(now + totalLeft * 60_000, tz)]].map(([k, v], n) => (
           <div key={k} className="board-cell" style={{ padding: '10px 12px', borderInlineStart: n ? '1px solid var(--border)' : undefined }}>

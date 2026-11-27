@@ -33,3 +33,22 @@ export const dueDoses = (list: MedReminder[], now: number, timeZone: string, win
       .filter((slot) => !r.taken.includes(slot) && !(r.skipped ?? []).includes(slot))
       .map((slot) => ({ r, slot })));
 };
+
+const DAY = 86_400_000;
+const noon = (day: string) => Date.parse(`${day}T12:00:00Z`);
+
+/**
+ * This week, Saturday first (the Egyptian week): each day's date and whether all of that day's doses were
+ * taken. A day with no doses, or still to come, is not done. `today` is today's index into the week.
+ */
+export const weekDone = (list: MedReminder[], now: number, timeZone: string) => {
+  const day = dayKey(now, timeZone);
+  const today = (new Date(noon(day)).getUTCDay() + 1) % 7;
+  const days = Array.from({ length: 7 }, (_, k) => dayKey(noon(day) + (k - today) * DAY, 'UTC'));
+  const done = days.map((d, k) => {
+    if (k > today) return false;
+    const taken = list.filter((r) => runsOn(r, d)).flatMap((r) => r.times.map((t) => r.taken.includes(doseSlot(d, t))));
+    return taken.length > 0 && taken.every(Boolean);
+  });
+  return { days, done, today };
+};

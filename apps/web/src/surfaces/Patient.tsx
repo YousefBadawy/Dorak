@@ -12,7 +12,9 @@ import { HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalSta
 import { TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
-import { Fleet, Lanterns, Skyline, TicketSheet, VideoArt } from '../ui/DorakArt';
+import { Lanterns, Skyline, TicketSheet, VideoArt } from '../ui/DorakArt';
+import { SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
+import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
 
@@ -218,49 +220,6 @@ const TurnRing = ({ ahead, size = 150, label }: { ahead: number; size?: number; 
 
 
 /** Booking, big and on its own: the clinic doctor's photo when the clinic added one (no stock photos). */
-const BookHero = ({ s, next, tz, onBook }: { s: ClinicState; next: ReturnType<typeof availability>[number] | undefined; tz: string; onBook: () => void }) => {
-  const i = useT();
-  const hx = useHx();
-  const real = s.doctor.photo;
-  return (
-    <section className="hero-book">
-      {real && <div className="hero-media"><img className="hero-photo" src={real} alt="" /></div>}
-      <div className="hero-body">
-        <span className="hero-chip"><span className="live-dot" />{next ? hx('openToday') : i.t('home.full')}</span>
-        <h2 className="hero-title">{hx('bookTitle')}</h2>
-        {real && <div className="hero-doc" dir="auto">{s.doctor.name}</div>}
-        {next && (
-          <div className="hero-meta">
-            <span>{i.t('home.nextFree')}</span>
-            <b className="num"><time>{i.range(next.range, tz)}</time></b>
-          </div>
-        )}
-        <button className="btn hero-btn" disabled={!next} onClick={onBook}>{i.t('home.book')}<Icon name="right" size={18} /></button>
-      </div>
-    </section>
-  );
-};
-
-/** Video visits, in the same big format. */
-const VideoHero = ({ onStart }: { onStart: () => void }) => {
-  const hx = useHx();
-  return (
-    <button className="hero-video tap" onClick={onStart}>
-      <span className="hero-media">
-        <picture>
-          <source srcSet="/photos/video-visit.webp" type="image/webp" />
-          <img className="hero-video-photo full" src="/photos/video-visit.jpg" alt="" width={1413} height={894} />
-        </picture>
-      </span>
-      <span className="hero-video-body">
-        <span className="hero-chip light"><Icon name="video" size={14} weight="fill" />{hx('videoTitle')}</span>
-        <span className="hero-video-sub">{hx('videoSub')}</span>
-        <span className="hero-video-go">{hx('videoGo')}<Icon name="right" size={18} /></span>
-      </span>
-    </button>
-  );
-};
-
 /** Home while waiting: the number of people ahead, huge, with when to leave home. */
 const BoldTurn = ({ s, e, w, now, go, send, leave, video }: { s: ClinicState; e: Entry; w: Wait; now: number; go: (t: Tab) => void; send: Send; leave: { v: string; sub: string }; video: boolean }) => {
   const i = useT();
@@ -384,10 +343,11 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       ) : entry && w && leave ? (
         <BoldTurn s={s} e={entry} w={w} now={now} go={go} send={send} leave={leave} video={video} />
       ) : (
-        <BookHero s={s} next={next} tz={tz} onBook={() => book('clinic')} />
+        <SeeDoctorCard open={!!next} nextFree={next ? i.range(next.range, tz) : null} room={s.settings.room} doctor={s.doctor.name} onBook={() => book('clinic')}
+          t={{ open: hx('openToday'), closed: i.t('home.full'), title: hx('bookTitle'), nextFree: i.t('home.nextFree'), book: i.t('home.book'), signOpen: i.t('sc.signOpen'), signClosed: i.t('sc.signClosed') }} />
       )}
 
-      {(!entry || entry.status === 'done') && <VideoHero onStart={() => book('video')} />}
+      {(!entry || entry.status === 'done') && <VideoCard onStart={() => book('video')} t={{ chip: hx('videoTitle'), title: i.t('sc.vTitle'), sub: i.t('sc.vSub'), go: hx('videoGo') }} />}
 
 
       <nav className="tiles2" aria-label={hx('tab')}>
@@ -631,7 +591,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
   if (!entry || entry.status === 'no_show') {
     return (
       <div className="state rise" style={{ paddingTop: 120 }}>
-        <span className="state-art"><Render name="cell" /></span>
+        <div className="sc-empty"><SceneCard ratio="390 / 220"><SceneEmpty /></SceneCard></div>
         <h2>{i.t('visit.none')}</h2>
         <p>{i.t('visit.noneHint')}</p>
         <button className="btn btn-primary btn-lg" onClick={() => go('book')}>{i.t('home.book')}</button>
@@ -868,10 +828,11 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 
   return (
     <div className="rise">
-      <div className="art-hero art-fleet">
-        <div className="art-cap"><small>{i.t('art.sailing')}</small><b>{me.family.length ? i.t('art.fleetN', { n: me.family.length }) : i.t('art.fleet0')}</b></div>
-        <Fleet me={initialsOf(me.name)} family={me.family.map((f) => ({ id: f.id, initials: initialsOf(f.name) }))} onAdd={() => setAdding(true)}
-          label={me.family.length ? i.t('art.fleetN', { n: me.family.length }) : i.t('art.fleet0')} addLabel={i.t('art.addFamily')} />
+      <div className="sc-family">
+        <SceneCard ratio="390 / 250">
+          <SceneFamily members={[{ id: 'me', initials: initialsOf(me.name) }, ...me.family.map((f) => ({ id: f.id, initials: initialsOf(f.name) }))]} onAdd={() => setAdding(true)}
+            label={me.family.length ? i.t('art.fleetN', { n: me.family.length }) : i.t('art.fleet0')} addLabel={i.t('art.addFamily')} />
+        </SceneCard>
       </div>
       <div style={{ padding: '12px 16px 20px', borderBottom: '1px solid var(--border)' }}>
         <div className="row" style={{ gap: 14 }}>

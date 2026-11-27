@@ -2649,9 +2649,47 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .ta-card { position: relative; margin: 16px 0 0; overflow: hidden; border-radius: 22px; background: #000; color: #fff; }
 .ta-stage { position: relative; aspect-ratio: 390 / 240; }
 .ta-fill { position: absolute; inset: 0; }
-.ta-svg { display: block; width: 100%; height: 100%; direction: ltr; } /* the drawing is not mirrored; its labels anchor from the left */
 .ta-live { position: absolute; inset-inline-end: 12px; top: 12px; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.55); font-size: 10px; font-weight: 700; letter-spacing: .14em; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .ta-dot { width: 6px; height: 6px; border-radius: 50%; }
 .ta-cap { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 16px 20px; }
 .ta-cap b { white-space: nowrap; font-size: 17px; font-weight: 600; }
 .ta-cap span { font-size: 13px; color: rgba(255,255,255,.55); text-align: end; }
+
+/* Dorak scenes (DorakScenes.jsx, HomeTop.jsx): one evening in Cairo on every screen */
+.sc-svg { display: block; width: 100%; height: 100%; direction: ltr; }
+.sc-hit { cursor: pointer; outline: none; }
+.sc-hit:focus-visible > :first-child { stroke: #0A84FF; stroke-width: 2; }
+.sc-card { margin: 0; overflow: hidden; border-radius: 22px; background: #000; color: #fff; }
+.sc-stage { position: relative; width: 100%; }
+.sc-cap { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.sc-cap b { font-size: 17px; font-weight: 600; }
+.sc-cap span { font-size: 13px; color: rgba(255,255,255,.55); text-align: end; }
+.sc-empty { width: 100%; max-width: 360px; margin-bottom: 8px; }
+.sc-family { margin: 0 16px; }
+.wl-scene { overflow: hidden; aspect-ratio: 390 / 420; border-radius: 22px; }
+.ht-card { position: relative; overflow: hidden; border-radius: 24px; background: #000; color: #fff; }
+.ht-doc-art { position: relative; aspect-ratio: 390 / 380; background: #0D1626; }
+.ht-doc-street { position: absolute; inset-inline: 0; bottom: 0; aspect-ratio: 390 / 260; }
+.ht-doc-fade { position: absolute; inset-inline: 0; top: 0; height: 38%; background: linear-gradient(to bottom, #0D1626, transparent); }
+.ht-doc-text { position: absolute; inset-inline: 20px; top: 20px; }
+.ht-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.1); font-size: 13px; font-weight: 600; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.ht-chip-top { position: absolute; inset-inline-start: 16px; top: 16px; }
+.ht-dot { width: 8px; height: 8px; border-radius: 50%; }
+.ht-cam { width: 14px; height: 14px; }
+.ht-doc-title { margin: 12px 0 0; font-size: 32px; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; }
+[lang='ar'] .ht-doc-title, [lang='ar'] .ht-video-title { letter-spacing: 0; }
+.ht-doc-next { margin-top: 4px; font-size: 15px; color: rgba(255,255,255,.7); }
+.ht-doc-next b { color: #fff; font-weight: 600; }
+.ht-doc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 20px 20px; }
+.ht-doc-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: rgba(255,255,255,.55); }
+.ht-book, .ht-start { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 48px; border: 0; background: #fff; color: #000; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.ht-book { padding: 0 20px; border-radius: 999px; }
+.ht-book:disabled { opacity: .4; cursor: default; }
+.ht-start { width: 100%; margin-top: 16px; border-radius: 12px; }
+.ht-book:focus-visible, .ht-start:focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.ht-arrow { width: 16px; height: 16px; }
+[dir='rtl'] .ht-arrow { transform: rotate(180deg); }
+.ht-video-art { position: relative; aspect-ratio: 390 / 240; }
+.ht-video-body { padding: 16px 20px 20px; }
+.ht-video-title { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.ht-video-sub { margin: 4px 0 0; font-size: 15px; color: rgba(255,255,255,.6); }
