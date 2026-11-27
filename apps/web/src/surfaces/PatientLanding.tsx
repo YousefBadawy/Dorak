@@ -81,7 +81,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
   }, [attempt]);
 
   const byId = useMemo(() => new Map((clinics ?? []).map((c) => [c.id, c])), [clinics]);
-  const active = bookings.find((b) => ACTIVE.includes(b.status) && byId.has(b.clinicId));
+  const active = bookings.find((b) => { const c = byId.get(b.clinicId); return ACTIVE.includes(b.status) && !!c && b.day >= c.currentDay; }); // not one left open on a past day
   const activeClinic = active && byId.get(active.clinicId);
   const again = [...new Set(bookings.filter((b) => b.status === 'done').map((b) => b.clinicId))]
     .map((id) => byId.get(id)).filter((c): c is PublicClinic => !!c).slice(0, 6);

@@ -93,7 +93,8 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
   const nowMin = Math.min((tick - at) / MIN, windowEnd);
   const curProgress = cur ? Math.min(1, (cur.startedMin + Math.max(0, (tick - at) / MIN)) / Math.max(1, cur.lengthMin)) : 0;
   const ticks: number[] = [];
-  for (let m = 0; m <= windowEnd - 8; m += windowEnd > 100 ? 30 : 20) ticks.push(m);
+  const step = [20, 30, 60, 120, 180, 360].find((s) => windowEnd / s <= 6) ?? 720; // about six labels, however long the wait
+  for (let m = 0; m <= windowEnd - 8; m += step) ticks.push(m);
   const inLine = chosen.slot.ahead.length;
 
   return (

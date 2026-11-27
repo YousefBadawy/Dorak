@@ -206,7 +206,8 @@ export const ClinicBackend = ({ clinicId, day, children }: { clinicId: string; d
 /** The day a patient's app should show: their upcoming booking there, else the next open evening. */
 const patientDay = async (clinic: PublicClinic): Promise<string> => {
   const { bookings } = await api.bookings().catch(() => ({ bookings: [] }));
-  const active = bookings.find((b) => b.clinicId === clinic.id && ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'].includes(b.status));
+  // a booking left open on a past day (never checked in or closed) has no live evening to show
+  const active = bookings.find((b) => b.clinicId === clinic.id && b.day >= clinic.currentDay && ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'].includes(b.status));
   if (active) return active.day;
   const cfg = { sessions: clinic.sessions, rangeMinutes: clinic.rangeMinutes, settings: defaultSettings(clinic.timeZone) };
   return clinic.openDays.find((d) => rangesFor(cfg, d).some((r) => r.end > Date.now())) ?? clinic.currentDay;

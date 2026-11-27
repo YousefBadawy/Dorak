@@ -1657,10 +1657,6 @@ span.hx-lungs { animation: none; filter: none; inset-inline-end: -36px; top: 18p
 .hero-video .hero-video-go { margin-top: 2px; }
 .hero-video .hv-live { top: 12px; inset-inline-end: 12px; }
 .hero-video .hv-controls { bottom: 12px; inset-inline-end: 12px; }
-@media (min-width: 640px) {
-  .hero-book, .hero-video { grid-template-columns: 1fr auto; }
-  .hero-media { order: 2; width: 440px; }
-}
 
 /* ================================================================ Who is signing in */
 .bk-wordmark-row { justify-content: space-between; align-items: center; position: relative; z-index: 2; }
@@ -1706,7 +1702,6 @@ button.bk-stat { cursor: pointer; }
 .t-violet { --t1: #a58bff; --t2: #6c4cf0; }
 .t-mint { --t1: #3fd9b0; --t2: #0ea383; }
 .t-blue { --t1: #5b8cff; --t2: #2350e8; }
-@media (min-width: 640px) { .tiles2 { grid-template-columns: repeat(4, 1fr); } }
 
 /* ================================================================ Shortcut tiles: one tuned blue, glossy glass, slowly alive */
 .tile2 { --t1: #4f86ff; --t2: #1f4fd6; color: var(--text, #0e1b3d);
