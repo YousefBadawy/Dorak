@@ -1,0 +1,51 @@
+# Builds the offline mock of the iPhone app on GitHub's free Mac and attaches Dorak-mock.ipa to the run.
+# The whole clinic runs inside the app (VITE_BACKEND=local): no server, demo data only.
+# For testing on your own iPhone only: install it with Sideloadly and your Apple ID (re-install every 7 days).
+# Never upload this build to the App Store; store builds use `--mode native` (see docs/RELEASE.md).
+name: iPhone mock (.ipa)
+
+on:
+  workflow_dispatch: # Actions → "iPhone mock (.ipa)" → Run workflow
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the offline web app
+        working-directory: apps/web
+        run: npx vite build --mode offline
+
+      - name: Copy it into the iOS project
+        working-directory: apps/web
+        run: npx cap sync ios
+
+      - name: Build the app (unsigned; Sideloadly signs it with your Apple ID)
+        working-directory: apps/web/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package Dorak-mock.ipa
+        working-directory: apps/web/ios/App
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Dorak-mock.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dorak-mock-ipa
+          path: apps/web/ios/App/Dorak-mock.ipa
+          retention-days: 14
