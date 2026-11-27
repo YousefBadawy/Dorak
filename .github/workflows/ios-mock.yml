@@ -6,6 +6,9 @@ name: iPhone mock (.ipa)
 
 on:
   workflow_dispatch: # Actions → "iPhone mock (.ipa)" → Run workflow
+  push:
+    branches: [master]
+    paths: ['.github/workflows/ios-mock.yml'] # and once whenever this file changes
 
 jobs:
   ipa:
