@@ -2085,7 +2085,8 @@ html:has(.dk.ap.fx), body:has(.dk.ap.fx) { background: #F2F2F7; }
 .q-me { width: 16px; height: 16px; border-radius: 50%; background: #0A84FF; box-shadow: 0 0 0 3px #fff; position: relative; }
 .q-me::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #0A84FF; opacity: 0.25; animation: q-loc 2.4s ease-out infinite; }
 @keyframes q-loc { from { transform: scale(1); opacity: 0.5; } to { transform: scale(3); opacity: 0; } }
-.q-locask { position: absolute; z-index: 2; inset-inline: 16px; top: calc(var(--sat) + 60px); display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 14px 16px;
+/* below the logo pill (which sits at +60px and is 36px tall) */
+.q-locask { position: absolute; z-index: 2; inset-inline: 16px; top: calc(var(--sat) + 104px); display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 14px 16px;
   border-radius: 16px; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); }
 .q-locask p { margin: 0; font-size: 14px; line-height: 1.35; }
 .q-locask-btns { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }

@@ -75,6 +75,9 @@ app.log.info(
 if (config.isProd && whatsapp.name === 'mock') {
   app.log.warn('WhatsApp is not configured: patient messages are only logged, not sent. Set WA_PROVIDER (see .env.example).');
 }
+if (config.isProd && config.review && config.adminPhones.has(config.review.phone)) {
+  app.log.warn('REVIEW_PHONE is also an admin: its fixed code works as a standing password for the admin console. Use it only to get started, and never give it to store reviewers (give them a separate, non-admin number).');
+}
 if (whatsapp.name === 'openwa') {
   app.log.warn('WhatsApp goes through OpenWA, an unofficial gateway: trial use only, the number can be banned. Webhook: POST /webhooks/openwa');
 }

@@ -23,7 +23,13 @@ const pin = (cls: string, text = '') => {
 const maplibre: MapProvider = {
   mount: async (el) => {
     // loaded only when a visit map opens, so other screens don't pay for it
-    const [{ Map, Marker, LngLatBounds }] = await Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css')]);
+    const [{ Map, Marker, LngLatBounds, setWorkerUrl }, worker] = await Promise.all([
+      import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'), import('maplibre-gl/dist/maplibre-gl.css'),
+    ]);
+    // MapLibre looks for its worker file next to its own script; in a built app that script is a bundle and the
+    // file is not there (the map stayed blank). Hand it the worker the build ships, as a .js file, which every
+    // phone web view serves as a script.
+    setWorkerUrl(worker.default);
     const map = new Map({ container: el, style: STYLE_URL, interactive: false, attributionControl: { compact: true } });
     const clinicPin = new Marker({ element: pin('q-pin', 'Dr'), anchor: 'bottom' });
     const mePin = new Marker({ element: pin('q-me') });

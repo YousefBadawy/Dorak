@@ -1,0 +1,42 @@
+# Dorak on Render (render.com): the API and the web app from the Dockerfile, plus PostgreSQL.
+# For trying the real app without a computer left running. See docs/RELEASE.md, "Try it online for free".
+#
+# The free plan is for testing only: the server sleeps after 15 minutes without visitors (the first
+# request then takes about a minute, and timed reminders do not run while it sleeps), and the free
+# database is deleted 30 days after it is created. Before real patients use it, move both to paid
+# plans, and ask the lawyer where patient data may be hosted (docs/RELEASE.md, "Where to host").
+services:
+  - type: web
+    name: dorak
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dorak-db
+          property: connectionString
+      # Render makes these two secrets once and keeps them
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      # Asked for when you create the service:
+      # your own mobile number (it becomes the admin), e.g. 01012345678
+      - key: ADMIN_PHONES
+        sync: false
+      # the same number and 6 digits only you know: you sign in with this fixed code, and no message is sent.
+      # It works like a password for the admin console, so keep it private; once WhatsApp or SMS codes work
+      # (docs/RELEASE.md, step 3), clear both. Store reviewers get a separate, non-admin number (step 7).
+      - key: REVIEW_PHONE
+        sync: false
+      - key: REVIEW_CODE
+        sync: false
+
+databases:
+  - name: dorak-db
+    plan: free
+    region: frankfurt

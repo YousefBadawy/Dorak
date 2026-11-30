@@ -16,6 +16,8 @@ export interface Config {
   refreshTtlDays: number;
   adminPhones: Set<string>;
   corsOrigins: string[];
+  /** Extra origins the hosted web app may call (content-security policy), e.g. another map tiles host. */
+  cspConnect: string[];
   tickMs: number;
   bookingDaysAhead: number;
   /** Requests per minute per IP across the API, and per 10 minutes on the login endpoints. */
@@ -74,7 +76,9 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     accessTtlSec: num(env.ACCESS_TTL_SEC, 15 * 60),
     refreshTtlDays: num(env.REFRESH_TTL_DAYS, 60),
     adminPhones: new Set(list(env.ADMIN_PHONES).map((p) => normalizePhone(p)).filter((p): p is string => Boolean(p))),
-    corsOrigins: list(env.CORS_ORIGINS),
+    // RENDER_EXTERNAL_URL: on Render the server's own https address, so the web app it serves may call it
+    corsOrigins: [...list(env.CORS_ORIGINS), ...list(env.RENDER_EXTERNAL_URL)],
+    cspConnect: list(env.CSP_CONNECT_SRC),
     tickMs: num(env.TICK_MS, 20_000),
     bookingDaysAhead: num(env.BOOKING_DAYS_AHEAD, 14),
     rateLimit: { global: num(env.RATE_LIMIT_PER_MIN, 300), auth: num(env.AUTH_RATE_LIMIT_PER_10MIN, 20) },

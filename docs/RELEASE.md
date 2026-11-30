@@ -44,6 +44,28 @@ The server is one Docker image (API + web app) next to PostgreSQL.
    (cron), copied off the machine. Test a restore once before launch. Managed Postgres with point-in-time
    recovery is better still: set `DATABASE_URL` (and `DATABASE_SSL=true`) and drop the `db` service.
 
+### Try it online for free (Render)
+
+To use the real app from your phone without a computer left running, before you rent a server:
+
+1. Push the repo to GitHub (private is fine) and create a free account at render.com.
+2. Render dashboard → **New → Blueprint** → pick the repo. It reads [`render.yaml`](../render.yaml) and creates the
+   server and a PostgreSQL database. When asked, enter `ADMIN_PHONES` and `REVIEW_PHONE` (both your own mobile
+   number) and `REVIEW_CODE` (6 digits only you know: until WhatsApp or SMS is connected this code is your password
+   for the admin console, so keep it private and clear both values afterwards).
+3. Wait for the first deploy (about 5–10 minutes), then open the `https://….onrender.com` address it shows. Sign in
+   with your number and the 6 digits: no message is sent. You land on the admin console; create a clinic (step 4 below).
+4. For the phone apps, put that address in `apps/web/.env.native` as `VITE_API_URL` and build as in steps 5 and 6.
+
+Limits of the free plan, so use it for testing only:
+- The server sleeps after 15 minutes without visitors. The next visit takes about a minute, and timed messages
+  ("will you make it?", medicine alerts) do not go out while it sleeps.
+- The free database is deleted 30 days after it is created, and has no backups.
+- Only your own number can sign in until WhatsApp or SMS is connected (step 3): everyone else needs a real code.
+- Do not put real patients on it: see "Where to host" below.
+
+Add other settings later under the service's **Environment** tab (for example `ANTHROPIC_API_KEY` for the health assistant).
+
 **Run one API instance.** Commands are safe across several servers (each save checks the evening's version), but live
 updates (Socket.IO) only reach phones connected to the same server. Before running more than one, add the
 Socket.IO Redis adapter.
@@ -130,7 +152,8 @@ REVIEW_PHONE=+2010XXXXXXXX   # a number you control
 REVIEW_CODE=123456           # any 6 digits
 ```
 That number then signs in with that code, and no message is sent. Put both in the review notes of both stores. Make
-sure a clinic with open hours exists so the reviewer can book.
+sure a clinic with open hours exists so the reviewer can book. The review number must not be an admin or a staff
+number: anyone who reads the review notes can sign in as it.
 
 ## 8. Before you announce it
 

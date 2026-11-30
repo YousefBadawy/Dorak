@@ -199,9 +199,18 @@ const runChecks = (c: Ctx) => {
 
 // ---------------------------------------------------------------- commands
 
+/** From the app, one account may hold this many open visits in an evening (the patient and their family). */
+const MAX_OPEN_VISITS = 4;
+
 const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
   const p = cmd.patientId ? c.s.patients[cmd.patientId] : ensurePatient(c, cmd.name ?? 'Patient', cmd.phone ?? '');
   if (!p) return fail(c, 'patient_not_found');
+  if (cmd.source === 'app') {
+    // without this one account could fill every range of the evening
+    const open = Object.values(c.s.entries).filter((x) => x.patientId === p.id && isActive(x));
+    if (open.some((x) => x.name === (cmd.forName || p.name))) return fail(c, 'already_booked');
+    if (open.length >= MAX_OPEN_VISITS) return fail(c, 'too_many_bookings');
+  }
   const avail = availability(c.s, cmd.reason, c.now).find((a) => a.range.id === cmd.rangeId);
   if (!avail) return fail(c, 'range_not_found');
   if (!avail.canFit) return fail(c, 'range_full');

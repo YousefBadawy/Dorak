@@ -167,7 +167,10 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   const head: { sub: string; big: React.ReactNode; note?: React.ReactNode } = (() => {
     switch (phase) {
       case 'booked': return {
-        sub: i.t('q.today'),
+        // a visit booked ahead names its day (it used to say "Today" whatever the day)
+        sub: range && dayKey(range.start, tz) !== dayKey(now, tz)
+          ? new Date(range.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'long', day: 'numeric', month: 'short', timeZone: tz })
+          : i.t('q.today'),
         big: range ? <span className="q-tnum" dir="ltr">{i.clock(range.start, tz)} – {i.clock(range.end, tz)}</span> : minutesBig,
         note: i.t('q.tellLeave'),
       };

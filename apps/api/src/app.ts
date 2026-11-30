@@ -79,7 +79,18 @@ export const buildApp = async (deps: AppDeps) => {
   const allowOrigin = (origin?: string) =>
     !origin || (!config.isProd && !config.corsOrigins.length) || config.corsOrigins.includes(origin) || NATIVE_ORIGINS.includes(origin);
 
-  await app.register(helmet, { crossOriginEmbedderPolicy: false });
+  await app.register(helmet, {
+    crossOriginEmbedderPolicy: false,
+    // For the web app this server hosts. Besides its own API and live socket it needs the map (OpenFreeMap
+    // tiles and fonts; MapLibre draws in a blob worker) and doctors' photos, which may be https links.
+    contentSecurityPolicy: {
+      directives: {
+        'connect-src': ["'self'", 'https://tiles.openfreemap.org', ...config.cspConnect],
+        'worker-src': ["'self'", 'blob:'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+      },
+    },
+  });
   await app.register(cors, { origin: (origin, cb) => cb(null, allowOrigin(origin)), credentials: false });
   await app.register(rateLimit, { global: true, max: config.rateLimit.global, timeWindow: '1 minute' });
   app.setErrorHandler(errorHandler);

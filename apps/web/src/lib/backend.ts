@@ -185,7 +185,16 @@ export const remoteBackend = (opts: RemoteOpts): Backend & { day: () => string |
     auth: (cb) => void api.accessToken().then((token) => cb(token ? { token } : {})),
     transports: ['websocket', 'polling'],
   });
-  const subscribe = () => socket.emit('subscribe', { clinicId: opts.clinicId, day: day ?? opts.day ?? 'current' });
+  let want = opts.day ?? 'current';
+  const subscribe = () => socket.emit('subscribe', { clinicId: opts.clinicId, day: day ?? want }, (r?: { ok: boolean }) => {
+    // a day the server no longer opens (it has passed, or is too far ahead): show the clinic's current evening
+    // instead of waiting for ever for an answer that will not come
+    if (r && !r.ok && !state && (day ?? want) !== 'current') {
+      want = 'current';
+      day = null;
+      subscribe();
+    }
+  });
   socket.on('connect', subscribe);
   socket.on('disconnect', () => setConnection('offline'));
   socket.on('connect_error', (err) => {

@@ -191,6 +191,24 @@ describe('WhatsApp assistant', () => {
   });
 });
 
+describe('booking limits from the app', () => {
+  const bookFor = (s: ClinicState, forName?: string) => apply(s, { type: 'book', patientId: 'p-laila', forName, rangeId: 'r3', reason: 'results', source: 'app' }, T0);
+  it('gives one person one open visit an evening, and one account four', () => {
+    let r = bookFor(fresh());
+    expect(r.ok).toBe(true);
+    expect(bookFor(r.state)).toMatchObject({ ok: false, error: 'already_booked' });
+    for (const name of ['Omar Ahmed', 'Samia Fathy', 'Karim Ahmed']) {
+      r = bookFor(r.state, name);
+      expect(r.ok, name).toBe(true);
+    }
+    expect(bookFor(r.state, 'A fifth person')).toMatchObject({ ok: false, error: 'too_many_bookings' });
+    // a cancelled visit frees its place
+    const mine = Object.values(r.state.entries).find((e) => e.patientId === 'p-laila' && e.name === 'Omar Ahmed')!;
+    const freed = apply(r.state, { type: 'cancel', entryId: mine.id }, T0).state;
+    expect(bookFor(freed, 'Omar Ahmed').ok).toBe(true);
+  });
+});
+
 describe('clinic pulse (public clinic list)', () => {
   it('sums the line with the buffer and names the next range a visit still fits in', () => {
     const s = fresh();

@@ -91,6 +91,8 @@ export const useMe = (): MeApi => {
 
 const ERRORS: Record<string, string> = {
   range_full: 'That time range just filled up. Please pick another one.',
+  already_booked: 'This person already has a visit that evening. Open My turn to see it.',
+  too_many_bookings: 'You already have four visits booked that evening.',
   doctor_not_in: 'The doctor hasn’t arrived yet. Tap “I’m at the clinic” on the doctor app first.',
   nobody_checked_in: 'No one is checked in yet. Check patients in as they arrive.',
   no_pushes_left: 'Both push-backs are used for this visit.',
@@ -114,6 +116,8 @@ const ERRORS: Record<string, string> = {
 };
 const ERRORS_AR: Record<string, string> = {
   range_full: 'الفترة دي لسه اتملت. اختار فترة تانية.',
+  already_booked: 'الشخص ده عنده كشف محجوز في نفس اليوم. افتح «دوري» عشان تشوفه.',
+  too_many_bookings: 'إنت حاجز أربع كشوفات في نفس اليوم.',
   doctor_not_in: 'الدكتور لسه موصلش.',
   nobody_checked_in: 'مفيش حد متسجل لسه. سجّل المرضى أول ما يوصلوا.',
   no_pushes_left: 'استخدمت مرات التأجيل الاتنين للكشف ده.',
