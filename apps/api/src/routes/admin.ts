@@ -71,6 +71,12 @@ const staffBody = z.object({ phone, name: str(80).default(''), role: z.enum(['ow
 export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   const { repos } = ctx;
 
+  /** Health-assistant answers that patients reported, for review. */
+  app.get('/api/admin/assistant-reports', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, reports: await repos.assistantReports.recent() };
+  });
+
   app.get('/api/admin/clinics', async (req) => {
     await requireAdmin(ctx, req);
     return { ok: true, clinics: await repos.clinics.list({ includeInactive: true }) };

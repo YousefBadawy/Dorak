@@ -6,6 +6,7 @@ import type { WhatsApp } from '../src/messaging/whatsapp';
 import type { Push } from '../src/messaging/push';
 import type { Sms } from '../src/messaging/sms';
 import { mockLive, type LiveSent } from '../src/messaging/live';
+import type { AskAssistant } from '../src/assistant';
 
 export const ADMIN = '+201000000001';
 
@@ -14,7 +15,7 @@ export const ADMIN = '+201000000001';
  * Pass the same `db` to a second call to simulate a server restart.
  */
 export const makeApp = async (
-  opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number; sms?: Sms; whatsapp?: WhatsApp } = {},
+  opts: { db?: Db; config?: Partial<Config>; env?: Record<string, string>; now?: () => number; sms?: Sms; whatsapp?: WhatsApp; assistant?: AskAssistant } = {},
 ) => {
   const db = opts.db ?? (await openDb());
   const config: Config = {
@@ -45,7 +46,8 @@ export const makeApp = async (
   };
   const liveSent: LiveSent[] = [];
   const live = mockLive(() => {}, liveSent);
-  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, live, now: opts.now });
+  // no model by default, so tests never reach a real API even with a key in the environment
+  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, live, now: opts.now, assistant: opts.assistant ?? (async () => null) });
   await built.app.ready();
   const { app } = built;
 

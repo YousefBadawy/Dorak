@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rangesFor, defaultSettings } from '@dorak/core';
+import { rangesFor, defaultSettings, type SpecialtyId } from '@dorak/core';
 import { scheduleReminders } from '../lib/reminders';
 import { api, ApiError, type Me, type PublicClinic } from '../lib/api';
 import { remoteBackend } from '../lib/backend';
 import { BackendContext, MeContext, errorText, useClinic, type MeApi } from '../lib/hooks';
 import { registerPush } from '../lib/push';
-import { useSession } from '../lib/session';
+import { LEGAL_VERSION, useSession } from '../lib/session';
 import { useT } from '../lib/i18n';
 import { Icon, Logo } from '../lib/ui';
 import { AdminApp } from './Admin';
@@ -219,6 +219,8 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const [day, setDay] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  /** The kind of doctor the health assistant sent the patient to look for (filters the doctor list). */
+  const [kind, setKind] = useState<SpecialtyId | undefined>();
   const i = useT();
 
   useEffect(() => {
@@ -244,6 +246,29 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
 
   const meApi: MeApi = {
     me: me.profile,
+    assistant: {
+      ask: (turns, lang) => api.assistant(turns, lang),
+      report: async (question, answer) => {
+        try {
+          await api.assistantReport(question, answer);
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+        }
+      },
+      consent: {
+        given: me.consents.some((c) => c.kind === 'ai_assistant' && c.granted),
+        give: async () => {
+          try {
+            await api.consent([{ kind: 'ai_assistant', version: LEGAL_VERSION, granted: true }]);
+            await reload();
+            return { ok: true };
+          } catch (err) {
+            return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+          }
+        },
+      },
+    },
     update: async (patch) => {
       try {
         const r = await api.updateMe(patch);
@@ -289,13 +314,13 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
   };
 
-  if (!clinicId) return <PatientLanding name={me.user.name} onPick={pick} onSwitch={onSwitch} />;
+  if (!clinicId) return <PatientLanding key={kind ?? ''} name={me.user.name} onPick={pick} onSwitch={onSwitch} assistant={meApi.assistant} startSpec={kind} />;
   if (error) return <LoadError text={errorText(error, i.lang)} retry={() => setAttempt((a) => a + 1)} />;
   if (!day) return <Connecting />;
   return (
     <MeContext.Provider value={meApi}>
       <ClinicBackend clinicId={clinicId} day={day}>
-        <PatientApp fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={() => pick(null)} />
+        <PatientApp fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp) => { setKind(sp); pick(null); }} />
         {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>

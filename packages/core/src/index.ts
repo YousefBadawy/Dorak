@@ -11,3 +11,4 @@ export * from './geo';
 export * from './live';
 export * from './preview';
 export * from './meds';
+export * from './triage';

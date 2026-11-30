@@ -2693,3 +2693,45 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .ht-video-body { padding: 16px 20px 20px; }
 .ht-video-title { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
 .ht-video-sub { margin: 4px 0 0; font-size: 15px; color: rgba(255,255,255,.6); }
+
+/* the health assistant (symptoms chat) */
+.as-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: 18px; background: #000; color: #fff; font: inherit; text-align: start; cursor: pointer; }
+.as-card:focus-visible, .as-send:focus-visible, .as-go:focus-visible, .as-call:focus-visible, .as-plain:focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.as-card-ico { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.14); }
+.as-card-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.as-card-text b { font-size: 16px; font-weight: 600; }
+.as-card-text small { font-size: 13px; color: rgba(255,255,255,.6); }
+.as-card-go { flex: none; color: rgba(255,255,255,.6); }
+.as-chat { display: flex; flex-direction: column; height: min(66vh, 620px); }
+.as-log { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 4px 2px 8px; }
+.as-intro { margin: 0; font-size: 15px; color: #3C3C43; }
+.as-faint { font-size: 13px; color: #8E8E93; }
+.as-me, .as-bubble { max-width: 86%; margin: 0; padding: 10px 14px; border-radius: 18px; font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.as-me { align-self: flex-end; background: #000; color: #fff; }
+.as-them { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.as-bubble { background: #fff; color: #000; }
+.as-urgent { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 14px 16px; border-radius: 18px; background: #FF3B30; color: #fff; }
+.as-urgent b { font-size: 17px; font-weight: 700; }
+.as-urgent span { font-size: 15px; line-height: 1.35; }
+.as-call { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; height: 44px; margin-top: 4px; padding: 0 18px; border-radius: 999px; background: #fff; color: #D70015; font-size: 16px; font-weight: 700; text-decoration: none; }
+.as-go { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #000; color: #fff !important; font-size: 15px; font-weight: 600; }
+.as-dots { display: inline-flex; gap: 5px; align-self: flex-start; padding: 14px; }
+.as-dots span { width: 7px; height: 7px; border-radius: 50%; background: #8E8E93; animation: as-dot 1.2s infinite ease-in-out; }
+.as-dots span:nth-child(2) { animation-delay: .15s; }
+.as-dots span:nth-child(3) { animation-delay: .3s; }
+@keyframes as-dot { 0%, 60%, 100% { opacity: .3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .as-dots span { animation: none; opacity: .6; } }
+.as-form { display: flex; align-items: flex-end; gap: 8px; padding-top: 8px; }
+.as-form textarea { flex: 1; min-width: 0; padding: 12px 14px; border: 0; border-radius: 18px; background: #fff; color: #000; font: inherit; font-size: 16px; line-height: 1.35; resize: none; }
+.as-form textarea:focus-visible { outline: 2px solid #0A84FF; }
+.as-send { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #000; color: #fff !important; }
+.as-send:disabled { opacity: .3; }
+.as-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding-top: 6px; font-size: 12px; color: #8E8E93; }
+.as-plain { min-height: 32px; padding: 0 4px; border: 0; background: none; color: #0A84FF !important; font-size: 14px; font-weight: 600; }
+.as-error { margin: 6px 0 0; font-size: 14px; color: #D70015; }
+.as-gate h4 { margin: 8px 4px 0; font-size: 20px; font-weight: 700; }
+.as-gate ul { display: grid; gap: 10px; margin: 12px 0; padding: 16px 16px 16px 34px; border-radius: 18px; background: #fff; font-size: 15px; line-height: 1.4; }
+[dir='rtl'] .as-gate ul { padding: 16px 34px 16px 16px; }
+.as-gate a { display: inline-block; margin: 0 4px; font-size: 14px; font-weight: 600; color: #0A84FF; }
+.as-gate .as-plain { display: block; width: 100%; margin-top: 8px; min-height: 44px; }
+.as-flag { min-height: 28px; font-size: 12px; font-weight: 500; color: #8E8E93 !important; }

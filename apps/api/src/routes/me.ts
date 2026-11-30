@@ -61,8 +61,8 @@ const paper = z.object({
 
 const idParam = z.object({ id: z.string().uuid() });
 
-/** CONSENT_KINDS: what the app asks for at sign-up (Law 151/2020 and both stores). */
-export const CONSENT_KINDS = ['terms', 'privacy', 'health_data', 'whatsapp_updates', 'push'] as const;
+/** CONSENT_KINDS: what the app asks for at sign-up (Law 151/2020 and both stores), and `ai_assistant` on first use of the health assistant. */
+export const CONSENT_KINDS = ['terms', 'privacy', 'health_data', 'whatsapp_updates', 'push', 'ai_assistant'] as const;
 
 export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   const { repos } = ctx;

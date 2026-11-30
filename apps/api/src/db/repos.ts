@@ -65,6 +65,7 @@ const users = (db: Db) => ({
     await db.query('DELETE FROM visits WHERE user_id = $1', [id]);
     await db.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM medicines WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM assistant_reports WHERE user_id = $1', [id]);
     await db.query('DELETE FROM live_activity_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM staff WHERE user_id = $1', [id]);
@@ -585,6 +586,16 @@ const consents = (db: Db) => ({
     )).map((r) => ({ kind: r.kind, version: r.version, granted: r.granted, at: iso(r.at) })),
 });
 
+/** Health-assistant answers that patients reported, newest first (for the admin to review). */
+const assistantReports = (db: Db) => ({
+  add: (userId: string, question: string, answer: string) =>
+    db.query('INSERT INTO assistant_reports (user_id, question, answer) VALUES ($1, $2, $3)', [userId, question, answer]),
+  recent: async (limit = 100) =>
+    (await db.query<{ id: string; question: string; answer: string; at: Date }>(
+      'SELECT id, question, answer, at FROM assistant_reports ORDER BY at DESC LIMIT $1', [limit],
+    )).map((r) => ({ id: r.id, question: r.question, answer: r.answer, at: iso(r.at) })),
+});
+
 const logs = (db: Db) => ({
   command: (l: { clinicId: string; day: string; actor: string; userId?: string; command: unknown; ok: boolean; error?: string }) =>
     db.query('INSERT INTO command_log (clinic_id, day, actor, user_id, command, ok, error) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
@@ -639,6 +650,7 @@ export const makeRepos = (db: Db) => ({
   live: live(db),
   medicines: medicines(db),
   consents: consents(db),
+  assistantReports: assistantReports(db),
   logs: logs(db),
   webhooks: webhooks(db),
 });

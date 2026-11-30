@@ -17,7 +17,7 @@ Prices are as of late 2026 and change; check each site.
 | 8 | **Google Play Console** ⏳ | $25 once | Identity verification 1–7 days. New **personal** accounts must run a closed test with 12 testers for 14 days before production; **organisation** accounts skip this. Use an organisation account | Developer account | Upload the `.aab`; fill in docs/store/google-play.md |
 | 9 | **Apple Developer Program** ⏳ | $99/yr | Organisation enrolment 1–2 weeks (needs D-U-N-S) | Team ID, certificates, App Store Connect | Xcode signing; docs/store/apple.md |
 | 10 | **A Mac with Xcode** (or a cloud Mac / CI such as Codemagic) | Own Mac, or ~$0–100/mo for cloud | — | iOS builds | RELEASE.md → iOS |
-| 11 | **Anthropic API key** (optional) | Pay per use (tiny: only unclear WhatsApp messages) | Minutes | `ANTHROPIC_API_KEY` | apps/api env |
+| 11 | **Anthropic API key** (optional) | Pay per use: tiny for unclear WhatsApp messages; the health assistant costs per message (our estimate: 1 to 3 US cents each on the default model, far less on `claude-haiku-5-5`). Set a monthly spend limit in the Anthropic console | Minutes | `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL` | apps/api env. Without it the assistant answers from its built-in safety rules only |
 | 12 | **Lawyer review** ⏳ | Varies | 1–3 weeks | Approved privacy policy and terms; advice on the Personal Data Protection Law (151/2020) licence and on hosting health data outside Egypt | Replace placeholders in `Legal.tsx` |
 
 ## Secrets you generate yourself

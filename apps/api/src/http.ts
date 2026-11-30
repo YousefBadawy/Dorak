@@ -11,6 +11,7 @@ import { verifyAccess } from './auth/jwt';
 import { EveningError, type EveningService } from './evenings';
 import type { WhatsApp } from './messaging/whatsapp';
 import type { Notifier } from './messaging/notify';
+import type { AskAssistant } from './assistant';
 
 /** Everything a route module needs. */
 export interface AppCtx {
@@ -22,6 +23,8 @@ export interface AppCtx {
   whatsapp: WhatsApp;
   notify: Notifier;
   live: LiveUpdates;
+  /** The health assistant's model call (answers null when there is no key or no answer). */
+  assistant: AskAssistant;
   now: () => number;
 }
 

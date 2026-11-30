@@ -36,9 +36,11 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
+  const [reports, setReports] = useState<{ id: string; question: string; answer: string; at: string }[]>([]);
 
   const load = useCallback(async () => {
     try {
+      if (isAdmin) setReports((await api.request<{ reports: typeof reports }>('GET', '/api/admin/assistant-reports')).reports);
       if (isAdmin) setClinics((await api.request<{ clinics: ClinicRecord[] }>('GET', '/api/admin/clinics')).clinics);
       else {
         const list = await Promise.all((clinicIds ?? []).map((id) => api.request<{ clinic: ClinicRecord }>('GET', `/api/admin/clinics/${id}`)));
@@ -85,6 +87,20 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
           ))}
           {!clinics.length && !creating && <p className="muted">No clinics yet.</p>}
         </div>
+        {isAdmin && (
+          <section className="col" style={{ gap: 10 }}>
+            <h2 className="display" style={{ margin: '12px 0 0', fontSize: 20 }}>Reported assistant answers</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Answers from the health assistant that patients flagged as wrong or offensive, newest first.</p>
+            {reports.map((r) => (
+              <article key={r.id} className="card col" style={{ padding: 14, gap: 6, fontSize: 14 }}>
+                <span className="muted" style={{ fontSize: 12 }}>{new Date(r.at).toLocaleString()}</span>
+                <span dir="auto"><strong>Patient:</strong> {r.question}</span>
+                <span dir="auto"><strong>Assistant:</strong> {r.answer}</span>
+              </article>
+            ))}
+            {!reports.length && <p className="muted" style={{ margin: 0 }}>Nothing reported.</p>}
+          </section>
+        )}
       </main>
     </div>
   );

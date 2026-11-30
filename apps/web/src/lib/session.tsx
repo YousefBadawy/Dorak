@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, ApiError, type Me } from './api';
 
 /** The version of the terms/privacy text the user agrees to. Bump it when the text changes. */
-export const LEGAL_VERSION = '2026-11';
+export const LEGAL_VERSION = '2026-12';
 export const REQUIRED_CONSENTS = ['terms', 'privacy', 'health_data'] as const;
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'offline';

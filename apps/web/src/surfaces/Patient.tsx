@@ -16,7 +16,8 @@ import { Lanterns, Skyline, TicketSheet, VideoArt } from '../ui/DorakArt';
 import { SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
 import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
-import { ALL_COMPLAINTS, bookingPreview, complaintsFor, type VisitMode } from '@dorak/core';
+import { ALL_COMPLAINTS, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
+import { Assistant, AskCard } from '../ui/Assistant';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -29,7 +30,8 @@ type Tab = 'home' | 'book' | 'visit' | 'health' | 'updates' | 'profile';
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
-export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: () => void }) => {
+/** `onChangeClinic` goes back to the doctor list, on doctors of one kind when the health assistant suggested it. */
+export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: (kind?: SpecialtyId) => void }) => {
   const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
@@ -48,6 +50,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const [bookRange, setBookRange] = useState<string | undefined>(startRange);
   const book = (mode: VisitMode, rangeId?: string) => { setBookMode(mode); setBookRange(rangeId); setTab('book'); };
   const [ticket, setTicket] = useState<Booked | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const shell = (body: ReactNode, bar = true, active = false, unread = 0, liveScreen = false) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
@@ -82,7 +85,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   };
 
   const screen = {
-    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} />,
+    home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} onAsk={() => setAsking(true)} />,
     book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send}
       onBooked={setTicket} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
@@ -99,7 +102,16 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
       place={[s.clinic.area, ticket?.mode === 'video' ? i.t('art.video') : s.settings.room, ticket?.mode === 'video' ? '' : s.settings.floor ?? ''].filter(Boolean).join(' · ')}
       number={booked?.token ?? '–'} fee={`${s.doctor.fee} ${i.t('common.egp')}`} />
   );
-  return shell(<>{screen}{ticketSheet}</>, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
+  const here = specialtyOf(s.doctor.specialty);
+  const assistantSheet = (
+    <Assistant open={asking} onClose={() => setAsking(false)} api={meApi.assistant} action={(id) => {
+      // this clinic's doctor is the right kind (or there is no doctor list to go to): book here
+      if (id === here.id || !onChangeClinic) return { label: i.t('as.bookWith', { doctor: s.doctor.name }), run: () => book('clinic') };
+      const sp = SPECIALTIES.find((x) => x.id === id);
+      return { label: i.t('as.seeDoctors', { spec: sp ? (i.lang === 'ar' ? sp.ar : sp.en) : id }), run: () => onChangeClinic(id) };
+    }} />
+  );
+  return shell(<>{screen}{ticketSheet}{assistantSheet}</>, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
 };
 
 // ---------------------------------------------------------------- shared pieces
@@ -280,8 +292,8 @@ const greetingKey = () => {
   return h < 12 ? 'hello.morning' : h < 17 ? 'hello.afternoon' : 'hello.evening';
 };
 
-const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, send }: {
-  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode, rangeId?: string) => void; save: Save; onChangeClinic?: () => void; unread?: number; send: Send;
+const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, send, onAsk }: {
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode, rangeId?: string) => void; save: Save; onChangeClinic?: (kind?: SpecialtyId) => void; unread?: number; send: Send; onAsk: () => void;
 }) => {
   const i = useT();
   const hx = useHx();
@@ -348,6 +360,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       )}
 
       {(!entry || entry.status === 'done') && <VideoCard onStart={() => book('video')} t={{ chip: hx('videoTitle'), title: i.t('sc.vTitle'), sub: i.t('sc.vSub'), go: hx('videoGo') }} />}
+      <AskCard onOpen={onAsk} />
 
 
       <nav className="tiles2" aria-label={hx('tab')}>
@@ -391,7 +404,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       <section className="col" style={{ gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
-          {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={onChangeClinic}>{i.t('home.change')}</button>}
+          {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={() => onChangeClinic()}>{i.t('home.change')}</button>}
         </div>
         <DoctorCardLive initials={initialsOf(s.doctor.name)} photo={s.doctor.photo} name={s.doctor.name} specialty={s.doctor.specialty} area={s.clinic.area}
           rating={s.doctor.rating} reviews={s.doctor.reviews} fee={s.doctor.fee} status={s.doctorStatus.status} preview={preview} at={now} tz={s.settings.timeZone}

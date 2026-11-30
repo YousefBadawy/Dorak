@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { defaultSettings, rangesFor, SPECIALTIES, specialtyOf } from '@dorak/core';
+import { defaultSettings, rangesFor, SPECIALTIES, specialtyOf, type SpecialtyId } from '@dorak/core';
 import { api, type Booking, type PublicClinic } from '../lib/api';
-import { errorText } from '../lib/hooks';
+import { errorText, type AssistantApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
+import { Assistant, AskCard } from '../ui/Assistant';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { Skyline, SpecialtyRow } from '../ui/DorakArt';
 
@@ -58,16 +59,20 @@ const dayLabel = (day: string, today: string, i: I18n) => {
 };
 
 /** `source` is where the clinics and the patient's bookings come from: the API, or the demo clinics in the offline demo. */
-export const PatientLanding = ({ name, onPick, onSwitch, source = api }: {
+export const PatientLanding = ({ name, onPick, onSwitch, source = api, assistant, startSpec }: {
   name: string; onPick: (id: string, tab?: 'visit' | 'book', rangeId?: string, day?: string) => void; onSwitch?: () => void; source?: Pick<typeof api, 'clinics' | 'bookings'>;
+  assistant: AssistantApi;
+  /** Open on doctors of this kind (the health assistant's suggestion). */
+  startSpec?: SpecialtyId;
 }) => {
   const i = useT();
   const tx = useTx(i);
   const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [q, setQ] = useState('');
-  const [spec, setSpec] = useState<string | null>(null);
-  const [today, setToday] = useState(true);
+  const [spec, setSpec] = useState<string | null>(startSpec ?? null);
+  const [today, setToday] = useState(!startSpec);
+  const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [attempt, setAttempt] = useState(0);
@@ -134,6 +139,7 @@ export const PatientLanding = ({ name, onPick, onSwitch, source = api }: {
               style={{ flex: 1, minWidth: 0, border: 'none', background: 'transparent', outline: 'none', color: 'var(--text)', fontSize: 16, fontWeight: 600, padding: '0 10px', minHeight: 52 }} />
             {q && <button aria-label={tx('clear')} onClick={() => setQ('')} style={{ border: 'none', background: 'none', color: 'var(--text)', width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={18} /></button>}
           </div>
+          <AskCard onOpen={() => setAsking(true)} />
         </section>
       </div>
       </div>
@@ -206,6 +212,11 @@ export const PatientLanding = ({ name, onPick, onSwitch, source = api }: {
           )}
         </section>
       </main>
+      <Assistant open={asking} onClose={() => setAsking(false)} api={assistant} action={(id) => {
+        const sp = specialties.find((x) => x.id === id);
+        // a kind of doctor nobody here has yet: show everyone
+        return { label: sp ? i.t('as.seeDoctors', { spec: i.lang === 'ar' ? sp.ar : sp.en }) : i.t('as.seeAll'), run: () => { setSpec(sp ? id : null); setToday(false); setQ(''); } };
+      }} />
     </div>
   );
 };

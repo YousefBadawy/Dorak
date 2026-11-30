@@ -35,6 +35,7 @@ export const PrivacyPage = () => (
     <Ar>
       دورك بيحفظ رقم موبايلك واسمك وبيانات الحجز، والبيانات الصحية اللي انت بتكتبها (زي الحساسية والأمراض وسبب الزيارة)،
       وبيشاركها بس مع العيادة اللي انت حاجز عندها. تقدر تمسح حسابك وكل بياناتك في أي وقت من صفحة البروفايل.
+      لو استخدمت المساعد الصحي، رسايلك بتتبعت لمزوّد الذكاء الاصطناعي (Anthropic) عشان يكتب الرد، ودورك مش بيحتفظ بالمحادثة.
     </Ar>
     <p>
       {COMPANY} (“Dorak”, “we”) runs the Dorak apps, the Dorak WhatsApp booking assistant and the clinic tools. This policy explains
@@ -47,6 +48,7 @@ export const PrivacyPage = () => (
       <li><strong>Health details you choose to add:</strong> birth year, sex, blood type, allergies, conditions, medications, emergency contact, family members and their health details, papers (titles of prescriptions and tests) and your visit history.</li>
       <li><strong>Messages:</strong> WhatsApp messages you send to a clinic’s Dorak number, and the updates we send you.</li>
       <li><strong>Medicines:</strong> the medicines you add (name, dose, form, times, who they are for) and each dose you mark taken or skipped. If you turn on WhatsApp updates, we send a WhatsApp alert with the medicine’s name and dose when each dose is due. Your phone also shows its own alert, which never leaves the phone.</li>
+      <li><strong>Health assistant (optional, only after you agree in the chat):</strong> the messages you write to the health assistant. They are sent to our AI provider to write the answer and are not stored by Dorak; the chat stays on your screen and is gone when you close the app. If you report an answer, that answer and the message it replied to are saved so we can review it.</li>
       <li><strong>Device:</strong> a push-notification token if you allow notifications. We do not collect contacts or advertising identifiers, and we do not use analytics or advertising SDKs.</li>
       <li><strong>Location, only if you allow it:</strong> while your live-turn screen is open, the app reads your phone’s location to show how far you are from the clinic and when to leave home. Your exact location stays on your phone: it is never sent to Dorak or stored on our servers, and the app stops reading it when you leave that screen. The map pictures for the area on screen are downloaded from our map provider (OpenFreeMap), which therefore sees the rough area being viewed. You can say no, or turn it off in your phone’s settings; the app works without it.</li>
     </ul>
@@ -56,7 +58,7 @@ export const PrivacyPage = () => (
     <ul>
       <li><strong>The clinic you book</strong> (the doctor and the secretary) sees your name, number, visit reason and note, and the health details in your profile so the doctor can treat you safely.</li>
       <li><strong>Other patients</strong> never see your name or number; the line shows only token numbers.</li>
-      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, OpenFreeMap for map pictures (it sees only the map area shown), and Anthropic only to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile).</li>
+      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, OpenFreeMap for map pictures (it sees only the map area shown), and Anthropic, to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile) and, if you use the health assistant, to write its answers (the chat text is sent, without your name, number or profile).</li>
       <li><strong>Authorities</strong> when Egyptian law requires it.</li>
     </ul>
     <H>Where and how long</H>
@@ -84,6 +86,8 @@ export const TermsPage = () => (
     <p>Dorak lets you book a time range at a clinic, follow your place in line and keep your health record. Times are estimates: doctors run late, urgent cases come first and visits take as long as they need. The clinic, not Dorak, provides medical care and is responsible for it.</p>
     <H>Not for emergencies</H>
     <p>Do not use Dorak for emergencies. Call 123 (ambulance) or go to the nearest emergency department.</p>
+    <H>The health assistant</H>
+    <p>The health assistant is an optional guide written by an AI model. It helps you judge how soon to be seen and which kind of doctor fits. It can be wrong, it is not a diagnosis or a prescription, and it never replaces a doctor. Do not rely on it in an emergency: call 123.</p>
     <H>Your account</H>
     <p>Use your own mobile number and keep sign-in codes private. Tell us if you think someone else used your account. You are responsible for the details you enter, including for family members you add with their permission.</p>
     <H>Bookings and the line</H>

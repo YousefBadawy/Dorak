@@ -326,4 +326,19 @@ INSERT INTO dose_logs (medicine_id, slot, status)
 UPDATE patient_profiles SET reminders = '[]'::jsonb;
 `,
   },
+  {
+    id: 8,
+    name: 'assistant_reports',
+    // A health-assistant answer a patient flagged as wrong or offensive, with the message it answered.
+    // The chat itself is never stored; only what a patient chooses to report (Google Play asks AI apps for this).
+    sql: `
+CREATE TABLE assistant_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

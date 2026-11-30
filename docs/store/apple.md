@@ -13,8 +13,8 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 |---|---|---|---|---|
 | Contact Info → Name | Yes | App Functionality | Yes | No |
 | Contact Info → Phone Number | Yes | App Functionality | Yes | No |
-| Health & Fitness → Health | Yes (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason; optional) | App Functionality | Yes | No |
-| User Content → Other User Content | Yes (family members, paper titles, messages to the clinic) | App Functionality | Yes | No |
+| Health & Fitness → Health | Yes (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason, symptoms written to the health assistant; optional) | App Functionality | Yes | No |
+| User Content → Other User Content | Yes (family members, paper titles, messages to the clinic, health-assistant messages: sent to our AI provider to answer and not stored by us, except an answer the user reports) | App Functionality | Yes | No |
 | Identifiers → Device ID | Yes (push token, when notifications are allowed) | App Functionality | Yes | No |
 
 ## Data not linked to you
@@ -31,12 +31,13 @@ Diagnostics → Crash Data here if you add a crash reporter), sensitive info bey
 | Item | Answer |
 |---|---|
 | Export compliance | `ITSAppUsesNonExemptEncryption = false` is in Info.plist (HTTPS only), so no questions on upload |
-| Age rating | 4+; answer “Medical/Treatment Information: Infrequent/Mild” (it shows visit reasons), everything else None |
+| Age rating | Answer the questionnaire again now that the app has an AI health assistant: it asks about medical topics and about AI chat features, so expect a rating above 4+ |
 | Sign-in required | Yes: give the review phone and code (docs/RELEASE.md → “Store review account”) |
 | Location permission | “When In Use” only (`NSLocationWhenInUseUsageDescription`), asked from the live-turn screen after an in-app explanation; the app works if refused |
 | Account deletion | Profile → Delete my account (guideline 5.1.1(v)) |
 | Health data | Stored on our servers, not in HealthKit; not used for advertising (guideline 5.1.3) |
-| Medical apps (1.4.1) | The app books visits and shows queue estimates; it does not diagnose, dose or measure. Say so in the review notes |
+| Medical apps (1.4.1) | The app books visits and shows queue estimates; it does not diagnose, dose or measure. The health assistant (an AI model) only helps judge how soon to be seen and which kind of doctor to book, shows “call 123” for warning signs from fixed rules, says it is not a diagnosis, and asks for consent before the first message. Say so in the review notes |
+| Sharing data with third-party AI (guideline 5.1.2(i) when this was written; check the current text) | Health-assistant messages go to Anthropic to write the answer. The app says so and asks permission in the chat before the first message; the privacy policy names the provider |
 | Privacy policy URL | `https://[your-domain]/#privacy` |
 | Support URL | `https://[your-domain]/` |
 

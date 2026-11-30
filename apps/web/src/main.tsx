@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { LangProvider } from './lib/i18n';
 import { DEMO_PATIENT, isLocalMode, localBackend, type Backend } from './lib/backend';
-import { BackendContext, MeContext, useBackend, useClinic, type MeApi } from './lib/hooks';
+import { BackendContext, MeContext, useBackend, useClinic, useMe, type MeApi } from './lib/hooks';
+import { triageChat, type SpecialtyId } from '@dorak/core';
 import { needsConsent, SessionProvider, useSession } from './lib/session';
 import { DeskApp } from './surfaces/Desk';
 import { DoctorApp } from './surfaces/Doctor';
@@ -93,6 +94,8 @@ const DemoMe = ({ children }: { children: ReactNode }) => {
   const backend = useBackend();
   const value: MeApi = {
     me: s?.patients[DEMO_PATIENT] ?? null,
+    // no server in the demo: the engine's safety rules answer on the phone (no model, nothing sent anywhere)
+    assistant: { ask: async (turns) => ({ reply: null, ...triageChat(turns.filter((t) => t.role === 'user').map((t) => t.text)) }) },
     update: (patch) => backend.send({ type: 'updateProfile', patientId: DEMO_PATIENT, patch }),
     // the offline demo keeps medicines on the demo patient, the same shape the server returns
     medicine: (op) => {
@@ -136,11 +139,13 @@ const DemoPatient = () => {
   const dir = useBackend().directory!;
   const s = useClinic();
   const [open, setOpen] = useState<{ id: string; tab?: 'visit' | 'book'; rangeId?: string } | null>(() => { const id = dir.picked(); return id ? { id } : null; });
+  const [kind, setKind] = useState<SpecialtyId | undefined>();
+  const assistant = useMe().assistant;
   if (!open) {
-    return <PatientLanding name={s?.patients[DEMO_PATIENT]?.name ?? ''} source={dir}
+    return <PatientLanding key={kind ?? ''} name={s?.patients[DEMO_PATIENT]?.name ?? ''} source={dir} assistant={assistant} startSpec={kind}
       onPick={(id, tab, rangeId) => { dir.pick(id); setOpen({ id, tab, rangeId }); }} />;
   }
-  return <PatientApp key={open.id} fullscreen startTab={open.tab} startRange={open.rangeId} onChangeClinic={() => { dir.pick(null); setOpen(null); }} />;
+  return <PatientApp key={open.id} fullscreen startTab={open.tab} startRange={open.rangeId} onChangeClinic={(sp) => { setKind(sp); dir.pick(null); setOpen(null); }} />;
 };
 
 /** A small way back to the studio from any single screen (demo only). */

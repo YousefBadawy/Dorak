@@ -20,7 +20,9 @@ import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
 import { doseAlerts } from './messaging/doseAlerts';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
+import { claudeAssistant, type AskAssistant } from './assistant';
 import { adminRoutes } from './routes/admin';
+import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
 import { clinicRoutes } from './routes/clinics';
 import { devRoutes } from './routes/dev';
@@ -38,6 +40,8 @@ export interface AppDeps {
   push: Push | null;
   /** Lock-screen updates (APNs Live Activity / FCM data); null = off. */
   live?: LiveSender | null;
+  /** The health assistant's model call; Claude by default (tests pass their own). */
+  assistant?: AskAssistant;
   now?: () => number;
 }
 
@@ -103,7 +107,7 @@ export const buildApp = async (deps: AppDeps) => {
   };
   const evenings = eveningService({ db, now, onChange, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
   const ctx: AppCtx = {
-    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp,
+    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? claudeAssistant(log),
     auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
   };
 
@@ -150,6 +154,7 @@ export const buildApp = async (deps: AppDeps) => {
   });
   await app.register(async (a) => authRoutes(a, ctx));
   await app.register(async (a) => meRoutes(a, ctx));
+  await app.register(async (a) => assistantRoutes(a, ctx));
   await app.register(async (a) => clinicRoutes(a, ctx));
   await app.register(async (a) => adminRoutes(a, ctx));
   await app.register(async (a) => webhookRoutes(a, ctx));

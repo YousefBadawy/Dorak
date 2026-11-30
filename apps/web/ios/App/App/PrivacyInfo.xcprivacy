@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Apple privacy manifest for dorak. Keep it in step with docs/store/apple-app-privacy.md and the
+  Apple privacy manifest for dorak. Keep it in step with docs/store/apple.md and the
   privacy policy (#privacy). No tracking, no tracking domains; data is collected only to run the app.
 -->
 <plist version="1.0">
@@ -37,6 +37,7 @@
 			</array>
 		</dict>
 		<dict>
+			<!-- Includes symptoms written to the health assistant (sent to the AI provider to answer; not stored by us). -->
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeHealth</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
@@ -49,6 +50,7 @@
 			</array>
 		</dict>
 		<dict>
+			<!-- Includes health-assistant messages, and an answer the user chooses to report. -->
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>

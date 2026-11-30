@@ -9,6 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@dorak/core": "0.1.0",
     "@electric-sql/pglite": "^0.5.17",
     "@fastify/cors": "^10.0.1",

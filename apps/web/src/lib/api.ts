@@ -1,4 +1,4 @@
-import type { BookingPreview, ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, VisitRecord } from '@dorak/core';
+import type { BookingPreview, ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, SpecialtyId, VisitRecord } from '@dorak/core';
 
 /**
  * The API client: base URL, tokens and automatic refresh.
@@ -193,6 +193,10 @@ export const api = {
   visits: () => api.request<{ visits: VisitRecord[] }>('GET', '/api/me/visits'),
   bookings: () => api.request<{ bookings: Booking[] }>('GET', '/api/me/bookings'),
   consent: (consents: { kind: string; version: string; granted: boolean }[]) => api.request('POST', '/api/me/consents', { consents }),
+  /** The health assistant: the chat so far in, a short reply (or null when only the safety rules answered) and what they found out. */
+  assistant: (messages: { role: 'user' | 'assistant'; text: string }[], lang: string) =>
+    api.request<{ reply: string | null; urgent: boolean; specialty: SpecialtyId | null }>('POST', '/api/me/assistant', { lang, messages }),
+  assistantReport: (question: string, answer: string) => api.request('POST', '/api/me/assistant/report', { question, answer }),
   deleteAccount: () => api.request('DELETE', '/api/me', { confirm: 'DELETE' }),
   registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
   clinics: () => raw('GET', '/api/clinics') as Promise<{ clinics: PublicClinic[] }>,

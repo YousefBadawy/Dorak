@@ -1,0 +1,57 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { triageChat } from '@dorak/core';
+import { HttpError, parse, requireUser, type AppCtx } from '../http';
+
+/** The consent a patient gives before their messages go to the AI provider (asked in the chat itself). */
+export const AI_CONSENT = 'ai_assistant';
+
+const turn = z.object({ role: z.enum(['user', 'assistant']), text: z.string().trim().min(1).max(1000) }).strict();
+const body = z.object({
+  lang: z.enum(['en', 'ar', 'fr']),
+  // the app sends the chat so far each time; nothing of it is stored on the server
+  messages: z.array(turn).min(1).max(20).refine((m) => m[0]?.role === 'user' && m[m.length - 1]?.role === 'user', 'must start and end with the patient'),
+}).strict();
+
+/**
+ * The health assistant: a patient describes symptoms and gets a short reply, a warning when it could be
+ * an emergency, and the kind of doctor to see. The safety rules decide `urgent` on every message; the
+ * model (when configured and answering) writes the reply. Without it `reply` is null and the app shows
+ * its own wording for the rules' result.
+ */
+export const assistantRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
+  // shortcut: model answers per user per day are counted in this process's memory, so a restart or a second
+  // API server resets them; move the count to the database before running more than one server.
+  const used = new Map<string, { day: string; n: number }>();
+  const limited = { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } };
+
+  app.post('/api/me/assistant', limited, async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(body, req.body);
+    const consent = (await ctx.repos.consents.current(user.id)).find((c) => c.kind === AI_CONSENT);
+    if (!consent?.granted) throw new HttpError('consent_required', 403);
+
+    const rules = triageChat(b.messages.filter((m) => m.role === 'user').map((m) => m.text));
+    const day = new Date(ctx.now()).toISOString().slice(0, 10);
+    const before = used.get(user.id);
+    const n = before?.day === day ? before.n : 0;
+    // past the day's allowance the patient still gets the safety rules, just not the model
+    const answer = n < ctx.config.assistantPerDay ? await ctx.assistant(b.messages, b.lang) : null;
+    if (answer) used.set(user.id, { day, n: n + 1 });
+    return {
+      ok: true,
+      reply: answer?.reply ?? null,
+      urgent: rules.urgent || (answer?.urgent ?? false),
+      specialty: answer ? answer.specialty : rules.specialty,
+      ai: !!answer,
+    };
+  });
+
+  /** A patient flags an answer as wrong or offensive: that answer and the message it replied to are kept for review. */
+  app.post('/api/me/assistant/report', limited, async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({ question: z.string().trim().min(1).max(1000), answer: z.string().trim().min(1).max(8000) }).strict(), req.body);
+    await ctx.repos.assistantReports.add(user.id, b.question, b.answer);
+    return { ok: true };
+  });
+};

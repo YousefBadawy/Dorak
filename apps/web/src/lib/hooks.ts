@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import type { ClinicState, Command, FamilyMember, Profile } from '@dorak/core';
+import type { ClinicState, Command, FamilyMember, Profile, SpecialtyId } from '@dorak/core';
 import type { Backend, Connection, SendResult } from './backend';
 import type { Lang } from './i18n';
 
@@ -63,8 +63,18 @@ export type MedOp =
   | { type: 'remove'; id: string }
   | { type: 'dose'; id: string; slot: string; status: 'taken' | 'skipped' | null };
 
+/** The health assistant (symptoms chat). `ask` rejects with an ApiError when it can't answer. */
+export interface AssistantApi {
+  ask: (turns: { role: 'user' | 'assistant'; text: string }[], lang: Lang) => Promise<{ reply: string | null; urgent: boolean; specialty: SpecialtyId | null }>;
+  /** The patient's OK to send their messages to the AI provider. Absent in the offline demo, where built-in rules answer on the phone. */
+  consent?: { given: boolean; give: () => Promise<SendResult> };
+  /** Flag a model's answer as wrong or offensive (with the message it replied to). Absent in the offline demo: its answers are fixed text. */
+  report?: (question: string, answer: string) => Promise<SendResult>;
+}
+
 export interface MeApi {
   me: Profile | null;
+  assistant: AssistantApi;
   update: (patch: Partial<Omit<Profile, 'id' | 'phone' | 'family' | 'papers' | 'visits' | 'reminders'>>) => Promise<SendResult>;
   /** Medicines and dose logs (their own server tables); reschedules the phone's dose alerts. */
   medicine: (op: MedOp) => Promise<SendResult>;
