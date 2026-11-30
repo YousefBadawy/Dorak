@@ -289,7 +289,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
   };
 
-  if (!clinicId) return <PatientLanding me={me} onPick={pick} onSwitch={onSwitch} />;
+  if (!clinicId) return <PatientLanding name={me.user.name} onPick={pick} onSwitch={onSwitch} />;
   if (error) return <LoadError text={errorText(error, i.lang)} retry={() => setAttempt((a) => a + 1)} />;
   if (!day) return <Connecting />;
   return (

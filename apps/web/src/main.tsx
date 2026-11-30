@@ -3,7 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { LangProvider } from './lib/i18n';
-import { isLocalMode, localBackend, type Backend } from './lib/backend';
+import { DEMO_PATIENT, isLocalMode, localBackend, type Backend } from './lib/backend';
 import { BackendContext, MeContext, useBackend, useClinic, type MeApi } from './lib/hooks';
 import { needsConsent, SessionProvider, useSession } from './lib/session';
 import { DeskApp } from './surfaces/Desk';
@@ -12,6 +12,7 @@ import { DeleteAccountPage, PrivacyPage, TermsPage } from './surfaces/Legal';
 import { LivePage } from './surfaces/Live';
 import { Login, Onboarding } from './surfaces/Login';
 import { PatientApp } from './surfaces/Patient';
+import { PatientLanding } from './surfaces/PatientLanding';
 import { Preview } from './surfaces/Preview';
 import { Studio } from './surfaces/Studio';
 import { WhatsAppSim } from './surfaces/WhatsApp';
@@ -86,8 +87,6 @@ const SignedInOrOut = () => {
 
 // ---------------------------------------------------------------- offline demo (dev tool, never in store builds)
 
-const DEMO_PATIENT = 'p-laila';
-
 /** In the offline demo the "signed-in" patient is Laila from the demo evening. */
 const DemoMe = ({ children }: { children: ReactNode }) => {
   const s = useClinic();
@@ -123,13 +122,25 @@ const DemoRouter = () => {
   const [name = ''] = route.split(/[/-]/);
   if (!s) return <Loading />;
   switch (name) {
-    case 'patient': return <WithBack><PatientApp fullscreen /></WithBack>;
+    case 'patient': return <WithBack><DemoPatient /></WithBack>;
     case 'desk': return <WithBack><DeskApp fullscreen /></WithBack>;
     case 'doctor': return <WithBack><DoctorApp fullscreen /></WithBack>;
     case 'whatsapp': return <WithBack><WhatsAppSim fullscreen /></WithBack>;
     case 'preview': return <Preview />;
     default: return <Studio />;
   }
+};
+
+/** The patient side of the demo, as in the real app: choose a doctor, then that clinic's app. */
+const DemoPatient = () => {
+  const dir = useBackend().directory!;
+  const s = useClinic();
+  const [open, setOpen] = useState<{ id: string; tab?: 'visit' | 'book'; rangeId?: string } | null>(() => { const id = dir.picked(); return id ? { id } : null; });
+  if (!open) {
+    return <PatientLanding name={s?.patients[DEMO_PATIENT]?.name ?? ''} source={dir}
+      onPick={(id, tab, rangeId) => { dir.pick(id); setOpen({ id, tab, rangeId }); }} />;
+  }
+  return <PatientApp key={open.id} fullscreen startTab={open.tab} startRange={open.rangeId} onChangeClinic={() => { dir.pick(null); setOpen(null); }} />;
 };
 
 /** A small way back to the studio from any single screen (demo only). */
@@ -153,13 +164,15 @@ const WithBack = ({ children }: { children: ReactNode }) => {
 
 const DemoApp = () => {
   const backend: Backend = useMemo(localBackend, []);
-  return (
+  const app = (
     <BackendContext.Provider value={backend}>
       <DemoMe>
         <DemoRouter />
       </DemoMe>
     </BackendContext.Provider>
   );
+  // on a phone the demo launches like the real app: "Dr." becomes "Dorak" (the browser studio skips it)
+  return isNative() ? <WithLaunch>{app}</WithLaunch> : app;
 };
 
 createRoot(document.getElementById('root')!).render(

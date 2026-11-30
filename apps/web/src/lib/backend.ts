@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
-import { apply, classify, createDemoState, type ClinicState, type Command } from '@dorak/core';
-import { api, ApiError, API_URL } from './api';
+import { apply, bookingPreview, classify, clinicPulse, createDemoStates, dayKey, demoEveningOver, type ClinicState, type Command } from '@dorak/core';
+import { api, ApiError, API_URL, type Booking, type PublicClinic } from './api';
 
 export type SendResult = { ok: boolean; error?: string; entryId?: string };
 
@@ -16,25 +16,56 @@ export interface Backend {
   connection?: () => Connection;
   /** Which clinic-day this is (remote only, once the server has answered). */
   where?: () => { clinicId: string; day: string } | null;
+  /** Offline demo only: the demo clinics to choose from (what the server's clinic list gives the real app). */
+  directory?: {
+    clinics: () => Promise<{ clinics: PublicClinic[] }>;
+    bookings: () => Promise<{ bookings: Booking[] }>;
+    /** The clinic the demo patient chose, or null while they are on the doctor list. */
+    picked: () => string | null;
+    pick: (id: string | null) => void;
+  };
 }
 export type Connection = 'live' | 'connecting' | 'offline';
 
-// ---------------------------------------------------------------- in-browser clinic (demo)
-// The same engine as the server, run in the page. Tabs stay in sync over BroadcastChannel.
+// ---------------------------------------------------------------- in-browser clinics (demo)
+// The same engine as the server, run in the page: the demo clinics, one of them open at a time.
+// Tabs stay in sync over BroadcastChannel.
 
-const KEY = 'dorak-demo-v1';
+const KEY = 'dorak-demo-v2';
+/** In the offline demo the "signed-in" patient is Laila from the demo evening. */
+export const DEMO_PATIENT = 'p-laila';
 
-const loadSaved = (): ClinicState | null => {
+interface Demo { open: string; picked: string | null; clinics: Record<string, ClinicState> }
+
+const freshDemo = (now: number): Demo => {
+  const all = createDemoStates(now);
+  return { open: all[0]!.clinic.id, picked: null, clinics: Object.fromEntries(all.map((s) => [s.clinic.id, s])) };
+};
+
+const loadSaved = (): Demo | null => {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as ClinicState) : null;
+    const d = raw ? (JSON.parse(raw) as Demo) : null;
+    return d && d.clinics?.[d.open] ? d : null;
   } catch {
     return null;
   }
 };
 
+/** A demo clinic as the clinic list shows it (the server builds the same shape for real clinics). */
+const publicOf = (s: ClinicState, now: number): PublicClinic => {
+  const day = dayKey(now, s.settings.timeZone);
+  const { phone: _phone, ...doctor } = s.doctor;
+  const preview = bookingPreview(s, now);
+  return {
+    ...s.clinic, doctor, timeZone: s.settings.timeZone, rangeMinutes: 60, sessions: [], currentDay: day, openDays: [day],
+    live: clinicPulse(s, now), preview: preview.slots.some((x) => !x.full) ? { day, ...preview } : null,
+  };
+};
+
 export const localBackend = (): Backend => {
-  let state: ClinicState = loadSaved() ?? createDemoState(Date.now());
+  let all: Demo = loadSaved() ?? freshDemo(Date.now());
+  const state = () => all.clinics[all.open]!;
   const subs = new Set<() => void>();
   let channel: BroadcastChannel | null = null;
   try {
@@ -43,34 +74,59 @@ export const localBackend = (): Backend => {
     channel = null;
   }
   const emit = () => subs.forEach((fn) => fn());
-  const commit = (next: ClinicState) => {
-    state = next;
+  /** Keep, share with other tabs, and redraw. */
+  const publish = (next: Demo) => {
+    all = next;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(KEY, JSON.stringify(all));
     } catch {
       /* private mode: keep it in memory */
     }
-    channel?.postMessage(state);
+    channel?.postMessage({ open: all.open, state: state() });
     emit();
   };
+  const commit = (next: ClinicState) => publish({ ...all, clinics: { ...all.clinics, [next.clinic.id]: next } });
   if (channel) {
-    channel.onmessage = (ev: MessageEvent<ClinicState>) => {
-      if (ev.data?.version > state.version) {
-        state = ev.data;
-        emit();
-      }
+    channel.onmessage = (ev: MessageEvent<{ open: string; state: ClinicState }>) => {
+      const { open, state: theirs } = ev.data ?? {};
+      if (!theirs?.clinic) return;
+      const mine = all.clinics[theirs.clinic.id];
+      const newer = !mine || theirs.version > mine.version;
+      if (!newer && open === all.open) return;
+      all = { ...all, open: all.clinics[open] || open === theirs.clinic.id ? open : all.open, clinics: newer ? { ...all.clinics, [theirs.clinic.id]: theirs } : all.clinics };
+      emit();
     };
   }
+  /** The patient's own record follows them from one demo clinic to the next (the server keeps it once, per user). */
+  const withMe = (s: ClinicState, from: ClinicState): ClinicState => {
+    const me = from.patients[DEMO_PATIENT];
+    return me ? { ...s, patients: { ...s.patients, [DEMO_PATIENT]: me } } : s;
+  };
+  const restart = (now: number) => {
+    const stale = Object.values(all.clinics).filter((s) => demoEveningOver(s, DEMO_PATIENT, now));
+    if (!stale.length) return;
+    const made = createDemoStates(now);
+    const clinics = { ...all.clinics };
+    for (const old of stale) {
+      const next = made.find((d) => d.clinic.id === old.clinic.id);
+      if (next) clinics[old.clinic.id] = { ...withMe(next, old), version: old.version + 1 };
+    }
+    publish({ ...all, clinics });
+  };
+  restart(Date.now());
   const run = async (cmd: Command): Promise<SendResult> => {
-    const r = apply(state, cmd, Date.now());
+    const r = apply(state(), cmd, Date.now());
     const quietTick = cmd.type === 'tick' && r.notices.length === 0;
-    if (r.state !== state && !quietTick) commit(r.state);
+    if (r.state !== state() && !quietTick) commit(r.state);
     return { ok: r.ok, error: r.error, entryId: r.entryId };
   };
-  setInterval(() => void run({ type: 'tick' }), 5000);
+  setInterval(() => {
+    restart(Date.now());
+    void run({ type: 'tick' });
+  }, 5000);
   return {
     kind: 'local',
-    get: () => state,
+    get: state,
     subscribe: (fn) => {
       subs.add(fn);
       return () => subs.delete(fn);
@@ -78,7 +134,28 @@ export const localBackend = (): Backend => {
     send: run,
     whatsapp: (phone, text, buttonId) =>
       run({ type: 'inbound', phone, text, buttonId, intent: buttonId ? undefined : classify(text) }),
-    reset: async () => commit({ ...createDemoState(Date.now()), version: state.version + 1 }),
+    reset: async () => {
+      const demo = createDemoStates(Date.now()).find((d) => d.clinic.id === all.open);
+      if (demo) commit({ ...demo, version: state().version + 1 });
+    },
+    directory: {
+      clinics: async () => ({ clinics: Object.values(all.clinics).map((s) => publicOf(s, Date.now())) }),
+      bookings: async () => ({
+        bookings: Object.values(all.clinics).flatMap((s) => Object.values(s.entries).filter((e) => e.patientId === DEMO_PATIENT).map((e): Booking => ({
+          clinicId: s.clinic.id, day: dayKey(Date.now(), s.settings.timeZone), entryId: e.id, liveCode: e.liveCode, token: e.token, name: e.name, status: e.status,
+          rangeStart: s.ranges.find((r) => r.id === e.rangeId)?.start ?? null,
+        }))),
+      }),
+      picked: () => all.picked,
+      pick: (id) => {
+        const next = id ? all.clinics[id] : undefined;
+        if (id && !next) return;
+        publish({
+          open: id ?? all.open, picked: id,
+          clinics: next && id !== all.open ? { ...all.clinics, [next.clinic.id]: { ...withMe(next, state()), version: next.version + 1 } } : all.clinics,
+        });
+      },
+    },
   };
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  apply, availability, classify, clinicPulse, createDemoState, waitFor, type ClinicState, type Command,
+  apply, availability, classify, clinicPulse, createDemoState, createDemoStates, demoEveningOver, specialtyOf, waitFor, type ClinicState, type Command,
 } from '../src';
 
 const T0 = Date.UTC(2026, 10, 19, 16, 5); // 6:05 PM Cairo
@@ -200,5 +200,25 @@ describe('clinic pulse (public clinic list)', () => {
     expect(p.waitMin).toBeGreaterThanOrEqual(Math.round(queued * (1 + s.settings.bufferPct)));
     expect(p.next?.start).toBe(availability(s, 'followup', T0).find((a) => a.canFit)!.range.start);
     expect(JSON.stringify(p)).not.toMatch(/Laila|Mariam|\+20/); // no names or phones
+  });
+});
+
+describe('demo clinics', () => {
+  it('are four doctors of four specialties, one of them sold out', () => {
+    const all = createDemoStates(T0);
+    expect(all.map((s) => specialtyOf(s.doctor.specialty).id)).toEqual(['pediatrics', 'internal', 'dermatology', 'cardiology']);
+    expect(new Set(all.map((s) => s.clinic.id)).size).toBe(4);
+    expect(all.map((s) => clinicPulse(s, T0).next === null)).toEqual([false, false, true, false]);
+    for (const s of all) expect(s.order.every((id) => s.entries[id]?.patientId && s.patients[s.entries[id]!.patientId])).toBe(true);
+  });
+
+  it('an evening is over when its last range ends, unless the patient still has a visit open in it', () => {
+    const s = fresh();
+    const end = Math.max(...s.ranges.map((r) => r.end));
+    expect(demoEveningOver(s, 'p-laila', end - 1)).toBe(false);
+    expect(demoEveningOver(s, 'p-laila', end)).toBe(true);
+    const booked = apply(s, { type: 'book', patientId: 'p-laila', rangeId: 'r3', reason: 'followup', source: 'app' }, T0).state;
+    expect(demoEveningOver(booked, 'p-laila', end + 60 * 60_000)).toBe(false); // their visit is still open
+    expect(demoEveningOver(booked, 'p-laila', end + 2 * 60 * 60_000)).toBe(true); // but not for ever
   });
 });

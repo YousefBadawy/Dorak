@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createDemoState, createEvening } from '@dorak/core';
+import { createDemoStates, createEvening } from '@dorak/core';
 import { understand } from '../ai';
 import { normalizePhone } from '../auth/phone';
 import { DEMO_CLINIC_ID } from '../db/seed';
@@ -35,14 +35,15 @@ export const devRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: r.ok, error: r.error };
   });
 
-  /** Reset the current evening: the demo clinic gets the demo evening, others an empty one. */
+  /** Reset the current evening: a demo clinic gets its demo evening, others an empty one. */
   app.post('/dev/reset', async (req) => {
     const b = parse(z.object({ clinicId: z.string().optional() }), req.body ?? {});
     const clinic = await clinicOf(b.clinicId);
     const day = ctx.evenings.currentDay(clinic, ctx.now());
     await ctx.evenings.replace(clinic.clinic.id, day, (cfg, old) => {
       const salt = old?.salt ?? `dev-${ctx.now()}`;
-      return cfg.clinic.id === DEMO_CLINIC_ID ? { ...createDemoState(ctx.now()), salt } : createEvening(cfg, day, salt);
+      const demo = createDemoStates(ctx.now()).find((d) => d.clinic.id === cfg.clinic.id);
+      return demo ? { ...demo, salt } : createEvening(cfg, day, salt);
     });
     return { ok: true };
   });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { defaultSettings, rangesFor, SPECIALTIES, specialtyOf } from '@dorak/core';
-import { api, type Booking, type Me, type PublicClinic } from '../lib/api';
+import { api, type Booking, type PublicClinic } from '../lib/api';
 import { errorText } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
@@ -57,7 +57,10 @@ const dayLabel = (day: string, today: string, i: I18n) => {
   return d.toLocaleDateString(i.lang === 'ar' ? 'ar-EG' : 'en-US', { weekday: 'short', timeZone: 'UTC' });
 };
 
-export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: string, tab?: 'visit' | 'book', rangeId?: string, day?: string) => void; onSwitch?: () => void }) => {
+/** `source` is where the clinics and the patient's bookings come from: the API, or the demo clinics in the offline demo. */
+export const PatientLanding = ({ name, onPick, onSwitch, source = api }: {
+  name: string; onPick: (id: string, tab?: 'visit' | 'book', rangeId?: string, day?: string) => void; onSwitch?: () => void; source?: Pick<typeof api, 'clinics' | 'bookings'>;
+}) => {
   const i = useT();
   const tx = useTx(i);
   const [clinics, setClinics] = useState<PublicClinic[] | null>(null);
@@ -71,14 +74,14 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
 
   useEffect(() => {
     const load = () => {
-      api.clinics().then((r) => { setClinics(r.clinics); setError(''); setNow(Date.now()); }, () => setError('network'));
+      source.clinics().then((r) => { setClinics(r.clinics); setError(''); setNow(Date.now()); }, () => setError('network'));
     };
     load();
-    api.bookings().then((r) => setBookings(r.bookings), () => {});
+    source.bookings().then((r) => setBookings(r.bookings), () => {});
     // Live waits move; refresh them while the screen is open.
     const t = setInterval(load, 30_000);
     return () => clearInterval(t);
-  }, [attempt]);
+  }, [attempt, source]);
 
   const byId = useMemo(() => new Map((clinics ?? []).map((c) => [c.id, c])), [clinics]);
   const active = bookings.find((b) => { const c = byId.get(b.clinicId); return ACTIVE.includes(b.status) && !!c && b.day >= c.currentDay; }); // not one left open on a past day
@@ -122,7 +125,7 @@ export const PatientLanding = ({ me, onPick, onSwitch }: { me: Me; onPick: (id: 
 
         <section className="col" style={{ gap: 14 }}>
           <div>
-            <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{me.user.name.split(' ')[0]}</div>
+            <div className="kicker" style={{ textTransform: 'none', letterSpacing: 0, fontSize: 14, fontFamily: 'inherit' }}>{hello}{i.lang === 'ar' ? '، ' : ', '}{name.split(' ')[0]}</div>
             <h1 className="ap-title" style={{ marginTop: 4 }}>{tx('title')}</h1>
           </div>
           <div className="row lt-ink" style={{ gap: 0, border: 'none', boxShadow: 'none', background: 'rgba(118,118,128,0.12)', borderRadius: 14, paddingInlineStart: 12, minHeight: 50 }}>

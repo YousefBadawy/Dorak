@@ -1,12 +1,11 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { createDemoState } from '@dorak/core';
 import { buildApp } from './app';
 import { loadConfig } from './config';
 import { openDb } from './db/client';
 import { makeRepos } from './db/repos';
-import { DEMO_CLINIC_ID, seedDevClinic } from './db/seed';
+import { seedDevClinics } from './db/seed';
 import { fcmPush, mockPush } from './messaging/push';
 import { apnsLive, fcmLive, liveSender, mockLive } from './messaging/live';
 import { consoleSms, twilioSms } from './messaging/sms';
@@ -46,10 +45,12 @@ const live = liveSender({
 });
 const { app, ctx, tick } = await buildApp({ config, db, whatsapp, sms, push, live });
 
-// Development: the demo clinic, opening on the demo evening.
-if (!config.isProd && (await seedDevClinic(makeRepos(db)))) {
-  const c = (await ctx.repos.clinics.byId(DEMO_CLINIC_ID))!;
-  await ctx.evenings.replace(DEMO_CLINIC_ID, ctx.evenings.currentDay(c, Date.now()), () => ({ ...createDemoState(Date.now()), salt: `dev-${Date.now()}` }));
+// Development: the demo clinics, each opening on its demo evening.
+if (!config.isProd) {
+  for (const demo of await seedDevClinics(makeRepos(db))) {
+    const c = (await ctx.repos.clinics.byId(demo.clinic.id))!;
+    await ctx.evenings.replace(demo.clinic.id, ctx.evenings.currentDay(c, Date.now()), () => ({ ...demo, salt: `dev-${Date.now()}` }));
+  }
 }
 
 const timer = setInterval(() => void tick(), config.tickMs);

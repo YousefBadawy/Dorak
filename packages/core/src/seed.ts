@@ -1,5 +1,6 @@
 import type { ClinicState, Entry, Profile, Range, Reason } from './types';
 import { REASONS } from './types';
+import { isActive } from './estimate';
 
 const HOUR = 3_600_000;
 
@@ -117,4 +118,78 @@ export const createDemoState = (now: number): ClinicState => {
     log: [{ at: now - 3 * HOUR, text: 'Evening opened: 3 ranges, 10 min buffer per hour' }],
   };
   return state;
+};
+
+type Line = [name: string, range: 0 | 1 | 2, reason: Reason, note: string, status: Entry['status'], minutes?: number];
+/**
+ * Three more demo clinics beside Dr. Mona's, so the doctor list, the specialty cards and the skyline have
+ * several doctors to show. Dr. Karim's evening is sold out on purpose (the "Full" pin).
+ */
+const MORE: { clinic: ClinicState['clinic']; doctor: ClinicState['doctor']; room: string; line: Line[] }[] = [
+  {
+    clinic: { id: 'c-rania', name: 'Dr. Rania Ezz Clinic', area: 'Zamalek', address: '5 Hassan Sabry St, Zamalek, Cairo', deskPhone: '+20227360000', lat: 30.0609, lng: 31.2192 },
+    doctor: { id: 'd-rania', name: 'Dr. Rania Ezz', specialty: 'Internal medicine', fee: 500, phone: '+201009998886', rating: 4.8, reviews: 204, years: 15, credentials: 'MBBS, MD (Ain Shams University)' },
+    room: 'Room 5',
+    line: [
+      ['Mahmoud Selim', 0, 'followup', 'Blood pressure follow-up', 'checked_in'],
+      ['Tarek Nabil', 0, 'new', 'Stomach pain for a week', 'checked_in'],
+      ['Heba Lotfy', 0, 'results', 'HbA1c result', 'booked'],
+      ['Magdy Sorour', 1, 'new', 'Tired and dizzy', 'booked'],
+      ['Dina Raouf', 1, 'followup', 'Thyroid follow-up', 'booked'],
+    ],
+  },
+  {
+    clinic: { id: 'c-karim', name: 'Dr. Karim Saleh Clinic', area: 'Zamalek', address: '21 Ismail Mohamed St, Zamalek, Cairo', deskPhone: '+20227370000', lat: 30.0655, lng: 31.2206 },
+    doctor: { id: 'd-karim', name: 'Dr. Karim Saleh', specialty: 'Dermatologist', fee: 600, phone: '+201009998885', rating: 4.7, reviews: 158, years: 9, credentials: 'MBBS, MSc Dermatology (Cairo University)' },
+    room: 'Room 1',
+    line: [
+      ['Farida Wael', 0, 'procedure', 'Laser session', 'checked_in', 25],
+      ['Omar Shaker', 0, 'procedure', 'Mole removal', 'booked', 25],
+      ['Nour Adel', 1, 'procedure', 'Laser session', 'booked', 25],
+      ['Salma Hatem', 1, 'procedure', 'Wart treatment', 'booked', 25],
+      ['Yara Maher', 2, 'procedure', 'Laser session', 'booked', 25],
+      ['Khaled Amin', 2, 'procedure', 'Biopsy', 'booked', 25],
+    ],
+  },
+  {
+    clinic: { id: 'c-nour', name: 'Dr. Nour Farid Clinic', area: 'Garden City', address: '8 Kasr El Aini St, Garden City, Cairo', deskPhone: '+20227940000', lat: 30.0364, lng: 31.2312 },
+    doctor: { id: 'd-nour', name: 'Dr. Nour Farid', specialty: 'Cardiologist', fee: 700, phone: '+201009998884', rating: 4.9, reviews: 267, years: 18, credentials: 'MBBS, MD Cardiology (Cairo University)' },
+    room: 'Room 3',
+    line: [
+      ['Hassan Mostafa', 0, 'followup', 'After a stent, 3-month check', 'checked_in'],
+      ['Injy Gamal', 0, 'new', 'Palpitations', 'booked'],
+      ['Adel Fouad', 1, 'results', 'Echo result', 'booked'],
+    ],
+  },
+];
+
+/** Every demo clinic for one evening: Dr. Mona's full demo first, then the lighter ones. Demo data only. */
+export const createDemoStates = (now: number): ClinicState[] => {
+  const base = createDemoState(now);
+  const people = Object.values(base.patients).filter((p) => p.id !== 'p-laila');
+  return [base, ...MORE.map((m): ClinicState => {
+    const entries = m.line.map(([name, range, reason, note, status, minutes], n): Entry => {
+      const p = people[n % people.length]!;
+      const token = n + 1;
+      return {
+        id: `e${token}`, token, patientId: p.id, name, phone: p.phone, source: n % 2 ? 'whatsapp' : 'app', rangeId: base.ranges[range]!.id, reason, note,
+        expectedMin: minutes ?? base.settings.avgByReason[reason], status, pushes: 0, lateMoves: 0, urgent: false, asked: {},
+        liveCode: `D${token}${m.clinic.id.slice(2).toUpperCase()}`, times: { booked: now - 3 * HOUR, ...(status === 'checked_in' ? { checkedIn: now - 10 * 60_000 } : {}) },
+      };
+    });
+    return {
+      ...base, clinic: m.clinic, doctor: m.doctor, settings: { ...base.settings, room: m.room },
+      entries: Object.fromEntries(entries.map((e) => [e.id, e])), order: entries.map((e) => e.id), nextToken: entries.length + 1,
+      messages: [], convos: {}, log: [{ at: now - 3 * HOUR, text: 'Evening opened: 3 ranges, 10 min buffer per hour' }],
+    };
+  })];
+};
+
+/**
+ * A demo evening is the three hours after it was made. When it is over it starts again; one where this
+ * patient still has a visit open gets two more hours first, so a visit is never wiped mid-way.
+ */
+export const demoEveningOver = (s: ClinicState, patientId: string, now: number): boolean => {
+  const end = Math.max(...s.ranges.map((r) => r.end));
+  return now >= end && (now >= end + 2 * HOUR || !Object.values(s.entries).some((e) => e.patientId === patientId && isActive(e)));
 };
