@@ -1,4 +1,5 @@
 import { SceneWelcome } from './DorakScenes';
+import DorakLogo from './DorakLogo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, ClipboardList, Stethoscope } from 'lucide-react';
@@ -23,31 +24,12 @@ const useEvery = (ms: number, fn: () => void, deps: unknown[] = []) => {
   }, [still, ms, ...deps]);
 };
 
-// ---------------------------------------------------------------- the wordmark, with the "Dr." → "Dorak" move
+// ---------------------------------------------------------------- the wordmark
 
-/** The Dorak wordmark. `play` runs the move: the period of "Dr." slides between D and r and grows into the o. */
-export const Wordmark = ({ play = true, size = 64, dark = false }: { play?: boolean; size?: number; dark?: boolean }) => {
-  const still = useReducedMotion();
-  const [stage, setStage] = useState(play && !still ? 0 : 2); // 0 "Dr."  1 dot moves in  2 "Dorak"
-  useEffect(() => {
-    if (!play || still) return;
-    const a = setTimeout(() => setStage(1), 700), b = setTimeout(() => setStage(2), 1250);
-    return () => { clearTimeout(a); clearTimeout(b); };
-  }, [play, still]);
-  const dot = size * 0.5;
-  return (
-    <span className="wl-mark" style={{ fontSize: size, color: dark ? '#fff' : '#000' }} role="img" aria-label="Dorak" dir="ltr">
-      <span aria-hidden="true">D</span>
-      <motion.span layout transition={SOFT} className="wl-mark-dotwrap" style={{ order: stage === 0 ? 2 : 1 }} aria-hidden="true">
-        <motion.span layout transition={SOFT} className="wl-mark-dot"
-          initial={false}
-          animate={{ width: stage === 0 ? size * 0.14 : dot, height: stage === 0 ? size * 0.14 : dot, marginLeft: stage === 0 ? size * 0.02 : size * 0.04, marginRight: size * 0.04 }} />
-      </motion.span>
-      <motion.span layout transition={SOFT} style={{ order: stage === 0 ? 1 : 2 }} aria-hidden="true">r</motion.span>
-      <motion.span style={{ order: 3 }} initial={false} animate={{ opacity: stage === 2 ? 1 : 0, x: stage === 2 ? 0 : -size * 0.2 }} transition={SOFT} aria-hidden="true">ak</motion.span>
-    </span>
-  );
-};
+/** The still Dorak mark at a font-like size (22 = a 104 px wide header logo); `dark` for dark backgrounds. */
+export const Wordmark = ({ size = 64, dark = false }: { size?: number; dark?: boolean }) => (
+  <span className="wl-mark" dir="ltr"><DorakLogo still width={Math.round((104 * size) / 22)} theme={dark ? 'dark' : 'light'} /></span>
+);
 
 // ---------------------------------------------------------------- onboarding pictures (drawn, animated, no photos)
 
@@ -130,15 +112,12 @@ const DoorPicture = () => {
 // ---------------------------------------------------------------- screens
 
 /** The launch splash: white, the wordmark moves from "Dr." to "Dorak", then `onDone`. Tap to skip. */
-export const LaunchSplash = ({ onDone }: { onDone: () => void }) => {
-  const still = useReducedMotion();
-  useEffect(() => { const t = setTimeout(onDone, still ? 500 : 2100); return () => clearTimeout(t); }, [onDone, still]);
-  return (
-    <motion.div className="wl-splash" onClick={onDone} initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} aria-hidden="true">
-      <Wordmark size={72} />
-    </motion.div>
-  );
-};
+/** The launch splash: four people in line, you are last, and the line becomes "Dorak". Tap to skip the animation. */
+export const LaunchSplash = ({ onDone }: { onDone: () => void }) => (
+  <motion.div className="wl-splash" onClick={onDone} initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} aria-hidden="true">
+    <DorakLogo variant="turn" width={240} tagline loading onDone={onDone} />
+  </motion.div>
+);
 
 const LANGS: Lang[] = ['en', 'ar', 'fr'];
 
@@ -170,7 +149,7 @@ export const WelcomeScreen = ({ onPatient, onStaff }: { onPatient: () => void; o
   return (
     <motion.div className="wl-welcome" dir={i.dir} lang={i.lang} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="wl-top">
-        <Wordmark play={false} size={26} dark />
+        <Wordmark size={22} dark />
         <LangPills />
       </div>
       <motion.h1 initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...SOFT, delay: 0.1 }} className="wl-hero">
@@ -206,7 +185,7 @@ export const OnboardScreen = ({ onDone }: { onDone: () => void }) => {
   return (
     <motion.div className="wl-onb" dir={i.dir} lang={i.lang} initial={{ x: i.dir === 'rtl' ? '-100%' : '100%' }} animate={{ x: 0 }} exit={{ opacity: 0 }} transition={SOFT}>
       <div className="wl-top">
-        <Wordmark play={false} size={22} />
+        <Wordmark size={22} />
         <button onClick={onDone} className="wl-skip">{i.t('wl.skip')}</button>
       </div>
       <div className="wl-steps" role="img" aria-label={i.t('wl.step', { n: slide + 1 })}>
@@ -232,7 +211,7 @@ export const StaffScreen = ({ onPick, onBack }: { onPick: (role: 'doctor' | 'des
   return (
     <motion.div className="wl-welcome" dir={i.dir} lang={i.lang} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="wl-top">
-        <Wordmark play={false} size={26} dark />
+        <Wordmark size={22} dark />
         <LangPills />
       </div>
       <button className="wl-back wl-back-row" onClick={onBack}><ArrowRight size={18} className="wl-back-ico" aria-hidden="true" />{i.t('wl.back')}</button>

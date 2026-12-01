@@ -2740,3 +2740,8 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 /* offline demo on a phone: the app switcher, tucked in the top corner */
 .demo-roles { position: fixed; left: 8px; top: calc(var(--sat) + 6px); z-index: 100; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .demo-roles button, .demo-roles a { display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border: 0; border-radius: 999px; background: rgba(6, 26, 46, 0.82); color: #fff; font: 600 12px/1 system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+
+/* welcome: the logo is centred on its own row and the language switch sits under it, so they never touch on narrow phones */
+.wl-top { flex-direction: column; align-items: center; gap: 14px; }
+.wl-top > .wl-mark { position: static; transform: none; }
+.wl-top > .wl-langs { align-self: flex-end; }

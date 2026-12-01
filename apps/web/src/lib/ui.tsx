@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Alarm as PhAlarm, ArrowRight as PhArrowRight, ArrowUpRight as PhArrowUpRight, ArrowUp as PhArrowUp, ArrowDown as PhArrowDown, ArrowsClockwise as PhArrowsClockwise, Baby as PhBaby, Bandaids as PhBandaids, Bell as PhBell, Bone as PhBone, Brain as PhBrain, CalendarCheck as PhCalendarCheck, CaretDown as PhCaretDown, CaretLeft as PhCaretLeft, ChartLineUp as PhChartLineUp, ChatCircle as PhChatCircle, Check as PhCheck, CheckCircle as PhCheckCircle, Clock as PhClock, ClockCounterClockwise as PhClockCounterClockwise, Coins as PhCoins, Door as PhDoor, Drop as PhDrop, Ear as PhEar, Eye as PhEye, FileText as PhFileText, FirstAid as PhFirstAid, Flask as PhFlask, ForkKnife as PhForkKnife, GearSix as PhGearSix, HandHeart as PhHandHeart, Heart as PhHeart, Heartbeat as PhHeartbeat, House as PhHouse, Image as PhImage, Lightning as PhLightning, LinkSimple as PhLinkSimple, MagnifyingGlass as PhMagnifyingGlass, MapPin as PhMapPin, Microphone as PhMicrophone, Moon as PhMoon, NavigationArrow as PhNavigationArrow, PaperPlaneRight as PhPaperPlaneRight, PersonSimpleWalk as PhPersonSimpleWalk, Phone as PhPhone, PhoneDisconnect as PhPhoneDisconnect, Pill as PhPill, Plus as PhPlus, Pulse as PhPulse, Scales as PhScales, ShieldCheck as PhShieldCheck, Sparkle as PhSparkle, Star as PhStar, Stethoscope as PhStethoscope, Sun as PhSun, SunHorizon as PhSunHorizon, Syringe as PhSyringe, Thermometer as PhThermometer, Timer as PhTimer, Tooth as PhTooth, Trash as PhTrash, User as PhUser, UsersThree as PhUsersThree, VideoCamera as PhVideoCamera, Virus as PhVirus, WarningCircle as PhWarningCircle, Wind as PhWind, X as PhX, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { REASONS, type Entry, type Reason } from '@dorak/core';
+import DorakLogo from '../ui/DorakLogo';
 
 // ---------------------------------------------------------------- icons (Phosphor, one family everywhere)
 
@@ -97,9 +98,7 @@ export const Icon = ({ name, size = 20, color = 'currentColor', stroke, weight }
  * the patient's place in line. Ink with a blue dot on light grounds; white with a lighter dot on dark.
  */
 export const Logo = ({ light = false, size = 22 }: { light?: boolean; size?: number }) => (
-  <span className={`drk-logo${light ? ' light' : ''}`} dir="ltr" style={{ fontSize: size }} role="img" aria-label="Dorak">
-    <span aria-hidden="true">D</span><span className="drk-o" aria-hidden="true" /><span aria-hidden="true">rak</span>
-  </span>
+  <span className="drk-logo" dir="ltr"><DorakLogo still width={Math.round((104 * size) / 22)} theme={light ? 'dark' : 'light'} /></span>
 );
 
 export const Ecg = ({ color = 'var(--mint)', opacity = 1 }: { color?: string; opacity?: number }) => (

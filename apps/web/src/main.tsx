@@ -52,23 +52,27 @@ const publicPage = (route: string): ReactNode | null => {
 
 let launched = false;
 /**
- * Every app launch: the native launch screen (plain white with "Dr.") hands over to the "Dr." → "Dorak"
- * animation, which plays over whatever is loading underneath, then shows home (or sign-in).
+ * Every app launch: the native launch screen hands over to the logo animation, which plays over whatever
+ * is loading underneath. It leaves once the animation is over AND the app is ready (`ready`), so nobody
+ * sees a half-loaded screen; until then the dot keeps pinging.
  */
-const WithLaunch = ({ children }: { children: ReactNode }) => {
+const WithLaunch = ({ children, ready = true }: { children: ReactNode; ready?: boolean }) => {
   const [done, setDone] = useState(launched);
   useEffect(() => {
     if (isNative()) void import('@capacitor/splash-screen').then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 0 })).catch(() => {});
   }, []);
-  const finish = useCallback(() => { launched = true; setDone(true); }, []);
-  return <>{children}<AnimatePresence>{!done && <LaunchSplash key="launch" onDone={finish} />}</AnimatePresence></>;
+  const finish = useCallback(() => setDone(true), []);
+  const gone = done && ready;
+  useEffect(() => { if (gone) launched = true; }, [gone]);
+  return <>{children}<AnimatePresence>{!gone && <LaunchSplash key="launch" onDone={finish} />}</AnimatePresence></>;
 };
 
 const RealApp = () => {
   const route = useHash();
+  const { status } = useSession();
   const page = publicPage(route);
   if (page) return <>{page}</>;
-  return <WithLaunch><SignedInOrOut /></WithLaunch>;
+  return <WithLaunch ready={status !== 'loading'}><SignedInOrOut /></WithLaunch>;
 };
 
 const SignedInOrOut = () => {
