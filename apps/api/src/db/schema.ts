@@ -341,4 +341,20 @@ CREATE TABLE assistant_reports (
 );
 `,
   },
+  {
+    id: 9,
+    name: 'paper_files',
+    // The photo or PDF of a paper (prescription, lab result), uploaded by the patient. Deleting the
+    // paper or the account deletes it.
+    // shortcut: files live in the database; move them to object storage once they pass a few GB in total.
+    sql: `
+CREATE TABLE paper_files (
+  paper_id UUID PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  size INT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

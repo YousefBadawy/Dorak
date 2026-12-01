@@ -11,7 +11,7 @@ import { Icon, Logo } from '../lib/ui';
 import { AdminApp } from './Admin';
 import { DeskApp } from './Desk';
 import { DoctorApp } from './Doctor';
-import { PatientApp } from './Patient';
+import { PatientApp, type DayPick } from './Patient';
 import { PatientLanding } from './PatientLanding';
 import { WhatsAppSim } from './WhatsApp';
 
@@ -203,20 +203,26 @@ export const ClinicBackend = ({ clinicId, day, children }: { clinicId: string; d
 
 // ---------------------------------------------------------------- patients
 
+/** Open evenings that still have a range ahead, for the next week. */
+const bookableDays = (clinic: PublicClinic) => {
+  const cfg = { sessions: clinic.sessions, rangeMinutes: clinic.rangeMinutes, settings: defaultSettings(clinic.timeZone) };
+  return clinic.openDays.filter((d) => rangesFor(cfg, d).some((r) => r.end > Date.now())).slice(0, 7);
+};
+
 /** The day a patient's app should show: their upcoming booking there, else the next open evening. */
 const patientDay = async (clinic: PublicClinic): Promise<string> => {
   const { bookings } = await api.bookings().catch(() => ({ bookings: [] }));
   // a booking left open on a past day (never checked in or closed) has no live evening to show
   const active = bookings.find((b) => b.clinicId === clinic.id && b.day >= clinic.currentDay && ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'].includes(b.status));
   if (active) return active.day;
-  const cfg = { sessions: clinic.sessions, rangeMinutes: clinic.rangeMinutes, settings: defaultSettings(clinic.timeZone) };
-  return clinic.openDays.find((d) => rangesFor(cfg, d).some((r) => r.end > Date.now())) ?? clinic.currentDay;
+  return bookableDays(clinic)[0] ?? clinic.currentDay;
 };
 
 const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const { setMe, reload, logout } = useSession();
   const [clinicId, setClinicId] = useState<string | null>(() => store.get('dorak-clinic'));
   const [day, setDay] = useState<string | null>(null);
+  const [days, setDays] = useState<Omit<DayPick, 'day' | 'pick'>>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   /** The kind of doctor the health assistant sent the patient to look for (filters the doctor list). */
@@ -229,7 +235,10 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     setError('');
     api.clinic(clinicId).then(
       // booking from the doctor card opens on the day it previewed (its range ids belong to that evening)
-      async ({ clinic }) => setDay(start.day && clinic.openDays.includes(start.day) ? start.day : await patientDay(clinic)),
+      async ({ clinic }) => {
+        setDays({ list: bookableDays(clinic), today: clinic.currentDay });
+        setDay(start.day && clinic.openDays.includes(start.day) ? start.day : await patientDay(clinic));
+      },
       (err) => {
         if (err instanceof ApiError && err.status === 404) pick(null);
         else setError('network');
@@ -288,6 +297,29 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
         return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
       }
     },
+    papers: {
+      add: async (paper, file) => {
+        try {
+          const { paper: saved } = await api.addPaper(paper);
+          // a paper whose file was refused is removed again, so the list never shows a half-saved one
+          await api.paperFile(saved.id, file).catch(async (err) => { await api.removePaper(saved.id).catch(() => {}); throw err; });
+          await reload();
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+        }
+      },
+      link: (id) => api.paperLink(id).catch(() => null),
+      remove: async (id) => {
+        try {
+          await api.removePaper(id);
+          await reload();
+          return { ok: true };
+        } catch (err) {
+          return { ok: false, error: err instanceof ApiError ? err.code : 'network' };
+        }
+      },
+    },
     addFamily: async (member) => {
       try {
         await api.addFamily(member);
@@ -320,7 +352,8 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   return (
     <MeContext.Provider value={meApi}>
       <ClinicBackend clinicId={clinicId} day={day}>
-        <PatientApp fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp) => { setKind(sp); pick(null); }} />
+        <PatientApp key={day} fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp) => { setKind(sp); pick(null); }}
+          days={days && { ...days, day, pick: (d) => { setStart({ tab: 'book' }); setDay(d); } }} />
         {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>

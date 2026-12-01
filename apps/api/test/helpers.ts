@@ -25,7 +25,7 @@ export const makeApp = async (
     ...opts.config,
   };
   const whatsappSent: Notice[] = [];
-  const pushSent: { token: string; body: string }[] = [];
+  const pushSent: { token: string; body: string; via: 'fcm' | 'apns' }[] = [];
   // A given adapter (e.g. the real OpenWA one on a fake network) still records every notice here.
   const inner = opts.whatsapp;
   const whatsapp: WhatsApp = {
@@ -37,17 +37,18 @@ export const makeApp = async (
     sendAuthCode: async (phone, code) => (inner ? inner.sendAuthCode(phone, code) : false),
     buttonFor: inner?.buttonFor,
   };
-  const push: Push = {
-    name: 'test',
+  const pushVia = (via: 'fcm' | 'apns'): Push => ({
+    name: `test-${via}`,
     send: async (token, msg) => {
-      pushSent.push({ token, body: msg.body });
+      pushSent.push({ token, body: msg.body, via });
       return token.startsWith('dead') ? 'invalid' : 'ok';
     },
-  };
+  });
+  const push = pushVia('fcm');
   const liveSent: LiveSent[] = [];
   const live = mockLive(() => {}, liveSent);
   // no model by default, so tests never reach a real API even with a key in the environment
-  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, live, now: opts.now, assistant: opts.assistant ?? (async () => null) });
+  const built = await buildApp({ config, db, whatsapp, sms: opts.sms ?? null, push, iosPush: pushVia('apns'), live, now: opts.now, assistant: opts.assistant ?? (async () => null) });
   await built.app.ready();
   const { app } = built;
 

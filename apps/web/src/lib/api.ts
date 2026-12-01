@@ -86,13 +86,14 @@ const save = (t: Tokens | null) => {
 };
 
 const raw = async (method: string, path: string, body?: unknown, token?: string | null) => {
+  const file = body instanceof Blob; // a paper's photo or PDF goes up as it is
   const res = await fetch(apiUrl(path), {
     method,
     headers: {
-      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(body !== undefined ? { 'content-type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
   if (!res.ok) throw new ApiError(data.error ?? `http_${res.status}`, res.status, data);
@@ -189,7 +190,11 @@ export const api = {
     const dose = `${at(op.id)}/doses/${encodeURIComponent(op.slot)}`;
     return op.status ? api.request<{ profile: Profile }>('PUT', dose, { status: op.status }) : api.request<{ profile: Profile }>('DELETE', dose);
   },
-  addPaper: (p: Omit<Paper, 'id'>) => api.request<{ paper: Paper }>('POST', '/api/me/papers', p),
+  addPaper: (p: Omit<Paper, 'id' | 'file'>) => api.request<{ paper: Paper }>('POST', '/api/me/papers', p),
+  removePaper: (id: string) => api.request('DELETE', `/api/me/papers/${id}`),
+  paperFile: (id: string, file: Blob) => api.request<{ file: 'image' | 'pdf' }>('PUT', `/api/me/papers/${id}/file`, file),
+  /** A 5-minute link to a paper's file that needs no sign-in header (for an <img> or the phone's PDF viewer). */
+  paperLink: async (id: string) => apiUrl((await api.request<{ url: string }>('GET', `/api/me/papers/${id}/link`)).url),
   visits: () => api.request<{ visits: VisitRecord[] }>('GET', '/api/me/visits'),
   bookings: () => api.request<{ bookings: Booking[] }>('GET', '/api/me/bookings'),
   consent: (consents: { kind: string; version: string; granted: boolean }[]) => api.request('POST', '/api/me/consents', { consents }),

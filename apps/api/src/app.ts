@@ -38,6 +38,8 @@ export interface AppDeps {
   whatsapp: WhatsApp;
   sms: Sms | null;
   push: Push | null;
+  /** iPhone notifications through Apple (null: iPhones get WhatsApp instead). */
+  iosPush?: Push | null;
   /** Lock-screen updates (APNs Live Activity / FCM data); null = off. */
   live?: LiveSender | null;
   /** The health assistant's model call; Claude by default (tests pass their own). */
@@ -110,7 +112,7 @@ export const buildApp = async (deps: AppDeps) => {
     });
   };
 
-  const notify = notifier({ db, whatsapp: deps.whatsapp, push: deps.push, log });
+  const notify = notifier({ db, whatsapp: deps.whatsapp, push: deps.push, iosPush: deps.iosPush, log });
   const live = liveUpdates({ repos: makeRepos(db), sender: deps.live ?? liveSender({}), now, log });
   const onChange = (clinicId: string, day: string, state: ClinicState) => {
     broadcast(clinicId, day, state);
@@ -185,6 +187,10 @@ export const buildApp = async (deps: AppDeps) => {
   const tick = async () => {
     for (const c of await ctx.repos.clinics.list()) {
       const day = evenings.currentDay(c, now());
+      // yesterday's open visits are closed once (no-shows count, live screens end)
+      for (const past of await ctx.repos.bookings.openBefore(c.clinic.id, day)) {
+        await evenings.dispatch(c.clinic.id, past, { type: 'closeDay' }, { kind: 'system' }).catch((err: Error) => log(`[close] ${c.clinic.id} ${past}: ${err.message}`));
+      }
       if (!(await ctx.repos.evenings.get(c.clinic.id, day))) continue;
       await evenings.dispatch(c.clinic.id, day, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
     }

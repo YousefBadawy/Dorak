@@ -82,7 +82,7 @@ type ProfileRow = {
   vitals: Profile['vitals'] | null; reminders: Profile['reminders'] | null;
 };
 type FamilyRow = { id: string; name: string; relation: string; birth_year: number | null; allergies: string[]; conditions: string[] };
-type PaperRow = { id: string; kind: Paper['kind']; title: string; date: string; for_name: string };
+type PaperRow = { id: string; kind: Paper['kind']; title: string; date: string; for_name: string; mime?: string | null };
 type VisitRow = {
   id: string; date: string; doctor: string; for_name: string; reason: Reason; note: string | null; waited_min: number | null; duration_min: number | null;
 };
@@ -90,7 +90,10 @@ type VisitRow = {
 const toFamily = (r: FamilyRow): FamilyMember => ({
   id: r.id, name: r.name, relation: r.relation, birthYear: opt(r.birth_year), allergies: r.allergies, conditions: r.conditions,
 });
-const toPaper = (r: PaperRow): Paper => ({ id: r.id, kind: r.kind, title: r.title, date: r.date, forName: r.for_name });
+const toPaper = (r: PaperRow): Paper => ({
+  id: r.id, kind: r.kind, title: r.title, date: r.date, forName: r.for_name,
+  ...(r.mime ? { file: r.mime === 'application/pdf' ? 'pdf' as const : 'image' as const } : {}),
+});
 const toVisit = (r: VisitRow): VisitRecord => ({
   id: r.id, date: r.date, doctor: r.doctor, forName: r.for_name, reason: r.reason, note: opt(r.note),
   waitedMin: opt(r.waited_min), durationMin: opt(r.duration_min),
@@ -221,7 +224,11 @@ const profiles = (db: Db) => ({
     if (!r) return undefined;
     const [family, papers, visits, reminders] = await Promise.all([
       db.query<FamilyRow>('SELECT id, name, relation, birth_year, allergies, conditions FROM family_members WHERE user_id = $1 ORDER BY created_at', [userId]),
-      db.query<PaperRow>('SELECT id, kind, title, date, for_name FROM papers WHERE user_id = $1 ORDER BY date DESC, created_at DESC', [userId]),
+      db.query<PaperRow>(
+        `SELECT p.id, p.kind, p.title, p.date, p.for_name, f.mime FROM papers p LEFT JOIN paper_files f ON f.paper_id = p.id
+         WHERE p.user_id = $1 ORDER BY p.date DESC, p.created_at DESC`,
+        [userId],
+      ),
       db.query<VisitRow>(
         'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',
         [userId, visitLimit],
@@ -294,6 +301,23 @@ const profiles = (db: Db) => ({
   },
   removePaper: async (userId: string, id: string) =>
     (await db.query('DELETE FROM papers WHERE user_id = $1 AND id = $2 RETURNING id', [userId, id])).length > 0,
+  /** Attach (or replace) a paper's file; false when the paper isn't this user's. */
+  setPaperFile: async (userId: string, id: string, mime: string, data: Buffer) =>
+    (await db.query(
+      `INSERT INTO paper_files (paper_id, mime, size, data) SELECT id, $3, $4, $5 FROM papers WHERE user_id = $1 AND id = $2
+       ON CONFLICT (paper_id) DO UPDATE SET mime = EXCLUDED.mime, size = EXCLUDED.size, data = EXCLUDED.data, created_at = now()
+       RETURNING paper_id`,
+      [userId, id, mime, data.length, data],
+    )).length > 0,
+  /** Bytes of all of a user's files, for the storage cap. */
+  fileBytes: async (userId: string) =>
+    Number((await db.one<{ n: string | number }>(
+      'SELECT coalesce(sum(f.size), 0) AS n FROM paper_files f JOIN papers p ON p.id = f.paper_id WHERE p.user_id = $1', [userId],
+    ))?.n ?? 0),
+  paperFile: async (id: string) => {
+    const r = await db.one<{ mime: string; data: Uint8Array }>('SELECT mime, data FROM paper_files WHERE paper_id = $1', [id]);
+    return r && { mime: r.mime, data: Buffer.from(r.data) };
+  },
 
   rateVisit: async (userId: string, clinicId: string, day: string, entryId: string, stars: number) =>
     (await db.query<{ id: string }>(
@@ -506,6 +530,13 @@ const bookings = (db: Db) => ({
   },
   forUser: async (userId: string, fromDay: string) =>
     (await db.query<BookingDbRow>('SELECT * FROM bookings WHERE user_id = $1 AND day >= $2 ORDER BY day, range_start', [userId, fromDay])).map(toBooking),
+  /** Days before `day` that still have open visits at this clinic. */
+  openBefore: async (clinicId: string, day: string) =>
+    (await db.query<{ day: string }>(
+      `SELECT DISTINCT to_char(day, 'YYYY-MM-DD') AS day FROM bookings
+       WHERE clinic_id = $1 AND day < $2 AND status IN ('booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor') ORDER BY day`,
+      [clinicId, day],
+    )).map((r) => r.day),
 });
 
 // ---------------------------------------------------------------- auth: OTP codes and refresh tokens
@@ -562,11 +593,11 @@ const push = (db: Db) => ({
     ),
   remove: (userId: string, token: string) => db.query('DELETE FROM push_tokens WHERE user_id = $1 AND token = $2', [userId, token]),
   drop: (token: string) => db.query('DELETE FROM push_tokens WHERE token = $1', [token]),
-  forPhone: async (phone: string) =>
-    (await db.query<{ token: string }>(
-      'SELECT t.token FROM push_tokens t JOIN users u ON u.id = t.user_id WHERE u.phone = $1 AND u.deleted_at IS NULL',
+  forPhone: (phone: string) =>
+    db.query<{ token: string; platform: 'android' | 'ios' | 'web' }>(
+      'SELECT t.token, t.platform FROM push_tokens t JOIN users u ON u.id = t.user_id WHERE u.phone = $1 AND u.deleted_at IS NULL',
       [phone],
-    )).map((r) => r.token),
+    ),
 });
 
 export interface Consent {

@@ -141,8 +141,8 @@ development code.
    files, screenshots, and the review notes with the review account. TestFlight first, then submit.
 
 Already done in the project: the privacy manifest (`PrivacyInfo.xcprivacy`), `ITSAppUsesNonExemptEncryption=false`,
-icons and splash. iPhone push needs the Firebase Messaging plugin (see docs/store/apple.md); until then iPhone users
-get updates on WhatsApp.
+icons and splash, and the Push Notifications capability. For iPhone push set the `APNS_*` values on the server (see
+docs/store/apple.md); without them iPhone users get updates on WhatsApp.
 
 ## 7. Store review account
 
@@ -168,10 +168,8 @@ number: anyone who reads the review notes can sign in as it.
 
 ## Known gaps (next work)
 
-- **iPhone push**: needs the Firebase Messaging plugin (WhatsApp covers it meanwhile).
-- **Papers**: titles and dates only; uploading files (prescription photos, lab PDFs) needs object storage.
-- **Booking ahead from the app**: the API accepts any day up to `BOOKING_DAYS_AHEAD`; the patient app books the next
-  open evening. Add a day picker.
+- **Papers' files**: photos and PDFs (8 MB each, 200 MB per patient) are stored in PostgreSQL, so they are in the
+  nightly backup. Move them to object storage once they reach a few GB.
 - **Arabic interface (RTL)**: messages already understand Egyptian Arabic; the screens are English.
 - **Several API servers**: add the Socket.IO Redis adapter first (see step 2).
 - **Monitoring**: logs go to stdout (`docker compose logs`). Add error tracking, and declare it in both stores' privacy forms.

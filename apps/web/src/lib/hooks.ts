@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import type { ClinicState, Command, FamilyMember, Profile, SpecialtyId } from '@dorak/core';
+import type { ClinicState, Command, FamilyMember, Paper, Profile, SpecialtyId } from '@dorak/core';
 import type { Backend, Connection, SendResult } from './backend';
 import type { Lang } from './i18n';
 
@@ -79,6 +79,12 @@ export interface MeApi {
   /** Medicines and dose logs (their own server tables); reschedules the phone's dose alerts. */
   medicine: (op: MedOp) => Promise<SendResult>;
   addFamily: (member: Omit<FamilyMember, 'id'>) => Promise<SendResult>;
+  /** The patient's own papers with a photo or PDF (signed-in app only). */
+  papers?: {
+    add: (paper: Omit<Paper, 'id' | 'file'>, file: Blob) => Promise<SendResult>;
+    link: (id: string) => Promise<string | null>;
+    remove: (id: string) => Promise<SendResult>;
+  };
   /** Account screens (sign out, delete) exist only with a server. */
   account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult> };
 }
@@ -93,6 +99,10 @@ const ERRORS: Record<string, string> = {
   range_full: 'That time range just filled up. Please pick another one.',
   already_booked: 'This person already has a visit that evening. Open My turn to see it.',
   too_many_bookings: 'You already have four visits booked that evening.',
+  file_type: 'Choose a photo (JPEG, PNG or WebP) or a PDF.',
+  file_required: 'Choose a photo or a PDF first.',
+  storage_full: 'Your papers are full. Remove some old ones first.',
+  FST_ERR_CTP_BODY_TOO_LARGE: 'That file is too big. The limit is 8 MB.',
   doctor_not_in: 'The doctor hasn’t arrived yet. Tap “I’m at the clinic” on the doctor app first.',
   nobody_checked_in: 'No one is checked in yet. Check patients in as they arrive.',
   no_pushes_left: 'Both push-backs are used for this visit.',
@@ -118,6 +128,10 @@ const ERRORS_AR: Record<string, string> = {
   range_full: 'الفترة دي لسه اتملت. اختار فترة تانية.',
   already_booked: 'الشخص ده عنده كشف محجوز في نفس اليوم. افتح «دوري» عشان تشوفه.',
   too_many_bookings: 'إنت حاجز أربع كشوفات في نفس اليوم.',
+  file_type: 'اختار صورة (JPEG أو PNG أو WebP) أو ملف PDF.',
+  file_required: 'اختار صورة أو ملف PDF الأول.',
+  storage_full: 'مساحة ملفاتك اتملت. امسح شوية ملفات قديمة الأول.',
+  FST_ERR_CTP_BODY_TOO_LARGE: 'الملف كبير. الحد ٨ ميجا.',
   doctor_not_in: 'الدكتور لسه موصلش.',
   nobody_checked_in: 'مفيش حد متسجل لسه. سجّل المرضى أول ما يوصلوا.',
   no_pushes_left: 'استخدمت مرات التأجيل الاتنين للكشف ده.',

@@ -72,6 +72,8 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of a prescription or a lab result to keep it with your papers in Dorak. Only you can see it.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dorak shows how far you are from the clinic on your visit map, so you know when to leave home. Your location stays on this phone and is never sent to Dorak.</string>
 </dict>

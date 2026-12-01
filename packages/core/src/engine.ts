@@ -481,6 +481,23 @@ const markNoShow = (c: Ctx, id: string) => {
   log(c, `#${e.token} ${e.name} marked no-show by the desk`);
 };
 
+/**
+ * A past evening still holding open visits: patients who never came are no-shows; one checked in
+ * but never called was the clinic's miss, so it is cancelled; one left "with the doctor" was seen.
+ */
+const closeDay = (c: Ctx) => {
+  let n = 0;
+  for (const e of Object.values(c.s.entries)) {
+    if (!isActive(e)) continue;
+    e.status = e.status === 'with_doctor' ? 'done' : e.status === 'checked_in' ? 'cancelled' : 'no_show';
+    closeAlerts(c, e.id, ['arrival', 'late', 'next_absent']);
+    n++;
+  }
+  c.s.order = [];
+  c.s.nowId = null;
+  if (n) log(c, `Evening closed: ${n} open visit${n === 1 ? '' : 's'} closed`);
+};
+
 // ---------------------------------------------------------------- WhatsApp assistant
 
 const REASON_BUTTONS: Button[] = REASON_ORDER.map((r) => ({ id: `reason:${r}`, title: REASONS[r].label }));
@@ -640,6 +657,7 @@ const run = (c: Ctx, cmd: Command) => {
     }
     case 'nudge': return nudge(c, cmd.entryId);
     case 'markNoShow': return markNoShow(c, cmd.entryId);
+    case 'closeDay': return closeDay(c);
     case 'setReason': {
       const e = entry(c, cmd.entryId);
       if (!e) return;

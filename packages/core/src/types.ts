@@ -38,6 +38,8 @@ export interface Paper {
   title: string;
   date: string; // ISO date
   forName: string;
+  /** A photo or PDF the patient attached (fetched separately, with a short-lived link). */
+  file?: 'image' | 'pdf';
 }
 
 export interface VisitRecord {
@@ -269,6 +271,8 @@ export type Command =
   | { type: 'resolveAlert'; alertId: string }
   | { type: 'nudge'; entryId: string }
   | { type: 'markNoShow'; entryId: string }
+  /** The server, the day after: nothing stays open on a finished evening. */
+  | { type: 'closeDay' }
   | { type: 'setReason'; entryId: string; reason: Reason; expectedMin?: number; note?: string }
   | { type: 'updateProfile'; patientId: string; patch: Partial<Omit<Profile, 'id' | 'visits' | 'papers'>> }
   | { type: 'addFamily'; patientId: string; member: Omit<FamilyMember, 'id'> }

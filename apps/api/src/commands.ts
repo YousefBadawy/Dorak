@@ -66,6 +66,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('updateProfile'), patientId: id, patch: z.record(z.string(), z.unknown()) }),
   z.object({ type: z.literal('addFamily'), patientId: id, member: z.record(z.string(), z.unknown()) }),
   z.object({ type: z.literal('inbound') }).passthrough(),
+  z.object({ type: z.literal('closeDay') }), // the server's own, refused below
 ]);
 
 // Make sure the schema stays in step with the engine's Command union.
@@ -86,6 +87,7 @@ export const authorize = (
   ctx: { role: Role; userId?: string; state: ClinicState },
 ): { error: string } | { cmd: Command } => {
   if (cmd.type === 'inbound') return { error: 'use_webhook' };
+  if (cmd.type === 'closeDay') return { error: 'forbidden' };
   if (cmd.type === 'updateProfile' || cmd.type === 'addFamily') return { error: 'use_profile_api' };
   if (ctx.role === 'desk') return { cmd };
   if (ctx.role === 'doctor') return DOCTOR_CMDS.includes(cmd.type) ? { cmd } : { error: 'forbidden' };

@@ -159,7 +159,7 @@ export const eveningService = (deps: {
       const duration = called && finished ? (finished - called) / MIN : undefined;
       await r.profiles.recordVisit({
         userId: e.patientId, clinicId: cfg.clinic.id, day, entryId: e.id,
-        date: dayKey(finished ?? now(), after.settings.timeZone),
+        date: finished ? dayKey(finished, after.settings.timeZone) : day,
         doctor: after.doctor.name, forName: e.name, reason: e.reason, note: e.note || undefined,
         waitedMin: checkedIn && called ? Math.round((called - checkedIn) / MIN) : undefined,
         durationMin: duration !== undefined ? Math.max(1, Math.round(duration)) : undefined,

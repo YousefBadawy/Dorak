@@ -1,7 +1,7 @@
 # Google Play: Data safety, health apps and other declarations
 
 Answers that match what the code does today. Re-check them whenever a feature changes data handling
-(file uploads for papers, video visits, analytics, …). Play Console → App content.
+(video visits, analytics, …). Play Console → App content.
 
 ## Data safety
 
@@ -16,6 +16,8 @@ Answers that match what the code does today. Re-check them whenever a feature ch
 | Health and fitness → Health info | Yes | No | Optional (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason, symptoms written to the health assistant) | App functionality |
 | Messages → Other in-app messages | Yes (WhatsApp messages to the clinic, visit notes; health-assistant messages are processed to answer and not stored, except an answer the user reports) | No | Optional | App functionality |
 | App activity → Other user-generated content | Yes (family members, paper titles) | No | Optional | App functionality |
+| Photos and videos → Photos | Yes (photos of papers the user adds: prescriptions, lab results, scans) | No | Optional | App functionality |
+| Files and docs | Yes (PDF papers the user adds) | No | Optional | App functionality |
 | Device or other IDs | Yes (push token) | No | Optional (only if notifications allowed) | App functionality |
 | Location → Approximate location | Yes, processed ephemerally: the exact position stays on the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen | No | Optional (only while the live-turn map is open, and only if allowed) | App functionality |
 
@@ -24,7 +26,7 @@ third party. Sending the profile to the clinic the user books is a user-initiate
 not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic for message intent and for the
 health assistant's answers) process data on our behalf.
 
-Not collected: precise location on our servers, contacts, photos, files, calendar, financial info, web browsing, app interactions/analytics,
+Not collected: precise location on our servers, contacts, other photos or files (only the papers the user picks), calendar, financial info, web browsing, app interactions/analytics,
 crash logs (no crash SDK yet; if you add one, update this form), advertising ID.
 
 Ephemeral processing: only for approximate location (above). Everything else is processed and stored.

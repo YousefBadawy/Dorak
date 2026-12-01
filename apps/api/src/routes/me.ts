@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { makeRepos } from '../db/repos';
 import { MED_FORMS } from '@dorak/core';
@@ -60,6 +61,19 @@ const paper = z.object({
 });
 
 const idParam = z.object({ id: z.string().uuid() });
+
+/** Papers' files: photos and PDFs, checked by their first bytes (the declared type is ignored). */
+const MAX_FILE = 8 * 1024 * 1024;
+const MAX_PER_USER = 200 * 1024 * 1024;
+const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'application/octet-stream'];
+export const sniff = (b: Buffer): string | null =>
+  b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg'
+    : b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png'
+      : b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp'
+        : b.toString('latin1', 0, 5) === '%PDF-' ? 'application/pdf'
+          : null;
+/** A link to one file that works without the sign-in header (an <img> or the phone's PDF viewer), for 5 minutes. */
+const LINK_MS = 5 * 60_000;
 
 /** CONSENT_KINDS: what the app asks for at sign-up (Law 151/2020 and both stores), and `ai_assistant` on first use of the health assistant. */
 export const CONSENT_KINDS = ['terms', 'privacy', 'health_data', 'whatsapp_updates', 'push', 'ai_assistant'] as const;
@@ -165,6 +179,44 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   app.post('/api/me/papers', async (req) => {
     const user = await requireUser(ctx, req);
     return { ok: true, paper: await repos.profiles.addPaper(user.id, parse(paper, req.body)) };
+  });
+  const fileMac = (id: string, exp: number) => createHmac('sha256', ctx.config.jwtSecret).update(`paper-file:${id}:${exp}`).digest('base64url');
+  app.addContentTypeParser(FILE_TYPES, { parseAs: 'buffer', bodyLimit: MAX_FILE }, (_req, body, done) => done(null, body));
+  app.put('/api/me/papers/:id/file', { bodyLimit: MAX_FILE, config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(idParam, req.params);
+    const body = req.body;
+    if (!Buffer.isBuffer(body) || !body.length) throw new HttpError('file_required', 400);
+    const mime = sniff(body);
+    if (!mime) throw new HttpError('file_type', 400);
+    if ((await repos.profiles.fileBytes(user.id)) + body.length > MAX_PER_USER) throw new HttpError('storage_full', 413);
+    if (!(await repos.profiles.setPaperFile(user.id, id, mime, body))) throw new HttpError('not_found', 404);
+    return { ok: true, file: mime === 'application/pdf' ? 'pdf' : 'image' };
+  });
+  app.get('/api/me/papers/:id/link', async (req) => {
+    const user = await requireUser(ctx, req);
+    const { id } = parse(idParam, req.params);
+    const mine = (await repos.profiles.load(user.id, 0))?.papers.find((p) => p.id === id && p.file);
+    if (!mine) throw new HttpError('not_found', 404);
+    const exp = ctx.now() + LINK_MS;
+    return { ok: true, url: `/api/files/${id}.${exp}.${fileMac(id, exp)}`, file: mine.file };
+  });
+  app.get('/api/files/:token', async (req, reply) => {
+    const { token } = parse(z.object({ token: z.string().max(200) }), req.params);
+    const [id = '', expText = '', sig = ''] = token.split('.');
+    const exp = Number(expText);
+    const want = Buffer.from(fileMac(id, exp));
+    const given = Buffer.from(sig);
+    if (!z.string().uuid().safeParse(id).success || !(exp > ctx.now()) || given.length !== want.length || !timingSafeEqual(given, want)) {
+      throw new HttpError('not_found', 404);
+    }
+    const f = await repos.profiles.paperFile(id);
+    if (!f) throw new HttpError('not_found', 404);
+    return reply
+      .header('cache-control', 'private, max-age=300')
+      .header('content-disposition', `inline; filename="paper.${f.mime === 'application/pdf' ? 'pdf' : f.mime.split('/')[1]}"`)
+      .type(f.mime)
+      .send(f.data);
   });
   app.delete('/api/me/papers/:id', async (req) => {
     const user = await requireUser(ctx, req);

@@ -28,6 +28,20 @@ describe('profile', () => {
     const me = await t.call('GET', '/api/me', undefined, tok);
     expect(me.body.profile.family[0]).toMatchObject({ name: 'Adam Samir', allergies: ['Ibuprofen'] });
     expect(me.body.profile.papers).toHaveLength(1);
+    // a photo or PDF on the paper: checked by its bytes, readable only through a short-lived link
+    const put = (id: string, body: Buffer, token = tok, type = 'image/jpeg') =>
+      t.app.inject({ method: 'PUT', url: `/api/me/papers/${id}/file`, payload: body, headers: { authorization: `Bearer ${token}`, 'content-type': type } });
+    const pdf = Buffer.from('%PDF-1.7 1 0 obj << >> endobj %%EOF');
+    const pid = paper.body.paper.id;
+    expect((await put(pid, Buffer.from('<script>alert(1)</script>'), tok, 'image/png')).statusCode).toBe(400); // not a real image
+    expect((await put(pid, pdf, (await t.login('+201008880003')).accessToken)).statusCode).toBe(404); // not their paper
+    expect((await put(pid, pdf, tok, 'image/jpeg')).json()).toEqual({ ok: true, file: 'pdf' });
+    expect((await t.call('GET', '/api/me', undefined, tok)).body.profile.papers[0].file).toBe('pdf');
+    const link = (await t.call('GET', `/api/me/papers/${pid}/link`, undefined, tok)).body.url as string;
+    const got = await t.app.inject({ method: 'GET', url: link });
+    expect([got.statusCode, got.headers['content-type'], got.body]).toEqual([200, 'application/pdf', pdf.toString()]);
+    expect((await t.app.inject({ method: 'GET', url: link.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')) })).statusCode).toBe(404); // forged
+    expect((await t.call('GET', `/api/me/papers/${pid}/link`, undefined, (await t.login('+201008880004')).accessToken)).status).toBe(404);
     // someone else can't delete my family member
     const other = await t.login('+201008880002');
     expect((await t.call('DELETE', `/api/me/family/${fam.body.member.id}`, undefined, other.accessToken)).status).toBe(404);
@@ -126,10 +140,13 @@ describe('push notifications', () => {
     const p = await t.login('+201008880003', 'Hany Push');
     await t.call('POST', '/api/me/push-tokens', { token: 'good-token-123456', platform: 'android' }, p.accessToken);
     await t.call('POST', '/api/me/push-tokens', { token: 'dead-token-123456', platform: 'android' }, p.accessToken);
+    await t.call('POST', '/api/me/push-tokens', { token: 'iphone-token-123456', platform: 'ios' }, p.accessToken);
     const r = await cmd(p.accessToken, { type: 'book', rangeId: 'r18', reason: 'followup', source: 'app' });
     expect(r.body.ok).toBe(true);
     await t.ctx.notify.idle();
-    expect(t.pushSent.some((x) => x.token === 'good-token-123456' && x.body.startsWith('Booked'))).toBe(true);
+    expect(t.pushSent.some((x) => x.token === 'good-token-123456' && x.via === 'fcm' && x.body.startsWith('Booked'))).toBe(true);
+    expect(t.pushSent.some((x) => x.token === 'iphone-token-123456' && x.via === 'apns')).toBe(true); // iPhones go straight to Apple
+    await t.call('DELETE', '/api/me/push-tokens', { token: 'iphone-token-123456' }, p.accessToken);
     expect(t.whatsappSent.some((n) => n.phone === '+201008880003')).toBe(false);
     const left = await t.db.query('SELECT token FROM push_tokens WHERE user_id = $1', [p.user.id]);
     expect(left.map((x: any) => x.token)).toEqual(['good-token-123456']);

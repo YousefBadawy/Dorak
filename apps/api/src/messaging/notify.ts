@@ -9,19 +9,20 @@ import type { WhatsApp } from './whatsapp';
  * app installed; everything else, and any push that can't be delivered, goes by WhatsApp from
  * the clinic's own number. Every attempt is written to delivery_log.
  */
-export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; log: (msg: string) => void }) => {
+export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; iosPush?: Push | null; log: (msg: string) => void }) => {
   const repos = makeRepos(deps.db);
 
   const lastInbound = (state: ClinicState, phone: string) =>
     [...state.messages].reverse().find((m) => m.phone === phone && m.direction === 'in' && m.channel === 'whatsapp')?.at;
 
   const viaPush = async (clinic: ClinicRecord, n: Notice): Promise<boolean> => {
-    if (!deps.push) return false;
-    const tokens = await repos.push.forPhone(n.phone);
     let delivered = false;
-    for (const token of tokens) {
+    for (const { token, platform } of await repos.push.forPhone(n.phone)) {
+      // Android tokens are FCM's; iPhone tokens are Apple's own (sent with the .p8 key)
+      const sender = platform === 'ios' ? deps.iosPush : deps.push;
+      if (!sender) continue;
       try {
-        const r = await deps.push.send(token, {
+        const r = await sender.send(token, {
           title: clinic.clinic.name,
           body: n.text,
           data: { clinicId: clinic.clinic.id, ...(n.entryId ? { entryId: n.entryId } : {}) },

@@ -1,8 +1,7 @@
-import { connect, type ClientHttp2Session } from 'node:http2';
-import { createPrivateKey, sign, type KeyObject } from 'node:crypto';
 import { liveContent, type ClinicState, type LiveContent } from '@dorak/core';
 import type { LiveToken, Repos } from '../db/repos';
 import type { Push } from './push';
+import type { ApnsClient } from './apns';
 
 export type LiveEvent = 'update' | 'end';
 type Result = 'ok' | 'invalid';
@@ -26,8 +25,6 @@ export const mockLive = (log: (line: string) => void = console.log, sent: LiveSe
   },
 });
 
-export interface ApnsConfig { keyId: string; teamId: string; keyP8: string; bundleId: string; sandbox: boolean }
-
 /** The ActivityKit push payload (also used by tests to check the shape). */
 export const apnsPayload = (content: LiveContent, event: LiveEvent, now: number) => {
   const secs = Math.floor(now / 1000);
@@ -43,60 +40,12 @@ export const apnsPayload = (content: LiveContent, event: LiveEvent, now: number)
   };
 };
 
-/**
- * APNs over HTTP/2 with a token (.p8) key: apns-push-type liveactivity, topic <bundle>.push-type.liveactivity.
- * The JWT is reused for 50 minutes (Apple rejects tokens older than an hour and refreshes more often than 20 min).
- */
-export const apnsLive = (cfg: ApnsConfig, now: () => number = Date.now): LiveSender => {
-  const key: KeyObject = createPrivateKey(cfg.keyP8.replace(/\\n/g, '\n'));
-  const host = cfg.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
-  let jwt: { value: string; at: number } | null = null;
-  let session: ClientHttp2Session | null = null;
-
-  const bearer = () => {
-    if (jwt && now() - jwt.at < 50 * 60_000) return jwt.value;
-    const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const unsigned = `${enc({ alg: 'ES256', kid: cfg.keyId })}.${enc({ iss: cfg.teamId, iat: Math.floor(now() / 1000) })}`;
-    const sig = sign('sha256', Buffer.from(unsigned), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-    jwt = { value: `${unsigned}.${sig}`, at: now() };
-    return jwt.value;
-  };
-  const open = () => {
-    if (session && !session.closed && !session.destroyed) return session;
-    session = connect(host);
-    session.on('error', () => { session = null; });
-    session.on('goaway', () => { session = null; });
-    return session;
-  };
-
-  return {
-    name: cfg.sandbox ? 'apns-sandbox' : 'apns',
-    send: (to, content, event, urgent) => new Promise<Result>((resolve, reject) => {
-      const body = JSON.stringify(apnsPayload(content, event, now()));
-      const req = open().request({
-        ':method': 'POST',
-        ':path': `/3/device/${to.token}`,
-        authorization: `bearer ${bearer()}`,
-        'apns-push-type': 'liveactivity',
-        'apns-topic': `${cfg.bundleId}.push-type.liveactivity`,
-        'apns-priority': urgent ? '10' : '5',
-        'content-type': 'application/json',
-      });
-      let status = 0;
-      let text = '';
-      req.setTimeout(10_000, () => req.close());
-      req.on('response', (h) => { status = Number(h[':status']); });
-      req.on('data', (d: Buffer) => { text += d.toString(); });
-      req.on('end', () => {
-        if (status === 200) return resolve('ok');
-        if (status === 410 || /BadDeviceToken|Unregistered|ExpiredToken/.test(text)) return resolve('invalid');
-        reject(new Error(`APNs ${status}: ${text.slice(0, 200)}`));
-      });
-      req.on('error', reject);
-      req.end(body);
-    }),
-  };
-};
+/** Live Activity updates on iPhone: apns-push-type liveactivity, topic <bundle>.push-type.liveactivity. */
+export const apnsLive = (apns: ApnsClient): LiveSender => ({
+  name: apns.sandbox ? 'apns-sandbox' : 'apns',
+  send: (to, content, event, urgent) =>
+    apns.post(to.token, { type: 'liveactivity', topic: `${apns.bundleId}.push-type.liveactivity`, priority: urgent ? 10 : 5 }, apnsPayload(content, event, apns.now())),
+});
 
 /** Android: a data-only FCM message the app's messaging service turns into the live notification. */
 export const fcmLive = (push: Push): LiveSender => ({

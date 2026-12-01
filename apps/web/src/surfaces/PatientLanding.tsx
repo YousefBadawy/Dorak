@@ -50,7 +50,7 @@ const nextRangeToday = (c: PublicClinic, now: number) => {
 };
 const openToday = (c: PublicClinic, now: number) => (c.live ? !!c.live.next : !!nextRangeToday(c, now));
 
-const dayLabel = (day: string, today: string, i: I18n) => {
+export const dayLabel = (day: string, today: string, i: I18n) => {
   const d = new Date(`${day}T12:00:00Z`);
   const diff = Math.round((d.getTime() - new Date(`${today}T12:00:00Z`).getTime()) / 86_400_000);
   if (diff === 0) return i.lang === 'ar' ? 'النهارده' : 'Today';

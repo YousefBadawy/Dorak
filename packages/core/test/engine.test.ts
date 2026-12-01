@@ -221,6 +221,20 @@ describe('clinic pulse (public clinic list)', () => {
   });
 });
 
+describe('closing a past evening', () => {
+  it('leaves nothing open: no-shows, the unseen cancelled, the one in the room done', () => {
+    let s = run(fresh(), [{ type: 'doctorArrived' }, { type: 'callNext', by: 'desk' }]).state;
+    const inRoom = s.nowId!;
+    s = apply(s, { type: 'closeDay' }, T0 + 24 * 60 * MIN).state;
+    const all = Object.values(s.entries);
+    expect(all.some((e) => ['booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor'].includes(e.status))).toBe(false);
+    expect(s.entries[inRoom]!.status).toBe('done');
+    expect(all.some((e) => e.status === 'no_show')).toBe(true);
+    expect(s.order).toEqual([]);
+    expect(s.nowId).toBeNull();
+  });
+});
+
 describe('demo clinics', () => {
   it('are four doctors of four specialties, one of them sold out', () => {
     const all = createDemoStates(T0);

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
-  availability, expectedFor, isActive, waitFor,
-  type ClinicState, type Entry, type Profile, type Reason, type Wait,
+  addDays, availability, expectedFor, isActive, waitFor,
+  type ClinicState, type Entry, type Paper, type Profile, type Reason, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
@@ -18,6 +18,7 @@ import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
 import { Assistant, AskCard } from '../ui/Assistant';
+import { dayLabel } from './PatientLanding';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -30,8 +31,11 @@ type Tab = 'home' | 'book' | 'visit' | 'health' | 'updates' | 'profile';
 const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
   Object.values(s.entries).filter((e) => e.patientId === patientId && e.status !== 'cancelled').sort((a, b) => b.token - a.token)[0];
 
+/** The evenings a patient can book at this clinic; picking one reopens the app on that day. */
+export type DayPick = { list: string[]; today: string; day: string; pick: (day: string) => void };
+
 /** `onChangeClinic` goes back to the doctor list, on doctors of one kind when the health assistant suggested it. */
-export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: (kind?: SpecialtyId) => void }) => {
+export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic, days }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: (kind?: SpecialtyId) => void; days?: DayPick }) => {
   const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
@@ -86,7 +90,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
 
   const screen = {
     home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} onAsk={() => setAsking(true)} />,
-    book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send}
+    book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send} days={days}
       onBooked={setTicket} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     health: <HealthScreen me={me} save={saveProfile} />,
@@ -425,7 +429,7 @@ const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue',
 /** What the ticket shows after a booking: the real range, and the entry (its number) once the engine made it. */
 type Booked = { entryId?: string; start: number; end: number; mode: VisitMode };
 
-const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: (b: Booked) => void; send: Send }) => {
+const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: (b: Booked) => void; send: Send; days?: DayPick }) => {
   const i = useT();
   const hx = useHx();
   const [mode, setMode] = useState<VisitMode>(initialMode);
@@ -545,6 +549,19 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send }: { 
           <span>{i.t('book.problem')} <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({i.t('book.problemHint')})</span></span>
           <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder={i.t('book.problemPh')} dir="auto" />
         </label>
+
+        {days && days.list.length > 1 && (
+          <section className="col" style={{ gap: 10 }}>
+            <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.day')}</h2>
+            <div className="ap-chips">
+              {days.list.map((d) => (
+                <button key={d} className="ap-chipbtn" aria-pressed={d === days.day} onClick={() => d !== days.day && days.pick(d)}>
+                  {dayLabel(d, days.today, i)}{d > addDays(days.today, 1) && <span className="num">{Number(d.slice(8))}</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="col" style={{ gap: 10 }} role="radiogroup" aria-label={i.t('book.when')}>
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.when')}</h2>
@@ -825,6 +842,123 @@ const ChipEditor = ({ label, items, tone, onChange }: { label: string; items: st
 
 type Save = (run: (m: MeApi) => Promise<{ ok: boolean; error?: string }>, okText?: string) => Promise<{ ok: boolean; error?: string }>;
 
+const PAPER_KINDS: Paper['kind'][] = ['prescription', 'lab', 'imaging', 'report', 'other'];
+
+/** Make a phone photo small enough to upload (and JPEG, so an iPhone's HEIC works too); PDFs go as they are. */
+const shrinkImage = async (file: File, max = 2000): Promise<Blob> => {
+  if (!file.type.startsWith('image/')) return file;
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) return file;
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((done) => c.toBlob((b) => done(b ?? file), 'image/jpeg', 0.85));
+};
+
+/** Papers: the doctor's and the patient's own, each with an optional photo or PDF only the patient can open. */
+const PapersSection = ({ me, save }: { me: Profile; save: Save }) => {
+  const i = useT();
+  const papers = useMe().papers;
+  const today = new Date().toLocaleDateString('en-CA'); // the phone's own date, as YYYY-MM-DD
+  const blank = { kind: 'prescription' as Paper['kind'], title: '', forName: me.name, date: today };
+  const [form, setForm] = useState(blank);
+  const [file, setFile] = useState<File | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<{ paper: Paper; url: string | null } | null>(null);
+
+  const show = async (p: Paper) => {
+    setOpen({ paper: p, url: null });
+    if (!p.file || !papers) return;
+    const url = await papers.link(p.id);
+    if (url && p.file === 'pdf') window.open(url, '_blank', 'noopener');
+    setOpen((o) => (o?.paper.id === p.id ? { paper: p, url } : o));
+  };
+
+  return (
+    <section className="card" style={{ padding: 16 }}>
+      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <h2 className="kicker" style={{ margin: 0 }}>{i.t('prof.papers')}</h2>
+        {papers && <button className="btn btn-ghost btn-sm" onClick={() => setAdding(true)} aria-haspopup="dialog"><Icon name="plus" size={15} />{i.t('common.add')}</button>}
+      </div>
+      {me.papers.map((p) => (
+        <button key={p.id} className="row" onClick={() => void show(p)} aria-haspopup="dialog"
+          style={{ width: '100%', padding: '12px 0', border: 0, borderTop: '1px solid var(--border)', background: 'none', textAlign: 'start', font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
+          <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={p.file === 'image' ? 'image' : PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint-ink)" /></span>
+          <div className="grow">
+            <strong style={{ fontSize: 14 }} dir="auto">{p.title}</strong>
+            <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{i.t(`q.paper.${p.kind}`)} · {p.forName.split(' ')[0]} · <span className="num">{p.date}</span>{p.file === 'pdf' ? ' · PDF' : ''}</div>
+          </div>
+        </button>
+      ))}
+      <p style={{ fontSize: 12.5, margin: '8px 0 0', color: 'var(--muted)' }}>{i.t(papers ? 'pap.hint' : 'prof.papersHint')}</p>
+
+      {papers && (
+        <Sheet open={adding} onClose={() => setAdding(false)} title={i.t('pap.add')} closeLabel={i.t('md.close')}>
+          <form className="col" style={{ paddingTop: 12 }} onSubmit={async (e) => {
+            e.preventDefault();
+            if (!file || !form.title.trim() || busy) return;
+            setBusy(true);
+            const r = await save(async (m) => m.papers!.add({ ...form, title: form.title.trim() }, await shrinkImage(file)), i.t('pap.saved'));
+            setBusy(false);
+            if (!r.ok) return;
+            setForm(blank);
+            setFile(null);
+            setAdding(false);
+          }}>
+            <label className="field"><span>{i.t('pap.file')}</span>
+              <input className="input" type="file" accept="image/*,application/pdf" onChange={(e) => {
+                const f = e.target.files?.[0] ?? null;
+                setFile(f);
+                if (f && !form.title) setForm({ ...form, title: f.name.replace(/\.[^.]+$/, '').slice(0, 80) });
+              }} />
+            </label>
+            <div className="row">
+              <label className="field grow"><span>{i.t('pap.kind')}</span>
+                <select className="select" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as Paper['kind'] })}>
+                  {PAPER_KINDS.map((k) => <option key={k} value={k}>{i.t(`q.paper.${k}`)}</option>)}
+                </select>
+              </label>
+              <label className="field" style={{ width: 150 }}><span>{i.t('pap.date')}</span>
+                <input className="input num" type="date" value={form.date} max={today} onChange={(e) => setForm({ ...form, date: e.target.value || today })} />
+              </label>
+            </div>
+            <label className="field"><span>{i.t('pap.title')}</span><input className="input" value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} dir="auto" /></label>
+            {me.family.length > 0 && (
+              <label className="field"><span>{i.t('pap.for')}</span>
+                <select className="select" value={form.forName} onChange={(e) => setForm({ ...form, forName: e.target.value })}>
+                  {[me.name, ...me.family.map((f) => f.name)].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            )}
+            <button className="md-save" type="submit" disabled={!file || !form.title.trim() || busy}>{i.t('pap.save')}</button>
+          </form>
+        </Sheet>
+      )}
+
+      <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.paper.title ?? ''} closeLabel={i.t('md.close')}>
+        {open && (
+          <div className="col" style={{ paddingTop: 12, gap: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--muted)' }}>{i.t(`q.paper.${open.paper.kind}`)} · {open.paper.forName} · <span className="num">{open.paper.date}</span></div>
+            {!open.paper.file ? <p style={{ margin: 0 }}>{i.t('pap.noFile')}</p>
+              : !open.url ? <p style={{ margin: 0 }} aria-live="polite">{i.t('pap.loading')}</p>
+                : open.paper.file === 'image' ? <img src={open.url} alt={open.paper.title} style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 12, background: 'var(--surface-2)' }} />
+                  : <a className="btn btn-ink" href={open.url} target="_blank" rel="noopener noreferrer">{i.t('pap.open')}</a>}
+            {papers && (
+              <button className="btn btn-ghost" style={{ color: 'var(--coral, #c0392b)' }} onClick={async () => {
+                const r = await save((m) => m.papers!.remove(open.paper.id), i.t('pap.removed'));
+                if (r.ok) setOpen(null);
+              }}>{i.t('pap.remove')}</button>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </section>
+  );
+};
+
 const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Save; account?: MeApi['account'] }) => {
   const i = useT();
   const [editing, setEditing] = useState(false);
@@ -939,19 +1073,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 
         <VisitHistory visits={me.visits} papers={me.papers} reason={i.reason} />
 
-        <section className="card" style={{ padding: 16 }}>
-          <h2 className="kicker" style={{ margin: '0 0 6px' }}>{i.t('prof.papers')}</h2>
-          {me.papers.map((p) => (
-            <div key={p.id} className="row" style={{ padding: '12px 0', borderTop: '1px solid var(--border)' }}>
-              <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icon name={PAPER_ICON[p.kind] ?? 'file'} size={18} color="var(--mint-ink)" /></span>
-              <div className="grow">
-                <strong style={{ fontSize: 14 }} dir="auto">{p.title}</strong>
-                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{p.forName.split(' ')[0]} · <span className="num">{p.date}</span></div>
-              </div>
-            </div>
-          ))}
-          <p style={{ fontSize: 12.5, margin: '8px 0 0', color: 'var(--muted)' }}>{i.t('prof.papersHint')}</p>
-        </section>
+        <PapersSection me={me} save={saveWith} />
         <SettingsSection />
         {account && <AccountSection account={account} />}
         <span style={{ height: 6 }} />
