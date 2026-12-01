@@ -148,6 +148,20 @@ const DemoPatient = () => {
   return <PatientApp key={open.id} fullscreen startTab={open.tab} startRange={open.rangeId} onChangeClinic={(sp) => { setKind(sp); dir.pick(null); setOpen(null); }} />;
 };
 
+const ROLES = [['patient', 'Patient'], ['doctor', 'Doctor'], ['desk', 'Desk'], ['whatsapp', 'WhatsApp']] as const;
+
+/** On a phone the demo's four apps sit behind one small corner button, so the switcher covers nothing. */
+const RoleSwitch = () => {
+  const now = useHash().split(/[/-]/)[0] || 'patient';
+  const [open, setOpen] = useState(false);
+  return (
+    <nav className="demo-roles" aria-label="Demo: switch app">
+      <button aria-expanded={open} onClick={() => setOpen((o) => !o)}>{ROLES.find(([id]) => id === now)?.[1] ?? 'Patient'} ▾</button>
+      {open && ROLES.filter(([id]) => id !== now).map(([id, label]) => <a key={id} href={`#${id}`} onClick={() => setOpen(false)}>{label}</a>)}
+    </nav>
+  );
+};
+
 /** A small way back to the studio from any single screen (demo only). */
 const WithBack = ({ children }: { children: ReactNode }) => {
   const native = isNative();
@@ -155,11 +169,7 @@ const WithBack = ({ children }: { children: ReactNode }) => {
     <>
       {children}
       {native ? (
-        <nav className="row" style={{ position: 'fixed', left: 8, bottom: 96, zIndex: 100, gap: 4, padding: 4, borderRadius: 999, background: 'rgba(6,26,46,0.85)' }} aria-label="Demo: switch app">
-          {[['patient', 'Patient'], ['doctor', 'Doctor'], ['whatsapp', 'WA'], ['desk', 'Desk']].map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="pill" style={{ color: '#fff', textDecoration: 'none', fontSize: 11 }}>{label}</a>
-          ))}
-        </nav>
+        <RoleSwitch />
       ) : (
         <a href="#" className="pill pill-ink" style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 100, textDecoration: 'none', boxShadow: 'var(--shadow-2)' }}>← All screens</a>
       )}
