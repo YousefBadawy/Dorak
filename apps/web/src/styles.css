@@ -2789,3 +2789,49 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .mo-display .mo-board { width: min(520px, 100%); transform-origin: center; }
 @media (min-width: 900px) and (min-height: 600px) { .mo-display .mo-board { transform: scale(1.6); margin: 120px 0; } }
 .mo-display-close { position: absolute; top: calc(var(--sat) + 16px); inset-inline-end: 16px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 600 14px/1 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; cursor: pointer; }
+
+/* ---------------------------------------------------------------- Home: the live visit card (ui/HomeBooked.tsx) and slide to check in (ui/MyTurnDrag.tsx) */
+.vc { overflow: hidden; border-radius: 28px; padding: 20px; color: #fff; }
+.vc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.vc-who { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; color: rgba(255, 255, 255, 0.75); }
+.vc-pulse { position: relative; flex: none; width: 8px; height: 8px; }
+.vc-pulse > span { position: absolute; inset: 0; border-radius: 999px; }
+.vc-when { flex: none; color: rgba(255, 255, 255, 0.55); }
+.vc-head { margin-top: 20px; min-height: 92px; }
+.vc-now { font-size: 52px; font-weight: 700; line-height: 0.95; letter-spacing: -0.045em; }
+.vc-k { font-size: 15px; color: rgba(255, 255, 255, 0.6); }
+.vc-big { display: flex; align-items: baseline; gap: 6px; }
+.vc-big-n { font-size: 64px; font-weight: 700; line-height: 1; letter-spacing: -0.05em; }
+.vc-big-u { font-size: 22px; font-weight: 600; }
+.vc-num { position: relative; display: inline-flex; overflow: hidden; font-variant-numeric: tabular-nums; }
+.vc-mid { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vc-side { text-align: end; font-size: 13px; color: rgba(255, 255, 255, 0.6); }
+.vc-line { display: flex; height: 44px; align-items: center; gap: 8px; }
+.vc-d { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
+.vc-dot { width: 28px; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); }
+.vc-you { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vc-you-ring { position: absolute; inset: 0; border-radius: 999px; border: 2px solid #fff; }
+.vc-rule { margin: 20px 0; height: 1px; background: rgba(255, 255, 255, 0.12); }
+.vc-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vc-title { font-size: 19px; font-weight: 600; }
+.vc-sub { font-size: 13px; color: rgba(255, 255, 255, 0.55); }
+.vc-btn { flex: none; height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #fff; color: #000; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.vc-say { margin-bottom: 12px; font-size: 15px; color: rgba(255, 255, 255, 0.7); }
+.vc-pill { flex: none; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-size: 13px; font-weight: 600; }
+.vc-go { width: 100%; height: 56px; border: 0; border-radius: 16px; background: #fff; color: #0A84FF; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
+.vc-late { margin-top: 16px; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.7); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3); text-underline-offset: 4px; cursor: pointer; min-height: 32px; }
+[lang='ar'] .vc-now, [lang='ar'] .vc-big-n, [lang='ar'] .vc-d { letter-spacing: 0; }
+.sl-track { position: relative; height: 60px; overflow: hidden; border-radius: 999px; background: #EEEEEE; }
+.sl-track.dark { background: rgba(255, 255, 255, 0.12); }
+.sl-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; }
+.sl-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-left: 40px; font-size: 15px; font-weight: 600; color: rgba(0, 0, 0, 0.55); }
+.sl-track.dark .sl-hint { color: rgba(255, 255, 255, 0.6); }
+.sl-done { position: absolute; inset: 0; display: flex; align-items: center; padding-left: 24px; padding-right: 64px; font-size: 15px; font-weight: 600; color: #fff; }
+.sl-door { position: absolute; right: 6px; top: 6px; width: 48px; height: 48px; overflow: hidden; border-radius: 999px; background: #2A2016; }
+.sl-door-glow { position: absolute; inset: 0; background: #FFB547; opacity: 0.6; }
+.sl-door-leaf { position: absolute; top: 9px; bottom: 9px; left: 14px; width: 20px; border-radius: 2px; background: #1C1C1E; }
+.sl-knob { position: absolute; left: 4px; top: 4px; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); cursor: grab; touch-action: none; }
+.sl-knob:active { cursor: grabbing; }
+.sl-knob:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.sl-knob-bg { position: absolute; inset: 0; border-radius: 999px; }
+.sl-knob-ico { position: relative; font-size: 18px; font-weight: 700; color: #fff; }

@@ -111,11 +111,10 @@ const DoorPicture = () => {
 
 // ---------------------------------------------------------------- screens
 
-/** The launch splash: white, the wordmark moves from "Dr." to "Dorak", then `onDone`. Tap to skip. */
-/** The launch splash: four people in line, you are last, and the line becomes "Dorak". Tap to skip the animation. */
+/** The launch splash: "Dr." becomes "Dorak" (the full stop grows into you, the blue dot). Tap to skip the animation. */
 export const LaunchSplash = ({ onDone }: { onDone: () => void }) => (
   <motion.div className="wl-splash" onClick={onDone} initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} aria-hidden="true">
-    <DorakLogo variant="turn" width={240} tagline loading onDone={onDone} />
+    <DorakLogo width={240} tagline loading onDone={onDone} />
   </motion.div>
 );
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
-  addDays, availability, expectedFor, isActive, waitFor,
+  addDays, availability, dayKey, distanceKm, expectedFor, isActive, straightLineMinutes, waitFor,
   type ClinicState, type Entry, type Paper, type Profile, type Reason, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
@@ -14,6 +14,9 @@ import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { Lanterns, Skyline, VideoArt } from '../ui/DorakArt';
 import { QueueTicket } from '../ui/DorakMoments';
+import { VisitCard, type VisitStage } from '../ui/HomeBooked';
+import { ActionSheet } from '../ui/ActionSheet';
+import { useMyLocation } from '../lib/location';
 import { Toggle } from '../ui/Toggle';
 import { feel, setFeel } from '../lib/feel';
 import { SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
@@ -287,6 +290,41 @@ const BoldTurn = ({ s, e, w, now, go, send, leave, video }: { s: ClinicState; e:
   );
 };
 
+/** Clinic visits on Home: one live card, driven by the visit status (and the phone's position, when the patient allowed it). */
+const HomeVisit = ({ s, e, now, go, send }: { s: ClinicState; e: Entry; now: number; go: (t: Tab) => void; send: Send }) => {
+  const i = useT();
+  const tz = s.settings.timeZone;
+  const { at } = useMyLocation(); // never asks: only a position the patient already shared on My turn
+  const clinicAt = s.clinic.lat !== undefined && s.clinic.lng !== undefined ? { lat: s.clinic.lat, lng: s.clinic.lng } : null;
+  const drive = at && clinicAt ? straightLineMinutes(at, clinicAt) : HOME_TRIP_MIN;
+  const near = !!at && !!clinicAt && distanceKm(at, clinicAt) < 0.25;
+  const w = waitFor(s, e.id, now, drive);
+  const [goneIn, setGoneIn] = useState(false);
+  const [asking, setAsking] = useState(false);
+  if (!w) return null;
+  const calledMin = e.times.called ? Math.max(0, Math.floor((now - e.times.called) / 60_000)) : 0;
+  const stage: VisitStage = e.status === 'with_doctor' ? (goneIn || calledMin >= 3 ? 'inside' : 'now')
+    : e.status === 'checked_in' || e.status === 'here_claimed' ? 'waiting'
+      : near ? 'arrived' : 'away';
+  const before = s.order.slice(0, Math.max(0, s.order.indexOf(e.id))).map((id) => s.entries[id]?.token).filter((t): t is number => t !== undefined);
+  const range = s.ranges.find((r) => r.id === e.rangeId);
+  const pushesLeft = s.settings.maxPushBacks - e.pushes;
+  return (
+    <>
+      <VisitCard stage={stage} you={e.token} ahead={w.ahead} line={before} mins={Math.max(0, w.minutes)} leaveIn={w.leaveInMin ?? 0} drive={drive}
+        seenAt={i.clock(w.etaLow, tz)} inFor={calledMin} doctor={s.doctor.name} room={s.settings.room} claimed={e.status === 'here_claimed'}
+        when={range ? dayLabel(dayKey(range.start, tz), dayKey(now, tz), i) : ''} canPush={pushesLeft > 0}
+        onCheckIn={() => void send({ type: 'claimHere', entryId: e.id, via: 'app' })}
+        onLate={() => setAsking(true)} onGoIn={() => setGoneIn(true)}
+        onDirections={() => (clinicAt ? window.open(`https://www.google.com/maps/dir/?api=1&destination=${clinicAt.lat},${clinicAt.lng}`, '_blank', 'noopener') : go('visit'))} />
+      <ActionSheet open={asking} danger={false} title={i.t('q.pushTitle')} body={i.t('q.pushBody', { n: pushesLeft })} confirm={i.t('q.pushYes')} cancel={i.t('q.cancel')}
+        onClose={() => setAsking(false)} onConfirm={() => { setAsking(false); void send({ type: 'pushBack', entryId: e.id }, pushesLeft - 1 > 0 ? i.t('q.toast.pushed', { n: pushesLeft - 1 }) : i.t('q.toast.pushedLast')); }} />
+    </>
+  );
+};
+/** The trip time Home assumes when it doesn't know where the patient is (the same default My turn uses). */
+const HOME_TRIP_MIN = 15;
+
 const HomeSkeleton = () => (
   <div className="col" style={{ padding: '56px 16px 24px', gap: 16 }} aria-busy="true">
     <div className="skel" style={{ height: 44, width: '60%' }} />
@@ -346,7 +384,9 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         <HeartLine className="under-hello" />
       </div>}
 
-      {entry && w && entry.status === 'with_doctor' ? (
+      {entry && w && !video ? (
+        <HomeVisit s={s} e={entry} now={now} go={go} send={send} />
+      ) : entry && w && entry.status === 'with_doctor' ? (
         video ? (
           <a className="ap-hero ap-go tap" href={videoUrl(entry)} target="_blank" rel="noreferrer" aria-live="polite">
             <span className="ap-go-pulse" aria-hidden="true" />
