@@ -38,3 +38,30 @@ describe('WhatsApp intent with Groq', () => {
     expect(await understand('the microbus broke down near the bridge')).toBe('unknown');
   });
 });
+
+describe('AI medical assistant on Groq', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+    vi.unstubAllGlobals();
+  });
+  const answer = (content: string) => vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 }));
+
+  it('is used without an Anthropic key, and its JSON answer is checked', async () => {
+    const { modelAssistant } = await import('../src/assistant');
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.GROQ_API_KEY = 'gsk_test';
+    const fetch = answer(JSON.stringify({ reply: 'See a dermatologist this week.', urgent: false, specialty: 'dermatology' }));
+    vi.stubGlobal('fetch', fetch);
+    const ask = modelAssistant(() => {});
+    expect(await ask([{ role: 'user', text: 'itchy rash on my arm' }], 'en')).toEqual({ reply: 'See a dermatologist this week.', urgent: false, specialty: 'dermatology' });
+    const body = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body).toMatchObject({ model: 'openai/gpt-oss-120b', response_format: { type: 'json_object' } });
+    expect(body.messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user']);
+    // a made-up specialty or a non-JSON answer is no answer: the safety rules take over
+    vi.stubGlobal('fetch', answer(JSON.stringify({ reply: 'x', urgent: false, specialty: 'astrology' })));
+    expect(await ask([{ role: 'user', text: 'hi' }], 'en')).toBeNull();
+    vi.stubGlobal('fetch', answer('not json'));
+    expect(await ask([{ role: 'user', text: 'hi' }], 'en')).toBeNull();
+  });
+});

@@ -38,7 +38,7 @@ Diagnostics → Crash Data here if you add a crash reporter), sensitive info bey
 | Account deletion | Profile → Delete my account (guideline 5.1.1(v)) |
 | Health data | Stored on our servers, not in HealthKit; not used for advertising (guideline 5.1.3) |
 | Medical apps (1.4.1) | The app books visits and shows queue estimates; it does not diagnose, dose or measure. The health assistant (an AI model) only helps judge how soon to be seen and which kind of doctor to book, shows “call 123” for warning signs from fixed rules, says it is not a diagnosis, and asks for consent before the first message. Say so in the review notes |
-| Sharing data with third-party AI (guideline 5.1.2(i) when this was written; check the current text) | Health-assistant messages go to Anthropic to write the answer. The app says so and asks permission in the chat before the first message; the privacy policy names the provider |
+| Sharing data with third-party AI (guideline 5.1.2(i) when this was written; check the current text) | Health-assistant messages go to the AI provider (Groq, or Anthropic when its key is set) to write the answer. The app says so and asks permission in the chat before the first message; the privacy policy names the provider |
 | Privacy policy URL | `https://[your-domain]/#privacy` |
 | Support URL | `https://[your-domain]/` |
 

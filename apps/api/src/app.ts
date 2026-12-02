@@ -20,7 +20,7 @@ import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
 import { doseAlerts } from './messaging/doseAlerts';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
-import { claudeAssistant, type AskAssistant } from './assistant';
+import { modelAssistant, type AskAssistant } from './assistant';
 import { adminRoutes } from './routes/admin';
 import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
@@ -120,7 +120,7 @@ export const buildApp = async (deps: AppDeps) => {
   };
   const evenings = eveningService({ db, now, onChange, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
   const ctx: AppCtx = {
-    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? claudeAssistant(log),
+    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? modelAssistant(log),
     auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
   };
 

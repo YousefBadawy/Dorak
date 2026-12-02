@@ -35,7 +35,7 @@ export const PrivacyPage = () => (
     <Ar>
       دورك بيحفظ رقم موبايلك واسمك وبيانات الحجز، والبيانات الصحية اللي انت بتكتبها (زي الحساسية والأمراض وسبب الزيارة)،
       وبيشاركها بس مع العيادة اللي انت حاجز عندها. تقدر تمسح حسابك وكل بياناتك في أي وقت من صفحة البروفايل.
-      لو استخدمت المساعد الصحي، رسايلك بتتبعت لمزوّد الذكاء الاصطناعي (Anthropic) عشان يكتب الرد، ودورك مش بيحتفظ بالمحادثة.
+      لو استخدمت المساعد الصحي، رسايلك بتتبعت لمزوّد الذكاء الاصطناعي (Groq أو Anthropic) عشان يكتب الرد، ودورك مش بيحتفظ بالمحادثة.
     </Ar>
     <p>
       {COMPANY} (“Dorak”, “we”) runs the Dorak apps, the Dorak WhatsApp booking assistant and the clinic tools. This policy explains
@@ -58,7 +58,7 @@ export const PrivacyPage = () => (
     <ul>
       <li><strong>The clinic you book</strong> (the doctor and the secretary) sees your name, number, visit reason and note, and the health details in your profile so the doctor can treat you safely.</li>
       <li><strong>Other patients</strong> never see your name or number; the line shows only token numbers.</li>
-      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, OpenFreeMap for map pictures (it sees only the map area shown), Anthropic or Groq, to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile), and Anthropic, if you use the health assistant, to write its answers (the chat text is sent, without your name, number or profile).</li>
+      <li><strong>Service providers</strong> who process data for us under contract: our hosting and database provider, Meta (WhatsApp Business), our SMS provider for sign-in codes, Google Firebase for push notifications, OpenFreeMap for map pictures (it sees only the map area shown), Anthropic or Groq, to label the intent of unclear WhatsApp messages (the message text is sent, nothing else from your profile) and, if you use the AI medical assistant, to write its answers (the chat text is sent, without your name, number or profile).</li>
       <li><strong>Authorities</strong> when Egyptian law requires it.</li>
     </ul>
     <H>Where and how long</H>

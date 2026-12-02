@@ -74,7 +74,7 @@ process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 await app.listen({ port: config.port, host: '0.0.0.0' });
 app.log.info(
-  `Dorak API on :${config.port} · db: ${db.kind} · WhatsApp: ${whatsapp.name} · SMS: ${sms?.name ?? 'off'} · push: ${push?.name ?? 'off'} (iPhone: ${iosPush?.name ?? 'off'}) · live: ${live.name} · AI: ${process.env.ANTHROPIC_API_KEY ? 'Claude (WhatsApp intents, health assistant)' : process.env.GROQ_API_KEY ? 'Groq (WhatsApp intents; health assistant on rules)' : 'rules only'}`,
+  `Dorak API on :${config.port} · db: ${db.kind} · WhatsApp: ${whatsapp.name} · SMS: ${sms?.name ?? 'off'} · push: ${push?.name ?? 'off'} (iPhone: ${iosPush?.name ?? 'off'}) · live: ${live.name} · AI: ${process.env.ANTHROPIC_API_KEY ? 'Claude (WhatsApp intents, health assistant)' : process.env.GROQ_API_KEY ? 'Groq (WhatsApp intents, health assistant)' : 'rules only'}`,
 );
 if (config.isProd && whatsapp.name === 'mock') {
   app.log.warn('WhatsApp is not configured: patient messages are only logged, not sent. Set WA_PROVIDER (see .env.example).');
