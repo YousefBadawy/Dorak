@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { CalendarPlus, Clock, Lock, LogOut, MapPin, Navigation, Pill, SkipForward, Star } from 'lucide-react';
-import { dayKey, journeyPhase, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
+import { dayKey, journeyPhase, queueSpot, slotAhead, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
+import { clinicText, roomText, specText } from '../lib/labels';
 import { NowServingBoard } from '../ui/DorakMoments';
 import { useBackend, useMe, type useCommand } from '../lib/hooks';
 import { useT } from '../lib/i18n';
@@ -106,11 +107,12 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   useWakeLock(phase === 'room' || phase === 'next');
 
   const w = waitFor(s, entry.id, now, trip);
-  const ahead = w?.ahead ?? 0;
+  const spot = queueSpot(s, entry.id);
+  const ahead = spot?.ahead ?? 0;
   const tone: Tone = TONE_OF[phase] ?? 'calm';
   const color = TONE[tone];
   const minutes = w?.minutes ?? 0;
-  const room = s.settings.room;
+  const room = roomText(s.settings.room, i);
   const floor = s.settings.floor ?? '';
   const place = floor ? `${room} · ${floor}` : room;
   const doc = s.doctorStatus;
@@ -141,9 +143,10 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   const h = Math.floor(minutes / 60), m = minutes % 60;
   const inside = phase === 'inside';
   const elapsed = entry.times.called ? Math.max(0, Math.floor((now - entry.times.called) / MIN)) : 0;
-  const islandText = inside ? i.t('q.now') : phase === 'next' ? i.t('q.nextShort') : h ? `${h} ${i.t('q.hShort')} ${m} ${i.t('q.min')}` : `${m} ${i.t('q.min')}`;
-  const before = (s.nowId && s.nowId !== entry.id ? [s.nowId] : []).concat(s.order.slice(0, Math.max(0, s.order.indexOf(entry.id))));
-  const tokens = before.map((id) => s.entries[id]?.token).filter((t): t is number => t !== undefined);
+  const slotRange = slotAhead(s, entry.id, now) ? s.ranges.find((r) => r.id === entry.rangeId) : undefined;
+  const islandText = inside ? i.t('q.now') : phase === 'next' ? i.t('q.nextShort') : slotRange ? i.clock(slotRange.start, tz)
+    : h ? `${h} ${i.t('q.hShort')} ${m} ${i.t('q.min')}` : `${m} ${i.t('q.min')}`;
+  const tokens = spot?.aheadTokens ?? [];
   const serving = s.nowId ? s.entries[s.nowId]?.token ?? null : null;
   const steps = [i.t('q.step.booked'), i.t('q.step.coming'), i.t('q.step.in'), i.t('q.step.doctor')];
   const step = STEP[inside ? 'with_doctor' : entry.status];
@@ -172,7 +175,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
         sub: range && dayKey(range.start, tz) !== dayKey(now, tz)
           ? new Date(range.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'long', day: 'numeric', month: 'short', timeZone: tz })
           : i.t('q.today'),
-        big: range ? <span className="q-tnum" dir="ltr">{i.clock(range.start, tz)} – {i.clock(range.end, tz)}</span> : minutesBig,
+        big: range ? <span className="q-tnum" dir="ltr">{i.range(range, tz)}</span> : minutesBig,
         note: i.t('q.tellLeave'),
       };
       case 'leave': return { sub: i.t('q.timeToLeave'), big: minutesBig, note: <>{i.t('q.turnInN', { n: minutes })}{route && <> · {i.t('q.drive', { n: route.minutes })}</>}</> };
@@ -193,7 +196,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
   return (
     <MotionConfig reducedMotion="user">
       <div className="q" dir={i.dir} lang={i.lang}>
-        <DynamicIsland tone={tone} value={islandText} position={inside ? 0 : ahead + 1} place={place} inLine={i.t('q.inLine')} doctor={s.doctor.name} filled={step + 1} pop={pop} />
+        <DynamicIsland tone={tone} value={islandText} position={spot?.place ?? 0} place={place} inLine={i.t('q.inLine')} doctor={s.doctor.name} filled={step + 1} pop={pop} />
 
         <AnimatePresence mode="popLayout" initial={false}>
           {indoors ? (
@@ -282,14 +285,14 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
             </div>
           )}
 
-          <DoctorRow name={s.doctor.name} specialty={s.doctor.specialty} room={place} photo={s.doctor.photo} phone={s.clinic.deskPhone}
+          <DoctorRow name={s.doctor.name} specialty={specText(s.doctor.specialty, i)} room={place} photo={s.doctor.photo} phone={s.clinic.deskPhone}
             callLabel={i.t('q.call')} messageLabel={i.t('q.message')} onMessage={onMessages} />
           {inside && <NewPapers entry={entry} tz={tz} now={now} />}
         </BottomSheet>
 
         <div className="q-below">
-          <WalletPass title={i.t('q.pass')} sub={`${s.clinic.name} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
-            roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={inside ? 0 : ahead + 1} servingLabel={i.t('q.fServing')} serving={serving}
+          <WalletPass title={i.t('q.pass')} sub={`${clinicText(s.clinic.name, i)} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={spot?.token ?? entry.token}
+            roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={spot?.place ?? 0} servingLabel={i.t('q.fServing')} serving={serving}
             linkLabel={i.t('q.liveLink')} link={`dorak.app/l/${entry.liveCode}`} />
 
           {!inside && (
@@ -407,8 +410,8 @@ const AfterVisit = ({ s, entry, now, onBook, onHealth }: { s: ClinicState; entry
         <motion.div className="q-flipcard" {...card(5)}>
           <motion.div className="q-flipcard-in" initial={{ rotateY: 0 }} animate={{ rotateY: 180 }} transition={{ ...SHEET, delay: 0.5 }}>
             <div className="q-face">
-              <WalletPass title={i.t('q.pass')} sub={`${s.clinic.name} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
-                roomLabel={i.t('q.fRoom')} room={s.settings.room} lineLabel={i.t('q.inLine')} position={0} servingLabel={i.t('q.fServing')} serving={entry.token}
+              <WalletPass title={i.t('q.pass')} sub={`${clinicText(s.clinic.name, i)} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
+                roomLabel={i.t('q.fRoom')} room={roomText(s.settings.room, i)} lineLabel={i.t('q.inLine')} position={0} servingLabel={i.t('q.fServing')} serving={entry.token}
                 linkLabel={i.t('q.liveLink')} link={`dorak.app/l/${entry.liveCode}`} />
             </div>
             <div className="q-face q-face-back" aria-label={i.t('q.used')}>

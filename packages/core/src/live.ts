@@ -1,4 +1,4 @@
-import { waitFor } from './estimate';
+import { slotAhead, waitFor } from './estimate';
 import type { ClinicState, EntryStatus } from './types';
 
 /** waiting (white), next (orange #FF9500), ready (green #34C759): the only three looks outside the app. */
@@ -43,7 +43,7 @@ export const liveContent = (s: ClinicState, entryId: string, now: number, travel
     patientsAhead: w.ahead,
     minutesLeft: w.minutes,
     etaEpoch: now + w.minutes * 60_000,
-    leaveInMin: e.status === 'booked' ? w.leaveInMin : null,
+    leaveInMin: e.status === 'booked' && !slotAhead(s, entryId, now) ? w.leaveInMin : null,
     stage,
     step: e.status === 'with_doctor' ? 2 : e.status === 'checked_in' ? 1 : 0,
     doctorName: s.doctor.name,
@@ -74,6 +74,7 @@ export const journeyPhase = (s: ClinicState, entryId: string, now: number, trave
     case 'coming': return 'way';
     default: break;
   }
+  if (slotAhead(s, entryId, now) && e.status === 'booked') return 'booked';
   const w = waitFor(s, entryId, now, travelMin);
   if (e.status === 'checked_in') return w && w.ahead <= 1 ? 'next' : 'room';
   if (!w) return 'home';

@@ -185,7 +185,7 @@ export const Onboarding = ({ me }: { me: Me }) => {
   const { reload } = useSession();
   const [name, setName] = useState(me.user.name);
   const [agree, setAgree] = useState({ terms: false, privacy: false, health_data: false });
-  const [updates, setUpdates] = useState(true);
+  const [updates, setUpdates] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const ok = name.trim().length >= 2 && REQUIRED_CONSENTS.every((k) => agree[k]);

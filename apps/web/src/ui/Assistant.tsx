@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronRight, Phone, Stethoscope } from 'lucide-react';
-import { SPECIALTIES, type SpecialtyId } from '@dorak/core';
+import { mentionsFever, SPECIALTIES, type SpecialtyId } from '@dorak/core';
 import { ApiError } from '../lib/api';
 import { errorText, type AssistantApi } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import { Sheet } from './primitives';
 
-interface Turn { role: 'user' | 'assistant'; text: string; urgent?: boolean; specialty?: SpecialtyId | null; /** written by the model (can be reported) */ ai?: boolean; reported?: boolean }
+interface Turn { role: 'user' | 'assistant'; text: string; urgent?: boolean; specialty?: SpecialtyId | null; /** written by the model (can be reported) */ ai?: boolean; reported?: boolean; /** fever: ask about its danger signs */ danger?: 'ask' | 'done' }
+
+/** With a fever, any of these means the emergency room, not a booking. */
+const DANGER = ['as.d1', 'as.d2', 'as.d3', 'as.d4', 'as.d5'] as const;
 
 /**
  * The health assistant: the patient says what they feel and gets a short reply, a "call 123" card when it
@@ -22,6 +25,8 @@ export const Assistant = ({ open, onClose, api, action }: {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // children see the children's doctor; preset when the patient is under 16
+  const [forChild, setForChild] = useState(!!api.child);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) end.current?.scrollIntoView({ block: 'end' }); }, [turns, busy, open]);
 
@@ -41,9 +46,11 @@ export const Assistant = ({ open, onClose, api, action }: {
     try {
       // the chat alternates and ends with the patient, so an odd count from the end starts with the patient too
       const r = await api.ask(next.slice(-19).map((t) => ({ role: t.role, text: t.text })), i.lang);
+      const specialty = !r.urgent && forChild ? 'pediatrics' : r.specialty;
       // no model answer (offline demo, or the server is on its rules alone): say what the safety rules found
-      const reply = r.reply ?? (r.urgent ? i.t('as.rulesUrgent') : r.specialty ? i.t('as.rulesSpec', { spec: kind(r.specialty) }) : i.t('as.rulesNone'));
-      setTurns([...next, { role: 'assistant', text: reply, urgent: r.urgent, specialty: r.specialty, ai: r.reply !== null }]);
+      const reply = r.reply ?? (r.urgent ? i.t('as.rulesUrgent') : specialty ? i.t('as.rulesSpec', { spec: kind(specialty) }) : i.t('as.rulesNone'));
+      const fever = !r.urgent && mentionsFever(text) && !turns.some((t) => t.danger);
+      setTurns([...next, { role: 'assistant', text: reply, urgent: r.urgent, specialty, ai: r.reply !== null, ...(fever ? { danger: 'ask' as const } : {}) }]);
     } catch (err) {
       setTurns(turns);
       setDraft(text); // give the words back so nothing typed is lost
@@ -52,6 +59,12 @@ export const Assistant = ({ open, onClose, api, action }: {
       setBusy(false);
     }
   };
+
+  /** The patient's answer to the fever danger signs: any one of them → go to the emergency room. */
+  const danger = (n: number, yes: boolean) => setTurns((list) => [
+    ...list.map((t, k) => (k === n ? { ...t, danger: 'done' as const } : t)),
+    ...(yes ? [{ role: 'assistant' as const, text: i.t('as.dangerER'), urgent: true }] : []),
+  ]);
 
   const report = async (n: number) => {
     const r = await api.report!(turns[n - 1]?.text ?? '', turns[n]!.text);
@@ -97,6 +110,16 @@ export const Assistant = ({ open, onClose, api, action }: {
                   </div>
                 )}
                 <p className="as-bubble" dir="auto">{t.text}</p>
+                {t.danger === 'ask' && (
+                  <div className="as-danger" role="group" aria-label={i.t('as.dangerT')}>
+                    <b>{i.t('as.dangerT')}</b>
+                    <ul>{DANGER.map((k) => <li key={k}>{i.t(k)}</li>)}</ul>
+                    <span className="as-danger-btns">
+                      <button className="as-danger-yes" onClick={() => danger(n, true)}>{i.t('as.dangerYes')}</button>
+                      <button className="as-plain" onClick={() => danger(n, false)}>{i.t('as.dangerNo')}</button>
+                    </span>
+                  </div>
+                )}
                 {!t.urgent && t.specialty && (() => {
                   const a = action(t.specialty);
                   return <button className="as-go" onClick={() => { a.run(); onClose(); }}>{a.label}</button>;
@@ -109,8 +132,13 @@ export const Assistant = ({ open, onClose, api, action }: {
             <div ref={end} />
           </div>
           {error && <p role="alert" className="as-error">{error}</p>}
+          <div className="as-who" role="group" aria-label={i.t('as.whoL')}>
+            <button aria-pressed={!forChild} onClick={() => setForChild(false)}>{i.t('as.whoMe')}</button>
+            <button aria-pressed={forChild} onClick={() => setForChild(true)}>{i.t('as.whoChild')}</button>
+          </div>
           <form className="as-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
             <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={600} dir="auto"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
               aria-label={i.t('as.ph')} placeholder={i.t('as.ph')} />
             <button type="submit" className="as-send" disabled={!draft.trim() || busy} aria-label={i.t('as.send')}><ArrowUp size={20} aria-hidden="true" /></button>
           </form>

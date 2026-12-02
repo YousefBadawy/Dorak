@@ -41,7 +41,8 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
   /** "Tomorrow" etc. when the preview isn't for today. */
   dayText: string | null;
   tz: string;
-  onBook: (rangeId: string | null) => void;
+  /** Leave out where the screen already has its own book button (Home). */
+  onBook?: (rangeId: string | null) => void;
   onOpen: () => void;
 }) => {
   const i = useT();
@@ -158,12 +159,12 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
       </div>
 
       {/* action */}
-      <div className="dcl-act">
+      {onBook && <div className="dcl-act">
         <motion.button whileTap={{ scale: 0.97 }} transition={SPRING} className="dcl-book" onClick={() => onBook(chosen.slot.rangeId)}>
           <span>{i.t('dc.book', { room })}</span>
           <span className="dcl-fee"><span className="dcl-tnum">{fee} {i.t('common.egp')}</span><ArrowRight size={16} className="q-flip" aria-hidden="true" /></span>
         </motion.button>
-      </div>
+      </div>}
     </section>
   );
 };

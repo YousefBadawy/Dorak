@@ -257,6 +257,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const meApi: MeApi = {
     me: me.profile,
     assistant: {
+      child: !!me.profile.birthYear && new Date().getFullYear() - me.profile.birthYear < 16,
       ask: (turns, lang) => api.assistant(turns, lang),
       report: async (question, answer) => {
         try {

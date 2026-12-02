@@ -42,6 +42,27 @@ export interface Wait {
 }
 
 /** Where an entry stands and when it is likely to be seen. */
+/**
+ * The one answer to "where am I in line", used by every screen: your number (token), the numbers ahead of you
+ * (the patient with the doctor first, then the line), how many that is, and your place (ahead + 1; 0 once inside).
+ */
+export const queueSpot = (state: ClinicState, entryId: string): { token: number; aheadTokens: number[]; ahead: number; place: number } | null => {
+  const e = state.entries[entryId];
+  if (!e) return null;
+  if (e.status === 'with_doctor') return { token: e.token, aheadTokens: [], ahead: 0, place: 0 };
+  const idx = state.order.indexOf(entryId);
+  const ids = [...(state.nowId && state.nowId !== entryId ? [state.nowId] : []), ...(idx < 0 ? [] : state.order.slice(0, idx))];
+  const aheadTokens = ids.map((id) => state.entries[id]?.token).filter((t): t is number => t !== undefined);
+  return { token: e.token, aheadTokens, ahead: aheadTokens.length, place: aheadTokens.length + 1 };
+};
+
+/** The booking's time range hasn't started yet: show the slot itself, never a wait counted toward it. */
+export const slotAhead = (state: ClinicState, entryId: string, now: number): boolean => {
+  const e = state.entries[entryId];
+  const r = e && state.ranges.find((x) => x.id === e.rangeId);
+  return !!e && !!r && (e.status === 'booked' || e.status === 'coming') && now < r.start;
+};
+
 export const waitFor = (state: ClinicState, entryId: string, now: number, travelMin = 15): Wait | null => {
   const e = state.entries[entryId];
   if (!e) return null;
@@ -49,7 +70,7 @@ export const waitFor = (state: ClinicState, entryId: string, now: number, travel
   const idx = state.order.indexOf(entryId);
   if (idx < 0) return null;
   const before = state.order.slice(0, idx).map((id) => state.entries[id]).filter((x): x is Entry => Boolean(x));
-  const ahead = before.length + (state.nowId ? 1 : 0);
+  const ahead = queueSpot(state, entryId)!.ahead;
   const raw =
     startDelayMin(state, now) +
     currentRemainingMin(state, now) +
@@ -85,14 +106,13 @@ export interface RangeAvailability {
   usedMin: number;
   capacityMin: number;
   freeMin: number;
-  spotsLeft: number; // in follow-up-sized visits, for display
+  spotsLeft: number; // visits of the asked length that still fit, so one such booking takes exactly one
   canFit: boolean;
   estTurn: number; // epoch ms: when a new booking here would roughly be seen
 }
 
 export const availability = (state: ClinicState, reason: Reason, now: number): RangeAvailability[] => {
   const need = expectedFor(state, reason);
-  const unit = expectedFor(state, 'followup');
   return state.ranges.map((r) => {
     const used = usedMin(state, r.id);
     const cap = capacityMin(state, r);
@@ -103,7 +123,7 @@ export const availability = (state: ClinicState, reason: Reason, now: number): R
       usedMin: used,
       capacityMin: cap,
       freeMin: free,
-      spotsLeft: Math.floor(free / unit),
+      spotsLeft: Math.floor(free / need),
       canFit: free >= need && r.end > now,
       estTurn: start + used * MIN * (1 + state.settings.bufferPct),
     };

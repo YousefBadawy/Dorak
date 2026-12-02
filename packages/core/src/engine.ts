@@ -175,7 +175,10 @@ const runChecks = (c: Ctx) => {
     if (!e) continue;
     const w = waitFor(c.s, id, c.now);
     if (!w) continue;
-    if (e.status === 'booked' && !e.asked.check && w.minutes <= settings.checkAheadMin) {
+    // a turn is never before its booked range opens, so "will you make it?" waits for the later of the two
+    const slotStart = rangeOf(c, e)?.start ?? 0;
+    const untilTurn = Math.max(w.minutes, (slotStart - c.now) / MIN);
+    if (e.status === 'booked' && !e.asked.check && untilTurn <= settings.checkAheadMin) {
       e.asked.check = true;
       tellEntry(
         c,

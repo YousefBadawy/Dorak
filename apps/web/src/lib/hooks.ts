@@ -65,6 +65,8 @@ export type MedOp =
 
 /** The health assistant (symptoms chat). `ask` rejects with an ApiError when it can't answer. */
 export interface AssistantApi {
+  /** The patient is a child (under 16): the assistant starts on "My child". */
+  child?: boolean;
   ask: (turns: { role: 'user' | 'assistant'; text: string }[], lang: Lang) => Promise<{ reply: string | null; urgent: boolean; specialty: SpecialtyId | null }>;
   /** The patient's OK to send their messages to the AI provider. Absent in the offline demo, where built-in rules answer on the phone. */
   consent?: { given: boolean; give: () => Promise<SendResult> };

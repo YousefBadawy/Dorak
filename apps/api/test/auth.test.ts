@@ -13,6 +13,7 @@ describe('phone numbers', () => {
   it('normalises Egyptian formats to E.164 and rejects junk', () => {
     expect(normalizePhone('01001234567')).toBe('+201001234567');
     expect(normalizePhone('0100 123 4567')).toBe('+201001234567');
+    expect(normalizePhone('100 123 4567')).toBe('+201001234567'); // typed after the +20 box
     expect(normalizePhone('00201001234567')).toBe('+201001234567');
     expect(normalizePhone('٠١٠٠١٢٣٤٥٦٧')).toBe('+201001234567');
     expect(normalizePhone('+447700900123')).toBe('+447700900123');

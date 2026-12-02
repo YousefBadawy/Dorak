@@ -10,6 +10,8 @@ export const normalizePhone = (input: string | undefined | null, defaultCountryC
   if (s.startsWith('00')) s = `+${s.slice(2)}`;
   if (!s.startsWith('+')) {
     if (defaultCountryCode === '20' && /^01[0125]\d{8}$/.test(s)) s = `+20${s.slice(1)}`;
+    // typed after the app's "+20" box, without the leading 0
+    else if (defaultCountryCode === '20' && /^1[0125]\d{8}$/.test(s)) s = `+20${s}`;
     else if (defaultCountryCode === '20' && /^201[0125]\d{8}$/.test(s)) s = `+${s}`;
     else if (s.startsWith('0')) s = `+${defaultCountryCode}${s.slice(1)}`;
     else s = `+${s}`;

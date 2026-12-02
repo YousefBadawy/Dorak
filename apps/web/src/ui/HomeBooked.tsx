@@ -49,9 +49,11 @@ function Line({ line, you, stage }: { line: number[]; you: number; stage: VisitS
   );
 }
 
-export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive, seenAt, inFor = 0, doctor, room, claimed = false, canPush = true, onCheckIn, onLate, onDirections, onGoIn }: {
+export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive, seenAt, inFor = 0, doctor, room, claimed = false, canPush = true, slot, onCheckIn, onLate, onDirections, onGoIn }: {
   stage: VisitStage; when: string; mins: number; ahead: number; line: number[]; you: number; leaveIn: number; drive: number; seenAt: string; inFor?: number;
   doctor: string; room: string; claimed?: boolean; canPush?: boolean;
+  /** The booked time range, while it hasn't started: shown instead of any wait or leave-home time. */
+  slot?: string;
   onCheckIn?: () => void; onLate?: () => void; onDirections?: () => void; onGoIn?: () => void;
 }) {
   const i = useT();
@@ -72,7 +74,10 @@ export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive,
           <motion.div key={now ? 'now' : 'n'} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>
             {now ? (
               <div className="vc-now">{i.t('vc.yourTurn').split('\n').map((l, k) => <span key={k} style={{ display: 'block' }}>{l}</span>)}</div>
-            ) : (<>
+            ) : slot && !inside ? (<>
+              <div className="vc-k">{i.t('vc.slot')}</div>
+              <div className="vc-slot" dir="ltr">{slot}</div>
+            </>) : (<>
               <div className="vc-k">{big.label}</div>
               <div className="vc-big"><span className="vc-big-n"><Num v={big.n} /></span><span className="vc-big-u">{i.t('vc.min')}</span></div>
             </>)}
@@ -93,8 +98,10 @@ export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive,
           {stage === 'away' && (
             <div className="vc-row">
               <div style={{ minWidth: 0 }}>
-                <div className="vc-title">{leaveIn > 0 ? withNum(i.t('vc.leaveIn', { n: '§' }), leaveIn) : i.t('vc.leaveNow')}</div>
-                <div className="vc-sub">{i.t('vc.driveSeen', { n: drive, t: seenAt })}</div>
+                {slot ? <div className="vc-title">{i.t('q.tellLeave')}</div> : (<>
+                  <div className="vc-title">{leaveIn > 0 ? withNum(i.t('vc.leaveIn', { n: '§' }), leaveIn) : i.t('vc.leaveNow')}</div>
+                  <div className="vc-sub">{i.t('vc.driveSeen', { n: drive, t: seenAt })}</div>
+                </>)}
               </div>
               <motion.button whileTap={{ scale: 0.95 }} onClick={() => { tap(); onDirections?.(); }} className="vc-btn">{i.t('vc.directions')}</motion.button>
             </div>

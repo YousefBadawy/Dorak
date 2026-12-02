@@ -2835,3 +2835,20 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .sl-knob:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .sl-knob-bg { position: absolute; inset: 0; border-radius: 999px; }
 .sl-knob-ico { position: relative; font-size: 18px; font-weight: 700; color: #fff; }
+
+.vc-slot { font-size: 44px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the tab bar shows its labels */
+.pt-app > .dk-tabbar .dk-tab:not(.dk-tab-plus) { font-size: 10.5px; gap: 2px; }
+.pt-app > .dk-tabbar .dk-tab:not(.dk-tab-plus) > span:first-child { width: 44px; height: 32px; }
+/* the visit ticket: long room names shorten instead of pushing into "in line" (also right to left) */
+.q-pass-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+.q-pass-grid .q-pass-field:first-child b { font-size: 22px; line-height: 1.55; }
+
+/* the assistant: who it's for, and fever's danger signs */
+.as-who { display: flex; gap: 6px; margin-bottom: 8px; }
+.as-who button { min-height: 34px; padding: 0 14px; border: 1px solid var(--border-2, #D1D1D6); border-radius: 999px; background: #fff; color: #000; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.as-who button[aria-pressed='true'] { background: #000; border-color: #000; color: #fff; }
+.as-danger { margin-top: 8px; padding: 14px; border-radius: 16px; background: #FFF4E5; color: #3A2A10; display: flex; flex-direction: column; gap: 8px; }
+.as-danger ul { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.as-danger-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.as-danger-yes { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #FF3B30; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }

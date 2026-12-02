@@ -96,6 +96,9 @@ export const triage = (raw: string): Triage => {
 };
 
 /** A whole chat (the patient's messages, oldest first): the last one decides urgency; the kind of doctor may come from earlier ones. */
+/** The message talks about fever (then the assistant asks about its danger signs). */
+export const mentionsFever = (raw: string): boolean => /fever|temperature|\bhot\b|fi[eè]vre|سخون|سخن|حرار|حمي/.test(fold(raw));
+
 export const triageChat = (mine: string[]): Triage => {
   const last = triage(mine[mine.length - 1] ?? '');
   return { urgent: last.urgent, specialty: last.specialty ?? triage(mine.join(' . ')).specialty };

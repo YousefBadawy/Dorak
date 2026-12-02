@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
-  addDays, availability, dayKey, distanceKm, expectedFor, isActive, straightLineMinutes, waitFor,
+  addDays, availability, dayKey, distanceKm, expectedFor, isActive, queueSpot, slotAhead, straightLineMinutes, waitFor,
   type ClinicState, type Entry, type Paper, type Profile, type Reason, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
@@ -25,6 +25,7 @@ import { Sheet } from '../ui/primitives';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
 import { Assistant, AskCard } from '../ui/Assistant';
 import { dayLabel } from './PatientLanding';
+import { roomText, specText } from '../lib/labels';
 
 /**
  * The patient app, built around one question: "when is my turn, and when do I leave home?"
@@ -109,9 +110,9 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const ticketSheet = ticket && (
     <div className="mo-overlay" role="dialog" aria-modal="true" aria-label={i.t('mo.ticket')}>
       {/* the number arrives with the live evening, a moment after the booking */}
-      <QueueTicket number={booked?.token ?? 0} doctor={s.doctor.name} spec={s.doctor.specialty} onTorn={toTurn}
+      <QueueTicket number={booked ? queueSpot(s, booked.id)?.token ?? booked.token : 0} doctor={s.doctor.name} spec={specText(s.doctor.specialty, i)} onTorn={toTurn}
         when={`${new Date(ticket.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'short', timeZone: tz })} · ${i.range(ticket, tz)}`}
-        room={ticket.mode === 'video' ? i.t('art.video') : s.settings.room} />
+        room={ticket.mode === 'video' ? i.t('art.video') : roomText(s.settings.room, i)} />
       <button className="mo-skip" onClick={toTurn}>{i.t('mo.seeTurn')}</button>
     </div>
   );
@@ -306,13 +307,14 @@ const HomeVisit = ({ s, e, now, go, send }: { s: ClinicState; e: Entry; now: num
   const stage: VisitStage = e.status === 'with_doctor' ? (goneIn || calledMin >= 3 ? 'inside' : 'now')
     : e.status === 'checked_in' || e.status === 'here_claimed' ? 'waiting'
       : near ? 'arrived' : 'away';
-  const before = s.order.slice(0, Math.max(0, s.order.indexOf(e.id))).map((id) => s.entries[id]?.token).filter((t): t is number => t !== undefined);
+  const spot = queueSpot(s, e.id);
   const range = s.ranges.find((r) => r.id === e.rangeId);
+  const slot = range && slotAhead(s, e.id, now) ? i.range(range, tz) : undefined;
   const pushesLeft = s.settings.maxPushBacks - e.pushes;
   return (
     <>
-      <VisitCard stage={stage} you={e.token} ahead={w.ahead} line={before} mins={Math.max(0, w.minutes)} leaveIn={w.leaveInMin ?? 0} drive={drive}
-        seenAt={i.clock(w.etaLow, tz)} inFor={calledMin} doctor={s.doctor.name} room={s.settings.room} claimed={e.status === 'here_claimed'}
+      <VisitCard stage={stage} you={spot?.token ?? e.token} ahead={spot?.ahead ?? 0} line={spot?.aheadTokens ?? []} mins={Math.max(0, w.minutes)} leaveIn={w.leaveInMin ?? 0} drive={drive}
+        seenAt={i.clock(w.etaLow, tz)} inFor={calledMin} doctor={s.doctor.name} room={roomText(s.settings.room, i)} claimed={e.status === 'here_claimed'} slot={slot}
         when={range ? dayLabel(dayKey(range.start, tz), dayKey(now, tz), i) : ''} canPush={pushesLeft > 0}
         onCheckIn={() => void send({ type: 'claimHere', entryId: e.id, via: 'app' })}
         onLate={() => setAsking(true)} onGoIn={() => setGoneIn(true)}
@@ -378,11 +380,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
           {unread > 0 && <span className="bell-badge num">{unread}</span>}
         </button>
       </header>
-      {!(entry && w) && <div className="hello-block">
-        <h1 className="ap-title ap-title-xl" style={{ marginTop: 8 }}>{hx('hello')} <b>{me.name.split(' ')[0]}</b></h1>
-        <p className="home-sub">{hx('takeCare')}</p>
-        <HeartLine className="under-hello" />
-      </div>}
 
       {entry && w && !video ? (
         <HomeVisit s={s} e={entry} now={now} go={go} send={send} />
@@ -437,28 +434,15 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </section>
       )}
 
-      <section className="col" style={{ gap: 10 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{hx('today')}</h2>
-          <button className="btn btn-ghost btn-sm" onClick={() => go('health')}>{doses.length ? hx('quickMeds') : hx('addMed')}</button>
-        </div>
-        <Lanterns doses={doses.map((d) => ({ key: `${d.r.id}|${d.key}`, name: d.r.vital ? hx(d.r.vital) : d.r.name, time: fmt(d.time), taken: d.state === 'taken' }))}
-          onAdd={() => go('health')} onTap={(k) => {
-            const d = doses.find((x) => `${x.r.id}|${x.key}` === k);
-            if (!d) return;
-            if (d.r.vital && d.state !== 'taken') { go('health'); return; }
-            void save((m) => m.medicine({ type: 'dose', id: d.r.id, slot: d.key, status: d.state === 'taken' ? null : 'taken' }));
-          }} />
-      </section>
 
       <section className="col" style={{ gap: 10 }}>
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
           {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={() => onChangeClinic()}>{i.t('home.change')}</button>}
         </div>
-        <DoctorCardLive initials={initialsOf(s.doctor.name)} photo={s.doctor.photo} name={s.doctor.name} specialty={s.doctor.specialty} area={s.clinic.area}
+        <DoctorCardLive initials={initialsOf(s.doctor.name)} photo={s.doctor.photo} name={s.doctor.name} specialty={specText(s.doctor.specialty, i)} area={s.clinic.area}
           rating={s.doctor.rating} reviews={s.doctor.reviews} fee={s.doctor.fee} status={s.doctorStatus.status} preview={preview} at={now} tz={s.settings.timeZone}
-          dayText={null} onOpen={() => book('clinic')} onBook={(rangeId) => book('clinic', rangeId ?? undefined)} />
+          dayText={null} onOpen={() => book('clinic')} />
       </section>
     </div>
   );
