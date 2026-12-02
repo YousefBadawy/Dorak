@@ -230,6 +230,10 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const [kind, setKind] = useState<SpecialtyId | undefined>();
   const i = useT();
 
+  // the phone rings each medicine time: set up on every start (a new install, a new phone, a doctor's plan), not only after an edit
+  const medTimes = JSON.stringify((me.profile.reminders ?? []).map((r) => [r.id, r.name, r.dose, r.times, r.active, r.until, r.forName, r.vital]));
+  useEffect(() => { void scheduleReminders(me.profile.reminders ?? [], i.lang); }, [medTimes, i.lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!clinicId) return;
     setDay(null);
