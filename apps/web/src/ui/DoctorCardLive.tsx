@@ -118,8 +118,8 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
         </div>
       </div>
 
-      {/* live strip of the doctor's next hour and a half */}
-      <div className="dcl-strip" role="img" aria-label={`${i.t('dc.schedule')}: ${waitText}`}>
+      {/* live strip of the doctor's next hour and a half (only once the evening has started) */}
+      {!opens && <><div className="dcl-strip" role="img" aria-label={`${i.t('dc.schedule')}: ${waitText}`}>
         {ticks.map((m) => (
           <div key={m} className="dcl-tick" style={{ insetInlineStart: pct(m) }}>
             <i />
@@ -149,7 +149,7 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
         <span><i className="dcl-sw dcl-sw-cur" />{i.t('dc.inRoom')}</span>
         <span><i className="dcl-sw dcl-sw-wait" />{i.t('dc.waiting')}</span>
         <span><i className="dcl-sw dcl-sw-you" />{i.t('dc.you')}</span>
-      </div>
+      </div></>}
 
       {/* choose when */}
       <div className="dcl-slots" role="radiogroup" aria-label={i.t('dc.when')}>

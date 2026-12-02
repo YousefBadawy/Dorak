@@ -35,9 +35,9 @@ type Send = ReturnType<typeof useCommand>['send'];
 /** The engine's own default trip time when we don't know where the patient is. */
 const DEFAULT_TRIP_MIN = 15;
 const STEP: Record<EntryStatus, number> = { booked: 0, coming: 1, here_claimed: 1, checked_in: 2, with_doctor: 3, done: 3, no_show: 0, cancelled: 0 };
-/** The illustrated scene follows the visit status: booked → home, on the way (or at the door) → bridge, checked in → waiting room, called → the doctor. */
+/** The illustrated scene follows the visit status: booked → home, on the way → bridge, at the clinic → waiting room, called → the doctor. */
 const sceneOf = (status: EntryStatus): TurnStage | null =>
-  status === 'with_doctor' ? 'doctor' : status === 'checked_in' ? 'checkedin' : status === 'coming' || status === 'here_claimed' ? 'onway' : status === 'booked' ? 'booked' : null;
+  status === 'with_doctor' ? 'doctor' : status === 'checked_in' || status === 'here_claimed' ? 'checkedin' : status === 'coming' ? 'onway' : status === 'booked' ? 'booked' : null;
 const TONE_OF: Partial<Record<Phase, Tone>> = { leave: 'soon', next: 'soon', inside: 'ready' };
 const MIN = 60_000;
 
@@ -287,7 +287,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
               <SlideToArrive rtl={rtl} label={i.t('q.slide')} claimedLabel={i.t('q.claimed')} inLabel={i.t('q.here')}
                 state={entry.status === 'checked_in' ? 'in' : entry.status === 'here_claimed' ? 'claimed' : 'idle'}
                 onDone={() => void act({ type: 'claimHere', entryId: entry.id, via: 'app' }, i.t('q.toast.here'))} />
-              {s.settings.checkInBy === 'secretary' && entry.status !== 'checked_in' && <p className="q-hint">{i.t('visit.hereHint')}</p>}
+              {s.settings.checkInBy === 'secretary' && (entry.status === 'booked' || entry.status === 'coming') && <p className="q-hint">{i.t('visit.hereHint')}</p>}
             </div>
           )}
 

@@ -112,7 +112,7 @@ export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive,
           </>)}
           {stage === 'waiting' && (
             <div className="vc-row">
-              <div style={{ minWidth: 0 }}><div className="vc-title">{i.t('vc.seat')}</div><div className="vc-sub">{i.t(claimed ? 'q.claimed' : 'vc.buzz')}</div></div>
+              <div style={{ minWidth: 0 }}><div className="vc-title">{i.t('vc.seat')}</div>{!claimed && <div className="vc-sub">{i.t('vc.buzz')}</div>}</div>
               <span className="vc-pill">{i.t(claimed ? 'vc.told' : 'vc.checked')}</span>
             </div>
           )}
@@ -121,7 +121,7 @@ export function VisitCard({ stage, when, mins, ahead, line, you, leaveIn, drive,
         </motion.div>
       </AnimatePresence>
 
-      {(stage === 'away' || stage === 'waiting') && canPush && <button onClick={onLate} className="vc-late">{i.t('vc.late')}</button>}
+      {stage === 'away' && canPush && <button onClick={onLate} className="vc-late">{i.t('vc.late')}</button>}
     </motion.section>
   );
 }
