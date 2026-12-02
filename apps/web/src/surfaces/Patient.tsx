@@ -19,7 +19,7 @@ import { ActionSheet } from '../ui/ActionSheet';
 import { useMyLocation } from '../lib/location';
 import { Toggle } from '../ui/Toggle';
 import { feel, setFeel } from '../lib/feel';
-import { SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
+import { dayTime, SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
 import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
 import { ALL_COMPLAINTS, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
@@ -405,7 +405,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       ) : entry && w && leave ? (
         <BoldTurn s={s} e={entry} w={w} now={now} go={go} send={send} leave={leave} video={video} />
       ) : (
-        <SeeDoctorCard open={!!next} nextFree={next ? i.range(next.range, tz) : null} room={s.settings.room} doctor={s.doctor.name} onBook={() => book('clinic')}
+        <SeeDoctorCard open={!!next} nextFree={next ? i.range(next.range, tz) : null} room={s.settings.room} doctor={s.doctor.name} onBook={() => book('clinic')} time={dayTime(now, tz)}
           t={{ open: hx('openToday'), closed: i.t('home.full'), title: hx('bookTitle'), nextFree: i.t('home.nextFree'), book: i.t('home.book'), signOpen: i.t('sc.signOpen'), signClosed: i.t('sc.signClosed') }} />
       )}
 

@@ -1,13 +1,13 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { SceneClinic, SceneVideo } from './DorakScenes';
+import { SceneClinic, SceneVideo, SKY, type DayTime } from './DorakScenes';
 
 /** Dorak · top of Home (design HomeTop.jsx): "See your doctor" and the video visit, each with its scene. */
 const Arrow = () => (
   <svg viewBox="0 0 16 16" className="ht-arrow" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 
-export const SeeDoctorCard = ({ open, nextFree, room, doctor, onBook, t }: {
-  open: boolean; nextFree: string | null; room: string; doctor: string; onBook: () => void;
+export const SeeDoctorCard = ({ open, nextFree, room, doctor, onBook, t, time = 'night' }: {
+  open: boolean; nextFree: string | null; room: string; doctor: string; onBook: () => void; time?: DayTime;
   t: { open: string; closed: string; title: string; nextFree: string; book: string; signOpen: string; signClosed: string };
 }) => {
   const reduce = useReducedMotion();
@@ -15,10 +15,10 @@ export const SeeDoctorCard = ({ open, nextFree, room, doctor, onBook, t }: {
   const short = room.replace(/^\D+/, '') || room;
   return (
     <section className="ht-card">
-      <div className="ht-doc-art">
+      <div className="ht-doc-art" style={{ background: SKY[time].top }}>
         {/* the street sits low; the sky above it holds the text */}
-        <div className="ht-doc-street"><SceneClinic open={open} room={short} openLabel={t.signOpen} closedLabel={t.signClosed} /></div>
-        <div className="ht-doc-fade" />
+        <div className="ht-doc-street"><SceneClinic open={open} room={short} openLabel={t.signOpen} closedLabel={t.signClosed} time={time} /></div>
+        <div className="ht-doc-fade" style={{ background: `linear-gradient(to bottom, ${SKY[time].top}, transparent)` }} />
         <div className="ht-doc-text">
           <span className="ht-chip">
             <motion.span className="ht-dot" style={{ background: open ? '#34C759' : '#8E8E93' }} animate={open && !reduce ? { opacity: [1, 0.35, 1] } : undefined} transition={{ duration: 1.6, repeat: Infinity }} />

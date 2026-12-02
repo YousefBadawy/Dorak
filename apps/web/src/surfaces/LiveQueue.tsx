@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import { CalendarPlus, Clock, Lock, MapPin, Navigation, Pill, SkipForward, Star } from 'lucide-react';
+import { CalendarPlus, Clock, Lock, LogOut, MapPin, Navigation, Pill, SkipForward, Star } from 'lucide-react';
 import { dayKey, journeyPhase, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
@@ -295,20 +295,13 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
           {!inside && (
             <>
               <GroupedList>
-                {(entry.status === 'booked' || entry.status === 'coming') && (
-                  <GroupedRow icon={<Navigation size={16} />} color="#0A84FF" label={i.t('q.notify')}
-                    trailing={<Toggle on={entry.status === 'coming'} disabled={entry.status === 'coming'} label={i.t('q.notify')}
-                      onChange={(v) => { haptic('light'); if (v) void act({ type: 'coming', entryId: entry.id }, i.t('q.toast.notify')); }} />} />
-                )}
                 <GroupedRow icon={<Clock size={16} />} color="#FF9500" label={i.t('q.delay')} disabled={!canPush}
                   detail={pushesLeft > 0 ? i.t('q.delayLeft', { n: pushesLeft }) : i.t('q.delayNone')} onClick={() => setAsking('push')} />
                 {lockScreenSupported() && (
                   <GroupedRow icon={<Lock size={16} />} color="#000000" label={i.t('q.lockScreen')}
                     trailing={<Toggle on={lock} label={i.t('q.lockScreen')} onChange={(v) => { haptic('light'); setLock(v); setLockScreen(v); }} />} />
                 )}
-              </GroupedList>
-              <GroupedList>
-                <GroupedRow danger label={i.t('q.leaveQ')} onClick={() => setAsking('leave')} />
+                <GroupedRow icon={<LogOut size={16} />} color="#FF3B30" label={i.t('q.leaveQ')} onClick={() => setAsking('leave')} />
               </GroupedList>
             </>
           )}

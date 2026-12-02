@@ -1,6 +1,6 @@
 import { SceneWelcome } from './DorakScenes';
 import DorakLogo from './DorakLogo';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, ClipboardList, Stethoscope } from 'lucide-react';
 import { useT, type Lang } from '../lib/i18n';
@@ -112,11 +112,17 @@ const DoorPicture = () => {
 // ---------------------------------------------------------------- screens
 
 /** The launch splash: "Dr." becomes "Dorak" (the full stop grows into you, the blue dot). Tap to skip the animation. */
-export const LaunchSplash = ({ onDone }: { onDone: () => void }) => (
-  <motion.div className="wl-splash" onClick={onDone} initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} aria-hidden="true">
-    <DorakLogo width={240} tagline loading onDone={onDone} />
-  </motion.div>
-);
+export const LaunchSplash = ({ onDone }: { onDone: () => void }) => {
+  // the finished logo stays up a moment (about 3 s in all) before home shows
+  const hold = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hold.current), []);
+  return (
+    <motion.div className="wl-splash" onClick={onDone} initial={false} exit={{ opacity: 0 }} transition={{ duration: 0.4 }} aria-hidden="true">
+      <DorakLogo width={240} tagline loading onDone={() => { hold.current = window.setTimeout(onDone, LAUNCH_HOLD_MS); }} />
+    </motion.div>
+  );
+};
+const LAUNCH_HOLD_MS = 900;
 
 const LANGS: Lang[] = ['en', 'ar', 'fr'];
 

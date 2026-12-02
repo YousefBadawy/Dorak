@@ -41,19 +41,39 @@ export const SceneWelcome = () => {
 };
 
 // ---------------------------------------------------------------- Home · See your doctor: the clinic on its street
-export const SceneClinic = ({ open, room, openLabel, closedLabel }: { open: boolean; room: string; openLabel: string; closedLabel: string }) => {
+
+export type DayTime = 'day' | 'dusk' | 'night';
+/** The sky for each time of day; `top` also paints the card behind the text. */
+export const SKY: Record<DayTime, { top: string; bottom: string; far: string; lit: boolean }> = {
+  day: { top: '#2F7FD3', bottom: '#9CCBF2', far: '#5D7C9C', lit: false },
+  dusk: { top: '#2A2C5E', bottom: '#E3875C', far: '#3A3456', lit: true },
+  night: { top: INK.sky1, bottom: INK.sky2, far: INK.far, lit: true },
+};
+/** Day, dusk or night at the clinic right now (its own time zone, not the phone's). */
+export const dayTime = (now: number, timeZone: string): DayTime => {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(now));
+  return h < 5 || h >= 19 ? 'night' : h < 7 || h >= 17 ? 'dusk' : 'day';
+};
+
+export const SceneClinic = ({ open, room, openLabel, closedLabel, time = 'night' }: { open: boolean; room: string; openLabel: string; closedLabel: string; time?: DayTime }) => {
   const reduce = useReducedMotion();
   const id = 'clinic';
+  const sky = SKY[time];
   const sign = open ? `${openLabel} · ${room}` : closedLabel;
   const signW = Math.max(36, 10 + sign.length * 4.4);
   return (
     <Svg h={260}>
       <Defs id={id} />
-      <rect width="390" height="260" fill={`url(#sky-${id})`} />
-      <Stars pts={[[30, 30], [90, 50], [330, 28], [360, 70], [70, 90]]} />
-      <Moon x={60} y={46} r={11} bg={INK.sky1} />
-      <Skyline y={226} h={60} fill={INK.far} seed={4} lights={0.12} />
-      <Minaret x={346} y={226} s={0.9} fill={INK.far} />
+      <defs><linearGradient id={`sky-${id}-${time}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={sky.top} /><stop offset="1" stopColor={sky.bottom} /></linearGradient></defs>
+      <rect width="390" height="260" fill={`url(#sky-${id}-${time})`} />
+      {time === 'night' && <><Stars pts={[[30, 30], [90, 50], [330, 28], [360, 70], [70, 90]]} /><Moon x={60} y={46} r={11} bg={INK.sky1} /></>}
+      {time === 'day' && (<>
+        <circle cx="60" cy="46" r="22" fill="#FFE9A8" fillOpacity=".35" /><circle cx="60" cy="46" r="13" fill="#FFE08A" />
+        <g fill="#fff" fillOpacity=".75"><rect x="250" y="40" width="64" height="14" rx="7" /><rect x="268" y="31" width="30" height="16" rx="8" /><rect x="96" y="88" width="48" height="11" rx="5.5" /></g>
+      </>)}
+      {time === 'dusk' && <><circle cx="60" cy="150" r="30" fill="#FFB37A" fillOpacity=".3" /><circle cx="60" cy="150" r="16" fill="#FFC98F" /></>}
+      <Skyline y={226} h={60} fill={sky.far} seed={4} lights={sky.lit ? 0.12 : 0} />
+      <Minaret x={346} y={226} s={0.9} fill={sky.far} />
       {/* pharmacy next door, its green cross breathing */}
       <rect x="0" y="120" width="104" height="110" fill={INK.mid} />
       <rect x="14" y="186" width="76" height="40" fill="#0F2A1C" /><rect x="14" y="186" width="76" height="40" fill={INK.green} fillOpacity=".12" />
@@ -63,7 +83,7 @@ export const SceneClinic = ({ open, room, openLabel, closedLabel }: { open: bool
       {/* the clinic */}
       <rect x="112" y="54" width="176" height="176" fill="#1A2030" />
       <rect x="112" y="54" width="176" height="8" fill="#222A3C" />
-      {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => { const lit = open && (r + c) % 3 !== 1; return <rect key={`${r}${c}`} x={126 + c * 40} y={72 + r * 30} width="22" height="18" rx="2" fill={lit ? INK.warm : '#0E1320'} fillOpacity={lit ? 0.75 : 1} />; }))}
+      {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => { const lit = open && sky.lit && (r + c) % 3 !== 1; return <rect key={`${r}${c}`} x={126 + c * 40} y={72 + r * 30} width="22" height="18" rx="2" fill={lit ? INK.warm : time === 'day' ? '#3E5576' : '#0E1320'} fillOpacity={lit ? 0.75 : 1} />; }))}
       <g style={{ color: INK.cream }}><rect x="164" y="70" width="72" height="66" fill="#140F0A" /><rect x="164" y="70" width="72" height="66" fill={`url(#mash-${id})`} opacity=".55" /></g>
       <rect x="164" y="70" width="72" height="66" fill={INK.warm} fillOpacity={open ? 0.14 : 0} />
       <rect x="158" y="136" width="84" height="5" fill="#2A3245" />
@@ -72,7 +92,7 @@ export const SceneClinic = ({ open, room, openLabel, closedLabel }: { open: bool
       <rect x={200 - signW / 2} y="154" width={signW} height="9" rx="2" fill="#050507" /><text x="200" y="161" textAnchor="middle" fontSize="6.5" fontWeight="800" fill={open ? INK.warm : '#6B6B6B'} letterSpacing="1">{sign}</text>
       {open && <path d="M176 230 H224 L248 260 H152 Z" fill={`url(#fall-${id})`} />}
       <Palm x={318} y={232} s={0.9} fill="#0A0E16" />
-      <Lamp x={110} y={232} h={66} on />
+      <Lamp x={110} y={232} h={66} on={sky.lit} />
       <rect y="230" width="390" height="30" fill="#0B0E15" /><path d="M0 230 H390" stroke="#222836" strokeWidth="2" />
     </Svg>
   );
