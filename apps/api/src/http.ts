@@ -12,6 +12,7 @@ import { EveningError, type EveningService } from './evenings';
 import type { WhatsApp } from './messaging/whatsapp';
 import type { Notifier } from './messaging/notify';
 import type { AskAssistant } from './assistant';
+import type { SizeVisit } from './ai';
 
 /** Everything a route module needs. */
 export interface AppCtx {
@@ -25,6 +26,8 @@ export interface AppCtx {
   live: LiveUpdates;
   /** The health assistant's model call (answers null when there is no key or no answer). */
   assistant: AskAssistant;
+  /** The AI's guess of how long a visit will take from the patient's note (null: no key or no answer). */
+  sizeVisit: SizeVisit;
   now: () => number;
 }
 

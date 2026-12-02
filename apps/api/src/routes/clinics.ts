@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { addDays, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, sizedMin, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { aiAgreed } from './assistant';
 import { randomBytes } from 'node:crypto';
 import { isUuid } from '../db/repos';
 import type { ClinicRecord } from '../db/repos';
@@ -95,7 +96,13 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const state = await evenings.get(p.id, day);
     const auth = authorize(body.command as Command, { role, userId: user.id, state });
     if ('error' in auth) throw new HttpError(auth.error, auth.error === 'forbidden' ? 403 : 400);
-    const r = await evenings.dispatch(p.id, day, auth.cmd, { kind: role === 'desk' && user.isAdmin ? 'admin' : role, userId: user.id });
+    let cmd = auth.cmd;
+    // a patient who agreed to the AI: it judges from their note how long the visit will take, and the line plans for that
+    if (cmd.type === 'book' && cmd.source === 'app' && cmd.note?.trim() && cmd.reason !== 'urgent' && (await aiAgreed(ctx, user.id))) {
+      const size = await ctx.sizeVisit(cmd.note, cmd.reason, state.doctor.specialty);
+      if (size) cmd = { ...cmd, expectedMin: sizedMin(state, cmd.reason, size) };
+    }
+    const r = await evenings.dispatch(p.id, day, cmd, { kind: role === 'desk' && user.isAdmin ? 'admin' : role, userId: user.id });
     return { ok: r.ok, error: r.error, entryId: r.entryId, version: r.state.version, day };
   });
 

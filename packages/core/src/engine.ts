@@ -2,7 +2,7 @@ import type {
   AlertKind, Button, ClinicState, Command, Entry, Notice, Profile, Reason, Result,
 } from './types';
 import { REASONS } from './types';
-import { availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, waitFor } from './estimate';
+import { availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, sizeByRules, sizedMin, waitFor } from './estimate';
 import { classify, firstNumber, reasonFromText, REASON_ORDER } from './assistant';
 
 const MIN = 60_000;
@@ -124,7 +124,7 @@ const newEntry = (c: Ctx, p: Profile, fields: Pick<Entry, 'name' | 'phone' | 'so
     id,
     token: c.s.nextToken++,
     patientId: p.id,
-    expectedMin: expectedFor(c.s, fields.reason),
+    expectedMin: sizedMin(c.s, fields.reason, sizeByRules(fields.note)),
     status: 'booked',
     pushes: 0,
     lateMoves: 0,
@@ -219,6 +219,7 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
   if (!avail.canFit) return fail(c, 'range_full');
   const e = newEntry(c, p, {
     name: cmd.forName || p.name, phone: p.phone, source: cmd.source, rangeId: cmd.rangeId, reason: cmd.reason, note: cmd.note ?? '',
+    ...(cmd.expectedMin ? { expectedMin: cmd.expectedMin } : {}),
   });
   if (cmd.mode === 'video') e.mode = 'video';
   insertByRange(c, e);

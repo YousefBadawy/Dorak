@@ -263,6 +263,9 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     assistant: {
       child: !!me.profile.birthYear && new Date().getFullYear() - me.profile.birthYear < 16,
       ask: (turns, lang) => api.assistant(turns, lang),
+      visitSize: me.consents.some((c) => c.kind === 'ai_assistant' && c.granted)
+        ? (note, reason, specialty) => api.visitSize(note, reason, specialty).then((r) => (r.ai ? r.size : null), () => null)
+        : undefined,
       report: async (question, answer) => {
         try {
           await api.assistantReport(question, answer);

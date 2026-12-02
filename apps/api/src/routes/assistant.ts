@@ -1,10 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { triageChat } from '@dorak/core';
+import { REASONS, sizeByRules, triageChat, type Reason } from '@dorak/core';
 import { HttpError, parse, requireUser, type AppCtx } from '../http';
 
 /** The consent a patient gives before their messages go to the AI provider (asked in the chat itself). */
 export const AI_CONSENT = 'ai_assistant';
+
+/** Has this patient agreed to their words going to the AI provider? */
+export const aiAgreed = async (ctx: AppCtx, userId: string) =>
+  (await ctx.repos.consents.current(userId)).some((c) => c.kind === AI_CONSENT && c.granted);
 
 const turn = z.object({ role: z.enum(['user', 'assistant']), text: z.string().trim().min(1).max(1000) }).strict();
 const body = z.object({
@@ -28,8 +32,7 @@ export const assistantRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   app.post('/api/me/assistant', limited, async (req) => {
     const user = await requireUser(ctx, req);
     const b = parse(body, req.body);
-    const consent = (await ctx.repos.consents.current(user.id)).find((c) => c.kind === AI_CONSENT);
-    if (!consent?.granted) throw new HttpError('consent_required', 403);
+    if (!(await aiAgreed(ctx, user.id))) throw new HttpError('consent_required', 403);
 
     const rules = triageChat(b.messages.filter((m) => m.role === 'user').map((m) => m.text));
     const day = new Date(ctx.now()).toISOString().slice(0, 10);
@@ -45,6 +48,22 @@ export const assistantRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       specialty: answer ? answer.specialty : rules.specialty,
       ai: !!answer,
     };
+  });
+
+  /**
+   * While booking: how long the visit will likely take, from what the patient wrote. The app turns the size into
+   * minutes with the doctor's learned average; the booking itself asks again (the same note is remembered).
+   */
+  app.post('/api/me/visit-size', limited, async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({
+      note: z.string().trim().min(1).max(280),
+      reason: z.enum(Object.keys(REASONS) as [Reason, ...Reason[]]),
+      specialty: z.string().trim().max(80),
+    }).strict(), req.body);
+    if (!(await aiAgreed(ctx, user.id))) throw new HttpError('consent_required', 403);
+    const size = await ctx.sizeVisit(b.note, b.reason, b.specialty);
+    return { ok: true, size: size ?? sizeByRules(b.note), ai: !!size };
   });
 
   /** A patient flags an answer as wrong or offensive: that answer and the message it replied to are kept for review. */

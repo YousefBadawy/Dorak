@@ -255,7 +255,7 @@ export interface Notice {
 }
 
 export type Command =
-  | { type: 'book'; patientId?: string; name?: string; phone?: string; forName?: string; rangeId: string; reason: Reason; note?: string; source: Source; mode?: VisitMode }
+  | { type: 'book'; patientId?: string; name?: string; phone?: string; forName?: string; rangeId: string; reason: Reason; note?: string; source: Source; mode?: VisitMode; /** set by the server only (the AI's estimate) */ expectedMin?: number }
   | { type: 'cancel'; entryId: string }
   | { type: 'walkIn'; name: string; phone?: string; reason: Reason; note?: string }
   | { type: 'urgent'; name: string; phone?: string; note?: string }

@@ -11,6 +11,20 @@ export const isHere = (e: Entry) => e.status === 'checked_in';
 export const expectedFor = (state: ClinicState, reason: Reason): number =>
   Math.round(state.settings.avgByReason[reason] ?? REASONS[reason].defaultMin);
 
+/** How much a patient brings to the visit, judged from what they wrote: scales the learned average for the reason. */
+export type VisitSize = 'quick' | 'usual' | 'long' | 'extra';
+export const VISIT_SIZES: Record<VisitSize, number> = { quick: 0.7, usual: 1, long: 1.4, extra: 1.8 };
+
+/** This visit's planned minutes: the doctor's learned average for the reason, scaled by its size. */
+export const sizedMin = (state: ClinicState, reason: Reason, size: VisitSize): number =>
+  Math.max(3, Math.round(expectedFor(state, reason) * VISIT_SIZES[size]));
+
+/** Without a model: the more problems the note lists (the app sends "Fever, Cough · 2–3 days · …"), the longer the visit. */
+export const sizeByRules = (note: string): VisitSize => {
+  const n = (note.split('·')[0] ?? '').split(/[,،]/).filter((x) => x.trim()).length;
+  return n >= 5 ? 'extra' : n >= 3 ? 'long' : 'usual';
+};
+
 /** Minutes the doctor still needs before the line starts moving. */
 export const startDelayMin = (state: ClinicState, now: number): number => {
   const d = state.doctorStatus;

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  addDays, availability, dayKey, distanceKm, expectedFor, isActive, queueSpot, slotAhead, straightLineMinutes, waitFor,
-  type ClinicState, type Entry, type Paper, type Profile, type Reason, type Wait,
+  addDays, availability, dayKey, distanceKm, expectedFor, isActive, queueSpot, sizeByRules, sizedMin, slotAhead, straightLineMinutes, waitFor,
+  type ClinicState, type Entry, type Paper, type Profile, type Reason, type VisitSize, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
@@ -107,7 +107,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
 
   const screen = {
     home: <Home s={s} me={me} entry={active} now={now} go={setTab} book={book} save={saveProfile} onChangeClinic={onChangeClinic} unread={unread} send={send} onAsk={() => setAsking(true)} />,
-    book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send} days={days}
+    book: <Book s={s} me={me} now={now} mode={bookMode} range={bookRange} back={() => setTab('home')} send={send} days={days} sizeAi={meApi.assistant.visitSize}
       onBooked={setTicket} />,
     visit: <Visit s={s} entry={entry} now={now} send={send} go={setTab} />,
     health: <HealthScreen me={me} save={saveProfile} />,
@@ -469,7 +469,7 @@ const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue',
 /** What the ticket shows after a booking: the real range, and the entry (its number) once the engine made it. */
 type Booked = { entryId?: string; start: number; end: number; mode: VisitMode };
 
-const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: (b: Booked) => void; send: Send; days?: DayPick }) => {
+const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days, sizeAi }: { s: ClinicState; me: Profile; now: number; mode: VisitMode; range?: string; back: () => void; onBooked: (b: Booked) => void; send: Send; days?: DayPick; sizeAi?: MeApi['assistant']['visitSize'] }) => {
   const i = useT();
   const hx = useHx();
   const [mode, setMode] = useState<VisitMode>(initialMode);
@@ -484,13 +484,24 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
   const [rangeId, setRangeId] = useState<string | undefined>(range); // the range picked on the doctor card, if any
   const chosen = avail.find((a) => a.range.id === rangeId && a.canFit) ?? avail.find((a) => a.canFit);
   const [busy, setBusy] = useState(false);
+  const words = picked.map((id) => ALL_COMPLAINTS.find((c) => c.id === id)).filter(Boolean).map((c) => (i.lang === 'ar' ? c!.ar : c!.en));
+  const when = SINCE.find((x) => x.id === since);
+  const fullNote = [words.join(', '), when ? (i.lang === 'ar' ? when.ar : when.en) : '', note.trim()].filter(Boolean).join(' · ').slice(0, 280);
+
+  // how long the visit will take: the AI reads what they picked and wrote (when they agreed to it), else the rules
+  const sizeKey = `${reason}|${fullNote}`;
+  const [aiSize, setAiSize] = useState<{ key: string; size: VisitSize } | null>(null);
+  useEffect(() => {
+    if (!sizeAi || !fullNote || reason === 'urgent') return;
+    const t = setTimeout(() => void sizeAi(fullNote, reason, s.doctor.specialty).then((size) => size && setAiSize({ key: sizeKey, size })), 700);
+    return () => clearTimeout(t);
+  }, [sizeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byAi = aiSize?.key === sizeKey;
+  const visitMin = sizedMin(s, reason, byAi ? aiSize.size : sizeByRules(fullNote));
 
   const submit = async () => {
     if (!chosen || busy) return;
     setBusy(true);
-    const words = picked.map((id) => ALL_COMPLAINTS.find((c) => c.id === id)).filter(Boolean).map((c) => (i.lang === 'ar' ? c!.ar : c!.en));
-    const when = SINCE.find((x) => x.id === since);
-    const fullNote = [words.join(', '), when ? (i.lang === 'ar' ? when.ar : when.en) : '', note.trim()].filter(Boolean).join(' · ').slice(0, 280);
     const r = await send({ type: 'book', patientId: me.id, forName: who, rangeId: chosen.range.id, reason, note: fullNote, source: 'app', mode });
     setBusy(false);
     if (r.ok) onBooked({ entryId: r.entryId, start: chosen.range.start, end: chosen.range.end, mode });
@@ -553,8 +564,9 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
             <span className="ap-ico c-pink"><Icon name="timer" size={20} color="#fff" weight="fill" /></span>
             <span className="grow">
               <span className="ap-k" style={{ display: 'block' }}>{hx('estTitle')} · {i.reason(reason)}</span>
-              <strong key={reason} className="flip-in" style={{ fontSize: 20 }}>{hx('estVal', { n: expectedFor(s, reason) })}</strong>
-              <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('docAvg', { n: Math.round((s.settings.avgByReason.new + s.settings.avgByReason.followup + s.settings.avgByReason.results + s.settings.avgByReason.procedure) / 4) })}</span>
+              <strong key={visitMin} className="flip-in" style={{ fontSize: 20 }}>{hx('estVal', { n: visitMin })}</strong>
+              {byAi ? <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('estAi')}</span>
+                : <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('docAvg', { n: Math.round((s.settings.avgByReason.new + s.settings.avgByReason.followup + s.settings.avgByReason.results + s.settings.avgByReason.procedure) / 4) })}</span>}
             </span>
           </div>
         </section>

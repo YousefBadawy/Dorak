@@ -35,7 +35,7 @@ export const PrivacyPage = () => (
     <Ar>
       دورك بيحفظ رقم موبايلك واسمك وبيانات الحجز، والبيانات الصحية اللي انت بتكتبها (زي الحساسية والأمراض وسبب الزيارة)،
       وبيشاركها بس مع العيادة اللي انت حاجز عندها. تقدر تمسح حسابك وكل بياناتك في أي وقت من صفحة البروفايل.
-      لو استخدمت المساعد الصحي، رسايلك بتتبعت لمزوّد الذكاء الاصطناعي (Groq أو Anthropic) عشان يكتب الرد، ودورك مش بيحتفظ بالمحادثة.
+      لو استخدمت المساعد الصحي، رسايلك بتتبعت لمزوّد الذكاء الاصطناعي (Groq أو Anthropic) عشان يكتب الرد، ودورك مش بيحتفظ بالمحادثة. وبعد موافقتك، اللي بتكتبه عن شكوتك وانت بتحجز بيتبعت له كمان عشان يقدّر الكشف هياخد قد إيه.
     </Ar>
     <p>
       {COMPANY} (“Dorak”, “we”) runs the Dorak apps, the Dorak WhatsApp booking assistant and the clinic tools. This policy explains
@@ -48,7 +48,7 @@ export const PrivacyPage = () => (
       <li><strong>Health details you choose to add:</strong> birth year, sex, blood type, allergies, conditions, medications, emergency contact, family members and their health details, papers (titles of prescriptions and tests, and the photos or PDFs of them you add, which only you can open) and your visit history.</li>
       <li><strong>Messages:</strong> WhatsApp messages you send to a clinic’s Dorak number, and the updates we send you.</li>
       <li><strong>Medicines:</strong> the medicines you add (name, dose, form, times, who they are for) and each dose you mark taken or skipped. If you turn on WhatsApp updates, we send a WhatsApp alert with the medicine’s name and dose when each dose is due. Your phone also shows its own alert, which never leaves the phone.</li>
-      <li><strong>Health assistant (optional, only after you agree in the chat):</strong> the messages you write to the health assistant. They are sent to our AI provider to write the answer and are not stored by Dorak; the chat stays on your screen and is gone when you close the app. If you report an answer, that answer and the message it replied to are saved so we can review it.</li>
+      <li><strong>Health assistant (optional, only after you agree in the chat):</strong> the messages you write to the health assistant. They are sent to our AI provider to write the answer and are not stored by Dorak. Once you agree, what you write about your problem when you book is also sent to it, without your name or number, to estimate how long the visit will take; the chat stays on your screen and is gone when you close the app. If you report an answer, that answer and the message it replied to are saved so we can review it.</li>
       <li><strong>Device:</strong> a push-notification token if you allow notifications. We do not collect contacts or advertising identifiers, and we do not use analytics or advertising SDKs.</li>
       <li><strong>Location, only if you allow it:</strong> while your live-turn screen is open, the app reads your phone’s location to show how far you are from the clinic and when to leave home. Your exact location stays on your phone: it is never sent to Dorak or stored on our servers, and the app stops reading it when you leave that screen. The map pictures for the area on screen are downloaded from our map provider (OpenFreeMap), which therefore sees the rough area being viewed. You can say no, or turn it off in your phone’s settings; the app works without it.</li>
     </ul>

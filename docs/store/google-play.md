@@ -23,8 +23,8 @@ Answers that match what the code does today. Re-check them whenever a feature ch
 
 \*“Shared” in Play’s sense excludes service providers processing on our behalf and data the user asks us to send to a
 third party. Sending the profile to the clinic the user books is a user-initiated transfer to provide the service, so it is
-not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic or Groq for message intent and for the
-health assistant's answers) process data on our behalf.
+not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic or Groq for message intent, the
+health assistant's answers and, with the same consent, visit-length estimates from the booking note) process data on our behalf.
 
 Not collected: precise location on our servers, contacts, other photos or files (only the papers the user picks), calendar, financial info, web browsing, app interactions/analytics,
 crash logs (no crash SDK yet; if you add one, update this form), advertising ID.

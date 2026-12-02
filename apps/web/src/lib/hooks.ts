@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import type { ClinicState, Command, FamilyMember, Paper, Profile, SpecialtyId } from '@dorak/core';
+import type { ClinicState, Command, FamilyMember, Paper, Profile, Reason, SpecialtyId, VisitSize } from '@dorak/core';
 import type { Backend, Connection, SendResult } from './backend';
 import type { Lang } from './i18n';
 
@@ -72,6 +72,8 @@ export interface AssistantApi {
   consent?: { given: boolean; give: () => Promise<SendResult> };
   /** Flag a model's answer as wrong or offensive (with the message it replied to). Absent in the offline demo: its answers are fixed text. */
   report?: (question: string, answer: string) => Promise<SendResult>;
+  /** The AI's guess of the visit's size from the patient's note; present only once they agreed to the AI (null: no answer). */
+  visitSize?: (note: string, reason: Reason, specialty: string) => Promise<VisitSize | null>;
 }
 
 export interface MeApi {

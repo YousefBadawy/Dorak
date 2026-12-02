@@ -21,6 +21,7 @@ import { doseAlerts } from './messaging/doseAlerts';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
 import { modelAssistant, type AskAssistant } from './assistant';
+import { modelSize, type SizeVisit } from './ai';
 import { adminRoutes } from './routes/admin';
 import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
@@ -44,6 +45,8 @@ export interface AppDeps {
   live?: LiveSender | null;
   /** The health assistant's model call; Claude by default (tests pass their own). */
   assistant?: AskAssistant;
+  /** The visit-length guess; the model by default (tests pass their own). */
+  sizeVisit?: SizeVisit;
   now?: () => number;
 }
 
@@ -120,7 +123,7 @@ export const buildApp = async (deps: AppDeps) => {
   };
   const evenings = eveningService({ db, now, onChange, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
   const ctx: AppCtx = {
-    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? modelAssistant(log),
+    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? modelAssistant(log), sizeVisit: deps.sizeVisit ?? modelSize,
     auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
   };
 
