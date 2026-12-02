@@ -1,0 +1,106 @@
+# Builds the real phone apps, connected to your Dorak server online (e.g. the Render one), on GitHub's computers:
+#   Dorak-android-apk  →  Dorak.apk, install it on an Android phone (allow "install unknown apps")
+#   Dorak-iphone-ipa   →  Dorak.ipa, install it on an iPhone with Sideloadly and your Apple ID (re-install every 7 days)
+# Run it from Actions → "Phone apps (cloud)" → Run workflow, and paste the server address (https://….onrender.com).
+# To skip typing it each time: Settings → Secrets and variables → Actions → Variables → New variable DORAK_API_URL.
+# These are test builds for your own phones. Store builds are signed release builds: see docs/RELEASE.md, steps 5 and 6.
+name: Phone apps (cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Your server address, e.g. https://dorak-xxxx.onrender.com (empty: the DORAK_API_URL variable)'
+        required: false
+  push:
+    branches: [master]
+    paths: ['.github/workflows/phone-apps.yml'] # so GitHub lists the workflow; it builds only when an address is set
+
+env:
+  API_URL: ${{ inputs.api_url || vars.DORAK_API_URL }}
+
+jobs:
+  android:
+    if: ${{ inputs.api_url != '' || vars.DORAK_API_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: npm ci
+
+      - name: Point the app at the server
+        working-directory: apps/web
+        run: |
+          case "$API_URL" in https://*) ;; *) echo "::error::The server address must start with https://"; exit 1 ;; esac
+          printf 'VITE_API_URL=%s\nVITE_PUSH=off\nVITE_VIDEO_BASE_URL=https://meet.jit.si\n' "${API_URL%/}" > .env.native
+
+      - name: Build the app and copy it into the Android project
+        working-directory: apps/web
+        run: npx vite build --mode native && npx cap sync android
+
+      - name: Build the APK
+        working-directory: apps/web/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk Dorak.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dorak-android-apk
+          path: apps/web/android/Dorak.apk
+          retention-days: 14
+
+  iphone:
+    if: ${{ inputs.api_url != '' || vars.DORAK_API_URL != '' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Point the app at the server
+        working-directory: apps/web
+        run: |
+          case "$API_URL" in https://*) ;; *) echo "::error::The server address must start with https://"; exit 1 ;; esac
+          printf 'VITE_API_URL=%s\nVITE_PUSH=off\nVITE_VIDEO_BASE_URL=https://meet.jit.si\n' "${API_URL%/}" > .env.native
+
+      - name: Build the app and copy it into the iOS project
+        working-directory: apps/web
+        run: npx vite build --mode native && npx cap sync ios
+
+      - name: Build the app (unsigned; Sideloadly signs it with your Apple ID)
+        working-directory: apps/web/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package Dorak.ipa
+        working-directory: apps/web/ios/App
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Dorak.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dorak-iphone-ipa
+          path: apps/web/ios/App/Dorak.ipa
+          retention-days: 14

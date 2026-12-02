@@ -55,7 +55,9 @@ To use the real app from your phone without a computer left running, before you 
    for the admin console, so keep it private and clear both values afterwards).
 3. Wait for the first deploy (about 5–10 minutes), then open the `https://….onrender.com` address it shows. Sign in
    with your number and the 6 digits: no message is sent. You land on the admin console; create a clinic (step 4 below).
-4. For the phone apps, put that address in `apps/web/.env.native` as `VITE_API_URL` and build as in steps 5 and 6.
+4. Phone apps without a computer: GitHub → **Actions → Phone apps (cloud) → Run workflow**, paste that address, and
+   download `Dorak-android-apk` (install on Android) and `Dorak-iphone-ipa` (install with Sideloadly) from the finished run.
+   For store builds put the address in `apps/web/.env.native` as `VITE_API_URL` and build as in steps 5 and 6.
 
 Limits of the free plan, so use it for testing only:
 - The server sleeps after 15 minutes without visitors. The next visit takes about a minute, and timed messages
