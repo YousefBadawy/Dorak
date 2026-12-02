@@ -3,9 +3,23 @@ import { motion } from 'framer-motion';
 import { SHEET, TONE, type Tone } from './motion';
 
 /**
- * A Live Activity style pill that stays at the top while the patient scrolls; tap to expand.
- * It sits below the safe area, so it never overlaps the phone's own notch or island.
+ * iPhones with a Dynamic Island have a top safe area of 59 points or more (notch phones about 47, Android less).
+ * There the pill sits on the hardware island, as Live Activities do; everywhere else it stays below the status bar.
  */
+const useHardwareIsland = () => {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!/iPhone/.test(navigator.userAgent)) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;height:var(--sat);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    setOn(probe.offsetHeight >= 54);
+    probe.remove();
+  }, []);
+  return on;
+};
+
+/** A Live Activity style pill that stays at the top while the patient scrolls; tap to expand. */
 export const DynamicIsland = ({ tone, value, position, place, inLine, doctor, filled, pop }: {
   tone: Tone; value: string; position: number; place: string; inLine: string; doctor: string; filled: number;
   /** Change this to open the island by itself for 4 s (e.g. when the patient becomes next). */
@@ -19,8 +33,9 @@ export const DynamicIsland = ({ tone, value, position, place, inLine, doctor, fi
     return () => clearTimeout(t);
   }, [pop]);
   const color = tone === 'calm' ? '#FFFFFF' : TONE[tone];
+  const hw = useHardwareIsland();
   return (
-    <div className="q-island-wrap">
+    <div className={`q-island-wrap${hw ? ' hw' : ''}`}>
       <motion.button layout transition={SHEET} onClick={() => setOpen(!open)} aria-expanded={open}
         style={{ borderRadius: open ? 36 : 22 }} className={`q-island${open ? ' open' : ''}`}>
         {!open ? (

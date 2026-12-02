@@ -2852,3 +2852,10 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .as-danger ul { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .as-danger-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .as-danger-yes { min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: #FF3B30; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* sheets fit above the keyboard (dvh follows the visible screen) */
+.pm-sheet { max-height: min(88dvh, calc(100% - 12px)); }
+.as-chat { height: min(66dvh, 620px); }
+/* on an iPhone with a Dynamic Island the pill wraps the hardware island (its middle 126 points are the camera) */
+.q-island-wrap.hw { position: fixed; top: 11px; left: 0; right: 0; }
+.q-island-wrap.hw .q-island:not(.open) { width: 244px; padding: 0 12px; }
