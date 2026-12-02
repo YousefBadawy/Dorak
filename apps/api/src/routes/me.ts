@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { makeRepos } from '../db/repos';
-import { MED_FORMS } from '@dorak/core';
+import { doseOpen, MED_FORMS } from '@dorak/core';
+import { PATIENT_TZ } from '../messaging/doseAlerts';
 import { HttpError, parse, requireUser, type AppCtx } from '../http';
 
 const str = (max: number) => z.string().trim().max(max);
@@ -133,6 +134,8 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const user = await requireUser(ctx, req);
     const { id, slot } = parse(doseSlot, req.params);
     const { status } = parse(z.object({ status: z.enum(['taken', 'skipped']) }).strict(), req.body);
+    // a dose is marked only once its time has come (undoing a mark is always allowed)
+    if (!doseOpen(slot, ctx.now(), PATIENT_TZ)) throw new HttpError('dose_not_yet');
     if (!(await repos.medicines.log(user.id, id, slot, status))) throw new HttpError('medicine_not_found', 404);
     return fresh(user.id);
   });

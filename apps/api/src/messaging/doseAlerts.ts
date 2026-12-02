@@ -4,7 +4,7 @@ import type { WhatsApp } from './whatsapp';
 
 /** Patients' medicine times are local clock times; Dorak serves Egypt. */
 // shortcut: one time zone for every patient; store a per-user zone when the app serves other countries
-const PATIENT_TZ = 'Africa/Cairo';
+export const PATIENT_TZ = 'Africa/Cairo';
 
 /**
  * When a dose comes due (and isn't taken or skipped), tell the patient on WhatsApp. The phone app also

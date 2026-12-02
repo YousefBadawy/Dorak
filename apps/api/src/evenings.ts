@@ -96,9 +96,8 @@ export const eveningService = (deps: {
       row = await r.evenings.get(cfg.clinic.id, day);
     }
     if (!row) return row;
-    // where the clinic is follows the admin record, so a location set today shows on tonight's map
-    const { lat, lng } = cfg.clinic;
-    return { ...row, state: { ...row.state, clinic: { ...row.state.clinic, lat, lng } } };
+    // the clinic's and doctor's details follow the admin record, so an edit (or a location) shows tonight
+    return { ...row, state: { ...row.state, clinic: { ...row.state.clinic, ...cfg.clinic }, doctor: { ...row.state.doctor, ...cfg.doctor } } };
   };
 
   /**

@@ -80,3 +80,15 @@ describe('a clinic whose evening has not opened', () => {
     expect(clinicPulse(s, first + MIN).opensAt).toBeNull();
   });
 });
+
+describe('marking a dose', () => {
+  it('opens at its time, not before', async () => {
+    const { doseOpen } = await import('../src');
+    const at = Date.UTC(2026, 11, 2, 7, 0); // 9:00 AM Cairo
+    expect(doseOpen('2026-12-02T09:00', at, 'Africa/Cairo')).toBe(true);
+    expect(doseOpen('2026-12-02T08:30', at, 'Africa/Cairo')).toBe(true);
+    expect(doseOpen('2026-12-02T09:01', at, 'Africa/Cairo')).toBe(false);
+    expect(doseOpen('2026-12-01T22:00', at, 'Africa/Cairo')).toBe(true); // yesterday's
+    expect(doseOpen('2026-12-03T08:00', at, 'Africa/Cairo')).toBe(false); // tomorrow's
+  });
+});

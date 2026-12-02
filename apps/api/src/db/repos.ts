@@ -408,6 +408,8 @@ const clinics = (db: Db) => ({
     );
     return c!.id;
   },
+  /** Remove a clinic with its doctor, staff, evenings and bookings (patients' own visit history is kept). */
+  remove: async (id: string) => (await db.query('DELETE FROM clinics WHERE id = $1 RETURNING id', [id])).length > 0,
   update: async (id: string, p: Partial<Omit<NewClinic, 'id' | 'doctor'>> & { active?: boolean }) => {
     const cols: [string, unknown][] = [];
     if (p.clinic) {
@@ -530,6 +532,12 @@ const bookings = (db: Db) => ({
   },
   forUser: async (userId: string, fromDay: string) =>
     (await db.query<BookingDbRow>('SELECT * FROM bookings WHERE user_id = $1 AND day >= $2 ORDER BY day, range_start', [userId, fromDay])).map(toBooking),
+  /** Open visits at this clinic on `day` or later. */
+  upcomingAt: async (clinicId: string, day: string) =>
+    Number((await db.one<{ n: string | number }>(
+      `SELECT count(*) AS n FROM bookings WHERE clinic_id = $1 AND day >= $2 AND status IN ('booked', 'coming', 'here_claimed', 'checked_in', 'with_doctor')`,
+      [clinicId, day],
+    ))?.n ?? 0),
   /** Days before `day` that still have open visits at this clinic. */
   openBefore: async (clinicId: string, day: string) =>
     (await db.query<{ day: string }>(

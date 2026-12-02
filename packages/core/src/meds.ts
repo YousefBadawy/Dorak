@@ -15,6 +15,13 @@ const minutes = (hhmm: string) => {
   return h * 60 + m;
 };
 
+/** A dose can be marked taken or skipped once its time has come (patient's clock in `timeZone`), never before. */
+export const doseOpen = (slot: string, now: number, timeZone: string): boolean => {
+  const day = dayKey(now, timeZone);
+  const slotDay = slot.slice(0, 10);
+  return slotDay < day || (slotDay === day && minutes(slot.slice(11)) <= minutes(clock(now, timeZone)));
+};
+
 /** Is this medicine (or home-plan measurement) running on that day? */
 export const runsOn = (r: MedReminder, day: string) => r.active && (!r.from || r.from <= day) && (!r.until || r.until >= day);
 

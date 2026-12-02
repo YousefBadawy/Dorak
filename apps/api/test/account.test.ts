@@ -82,6 +82,8 @@ describe('health: vitals, medicine reminders and video visits', () => {
     expect(skipped).toMatchObject({ taken: [], skipped: [slot] });
     expect((await t.call('DELETE', `/api/me/medicines/${id}/doses/${slot}`, undefined, tok)).body.profile.reminders[0].skipped).toEqual([]);
     expect((await t.call('PUT', `/api/me/medicines/${id}/doses/2026-11-22T8:00`, { status: 'taken' }, tok)).status).toBe(400);
+    // not before its time: tomorrow's dose can't be marked yet
+    expect((await t.call('PUT', `/api/me/medicines/${id}/doses/${t.tomorrow()}T08:00`, { status: 'taken' }, tok)).body.error).toBe('dose_not_yet');
 
     // edit, and the owner check
     const edited = (await t.call('PATCH', `/api/me/medicines/${id}`, { dose: '1000 mg', forName: 'Samia' }, tok)).body.profile.reminders[0];
@@ -121,8 +123,9 @@ describe('home plans from the doctor', () => {
 
     // the patient ticks a dose (allowed), can't rename a doctor's item, and can't plant a fake plan item
     const amlo = me.reminders[1];
-    const ticked = (await t.call('PUT', `/api/me/medicines/${amlo.id}/doses/${amlo.from}T08:00`, { status: 'taken' }, p.accessToken)).body.profile.reminders[1];
-    expect(ticked.taken).toEqual([`${amlo.from}T08:00`]);
+    // a slot that has always passed (doses can't be marked before their time, see the medicines test)
+    const ticked = (await t.call('PUT', `/api/me/medicines/${amlo.id}/doses/${amlo.from}T00:00`, { status: 'taken' }, p.accessToken)).body.profile.reminders[1];
+    expect(ticked.taken).toEqual([`${amlo.from}T00:00`]);
     const renamed = (await t.call('PATCH', `/api/me/medicines/${amlo.id}`, { name: 'Something else', times: ['09:00'] }, p.accessToken)).body.profile.reminders[1];
     expect(renamed).toMatchObject({ name: 'Amlodipine', times: ['09:00'], byClinic: 'c-test' });
     const fake = { name: 'Fake', dose: '', form: 'tablet', times: ['09:00'], active: true, byClinic: 'c-other' };

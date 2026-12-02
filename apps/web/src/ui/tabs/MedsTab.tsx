@@ -25,7 +25,7 @@ const dosesOn = (list: MedReminder[], day: string, nowMin: number | null): Dose[
     const slot = `${day}T${time}`;
     const late = nowMin === null ? -1 : nowMin - minutesOf(time);
     const state: Dose['state'] = r.taken.includes(slot) ? 'taken' : (r.skipped ?? []).includes(slot) ? 'skipped'
-      : nowMin === null ? 'missed' : late > 90 ? 'missed' : late >= -30 ? 'due' : 'upcoming';
+      : nowMin === null ? 'missed' : late > 90 ? 'missed' : late >= 0 ? 'due' : 'upcoming';
     return { r, time, slot, state };
   })).sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
 
@@ -111,7 +111,8 @@ export const MedsTab = ({ me, people, op, onLogVital, fmt, notifyHint }: {
                     {d.state === 'missed' && (
                       <button className="md-skip" onClick={() => void op({ type: 'dose', id: d.r.id, slot: d.slot, status: 'skipped' })}>{i.t('md.skip')}</button>
                     )}
-                    <motion.button whileTap={{ scale: 0.95 }} transition={SPRING} onClick={() => tap(d)} aria-pressed={is}
+                    <motion.button whileTap={{ scale: 0.95 }} transition={SPRING} onClick={() => tap(d)} aria-pressed={is} disabled={d.state === 'upcoming'}
+                      title={d.state === 'upcoming' ? i.t('md.notYet', { t: fmt(d.time) }) : undefined}
                       aria-label={is ? `${i.t('md.undo')} ${label(d.r)}` : `${d.r.vital ? i.t('md.log') : i.t('md.take')} ${label(d.r)}`} className={`md-take${is ? ' on' : ''}`}>
                       <AnimatePresence mode="wait" initial={false}>
                         {is

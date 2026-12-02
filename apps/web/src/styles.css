@@ -2870,3 +2870,6 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 /* admin opening hours: two time boxes share a phone's width */
 .adm-time { width: 100%; min-width: 0; min-height: 38px; padding: 0 6px; font-size: 14px; }
 .adm-time::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 14px; }
+
+/* a dose before its time: the button is locked */
+.md-take:disabled { opacity: 0.4; cursor: not-allowed; }

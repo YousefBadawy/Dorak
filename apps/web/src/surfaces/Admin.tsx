@@ -205,6 +205,8 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
 
   return (
     <div className="col" style={{ gap: 16, marginTop: 14, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+      <Details record={record} run={run} />
+
       <section className="col" style={{ gap: 8 }}>
         <div className="label">Opening hours ({record.settings.timeZone})</div>
         {DAYS.map((d, weekday) => {
@@ -307,8 +309,70 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
           </div>
         </section>
       )}
+      {isAdmin && <DeleteClinic record={record} onDeleted={onSaved} />}
       {note && <p className="muted" style={{ margin: 0 }}>{note}</p>}
     </div>
+  );
+};
+
+/** The clinic's and doctor's details: what patients see on the doctor list, the booking and the ticket. */
+const Details = ({ record, run }: { record: ClinicRecord; run: (f: () => Promise<unknown>, ok: string) => Promise<void> | void }) => {
+  const c = record.clinic, d = record.doctor;
+  const [f, setF] = useState({ name: c.name, area: c.area, address: c.address, deskPhone: c.deskPhone, doctor: d.name, specialty: d.specialty, fee: String(d.fee) });
+  const field = (key: keyof typeof f, label: string, extra: { inputMode?: 'numeric' | 'tel'; placeholder?: string } = {}) => (
+    <label className="col" style={{ gap: 4 }}>
+      <span className="muted" style={{ fontSize: 12.5 }}>{label}</span>
+      <input className="input" style={{ minHeight: 38, width: '100%' }} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} dir="auto" {...extra} />
+    </label>
+  );
+  const fee = Number(f.fee.replace(/\D/g, ''));
+  const { id: _id, ...clinic } = c;
+  return (
+    <section className="col" style={{ gap: 8 }}>
+      <div className="label">Clinic and doctor</div>
+      {field('name', 'Clinic name')}
+      {field('area', 'Area (e.g. Zamalek)')}
+      {field('address', 'Address')}
+      {field('deskPhone', 'Desk phone', { inputMode: 'tel' })}
+      {field('doctor', 'Doctor’s name')}
+      {field('specialty', 'Specialty', { placeholder: 'e.g. Pediatrician, Dentist' })}
+      {field('fee', 'Fee (EGP)', { inputMode: 'numeric' })}
+      <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} disabled={!f.name.trim() || !f.doctor.trim()}
+        onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${c.id}`, {
+          clinic: { ...clinic, name: f.name.trim(), area: f.area.trim(), address: f.address.trim(), deskPhone: f.deskPhone.trim() },
+          doctor: { ...docFields(d), name: f.doctor.trim(), specialty: f.specialty.trim(), fee },
+        }), 'Details saved. Patients see them now.')}>Save details</button>
+    </section>
+  );
+};
+
+/** Delete a clinic for good, after typing its name. The server refuses while patients have upcoming visits there. */
+const DeleteClinic = ({ record, onDeleted }: { record: ClinicRecord; onDeleted: () => Promise<void> }) => {
+  const [asking, setAsking] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState('');
+  const name = record.clinic.name;
+  if (!asking) return <button className="btn btn-danger btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAsking(true)}>Delete clinic…</button>;
+  return (
+    <section className="col" style={{ gap: 8, padding: 12, borderRadius: 14, background: 'var(--coral-soft, #FFF1F0)' }}>
+      <div className="label">Delete {name}?</div>
+      <p style={{ margin: 0, fontSize: 13.5 }}>This deletes its hours, staff, evenings and bookings for good. Patients keep their own visit history. To take it off the app for now, use “Hide from patients” instead.</p>
+      <input className="input" style={{ minHeight: 38, width: '100%' }} placeholder={`Type “${name}” to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} dir="auto" />
+      {error && <p style={{ margin: 0, color: 'var(--coral-ink)' }}>{error}</p>}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn btn-ghost btn-sm" onClick={() => { setAsking(false); setTyped(''); setError(''); }}>Cancel</button>
+        <button className="btn btn-danger btn-sm" disabled={typed.trim() !== name.trim()} onClick={async () => {
+          try {
+            await api.request('DELETE', `/api/admin/clinics/${record.clinic.id}`);
+            await onDeleted();
+          } catch (err) {
+            setError(err instanceof ApiError && err.code === 'clinic_has_bookings'
+              ? 'Patients still have upcoming visits here. Cancel them from the desk, or hide the clinic from patients instead.'
+              : msg(err));
+          }
+        }}>Delete for good</button>
+      </div>
+    </section>
   );
 };
 

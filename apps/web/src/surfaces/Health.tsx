@@ -176,7 +176,7 @@ export const todaysDoses = (list: MedReminder[] = [], now = new Date()): Dose[] 
   return list.filter((r) => r.active && (!r.until || r.until >= today) && (!r.from || r.from <= today)).flatMap((r) => r.times.map((time) => {
     const key = `${today}T${time}`;
     const diff = nowMin - minutesOf(time);
-    const state: Dose['state'] = r.taken.includes(key) ? 'taken' : diff > 90 ? 'missed' : diff >= -30 ? 'due' : 'upcoming';
+    const state: Dose['state'] = r.taken.includes(key) ? 'taken' : diff > 90 ? 'missed' : diff >= 0 ? 'due' : 'upcoming';
     return { r, time, key, state };
   })).sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
 };

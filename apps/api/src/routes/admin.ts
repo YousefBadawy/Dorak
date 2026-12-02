@@ -146,6 +146,20 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: true, clinic: await repos.clinics.byId(id) };
   });
 
+  /**
+   * Delete a clinic for good: its doctor, staff, hours, evenings and bookings. Patients keep their own visit
+   * history. Refused while patients have upcoming visits there (cancel them, or hide the clinic instead).
+   */
+  app.delete('/api/admin/clinics/:id', async (req) => {
+    await requireAdmin(ctx, req);
+    const { id } = parse(idParams, req.params);
+    const cur = await repos.clinics.byId(id);
+    if (!cur) throw new HttpError('clinic_not_found', 404);
+    if (await repos.bookings.upcomingAt(id, ctx.evenings.currentDay(cur, ctx.now()))) throw new HttpError('clinic_has_bookings', 409);
+    await repos.clinics.remove(id);
+    return { ok: true };
+  });
+
   /** Opening hours. Future evenings with no bookings yet are rebuilt from the new hours. */
   app.put('/api/admin/clinics/:id/schedule', async (req) => {
     const { id } = parse(idParams, req.params);
