@@ -1,11 +1,11 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   addDays, availability, dayKey, distanceKm, expectedFor, isActive, queueSpot, slotAhead, straightLineMinutes, waitFor,
   type ClinicState, type Entry, type Paper, type Profile, type Reason, type Wait,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
-import { Globe, Volume2 } from 'lucide-react';
+import { Globe, LogOut, Repeat, Volume2 } from 'lucide-react';
 import { VisitHistory } from '../ui/VisitHistory';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
@@ -63,10 +63,20 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   const [ticket, setTicket] = useState<Booked | null>(null);
   const [asking, setAsking] = useState(false);
 
+  // the tab bar's real height (labels, the iPhone home bar) so screens and the Book bar leave room for it
+  const appRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = appRef.current;
+    const bar = el?.querySelector<HTMLElement>(':scope > .dk-tabbar');
+    if (!el || !bar) return;
+    const ro = new ResizeObserver(() => el.style.setProperty('--tabbar-h', `${bar.offsetHeight}px`));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  });
   const shell = (body: ReactNode, bar = true, active = false, unread = 0, liveScreen = false) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device>
-        <div className="dk lt ap fx dk-screen pt-app" dir={i.dir} lang={i.lang}>
+        <div ref={appRef} className="dk lt ap fx dk-screen pt-app" dir={i.dir} lang={i.lang}>
           {netBar && net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
           <div className="screen-scroll" key={tab}>
@@ -125,7 +135,7 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
       return { label: i.t('as.seeDoctors', { spec: sp ? (i.lang === 'ar' ? sp.ar : sp.en) : id }), run: () => onChangeClinic(id) };
     }} />
   );
-  return shell(<>{screen}{ticketSheet}{assistantSheet}</>, tab !== 'book', !!active, unread, !!entry && entry.mode !== 'video');
+  return shell(<>{screen}{ticketSheet}{assistantSheet}</>, true, !!active, unread, !!entry && entry.mode !== 'video');
 };
 
 // ---------------------------------------------------------------- shared pieces
@@ -1104,7 +1114,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
         <VisitHistory visits={me.visits} papers={me.papers} reason={i.reason} />
 
         <PapersSection me={me} save={saveWith} />
-        <SettingsSection />
+        <SettingsSection account={account} />
         {account && <AccountSection account={account} />}
         <span style={{ height: 6 }} />
       </div>
@@ -1115,7 +1125,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 // ---------------------------------------------------------------- settings
 
 /** Settings: the only place to change the app's language (Arabic flips everything to right-to-left). */
-const SettingsSection = () => {
+const SettingsSection = ({ account }: { account?: MeApi['account'] }) => {
   const i = useT();
   const [sounds, setSounds] = useState(feel.on);
   return (
@@ -1136,6 +1146,18 @@ const SettingsSection = () => {
           <span className="st-label">{i.t('st.sounds')}</span>
           <Toggle on={sounds} label={i.t('st.sounds')} onChange={(on) => { setFeel(on); setSounds(on); }} />
         </div>
+        {account?.switchRole && (
+          <button className="st-row st-btn" onClick={account.switchRole}>
+            <span className="st-ico"><Repeat size={16} /></span>
+            <span className="st-label">{i.t('st.switch')}</span>
+          </button>
+        )}
+        {account && (
+          <button className="st-row st-btn" onClick={() => void account.logout()}>
+            <span className="st-ico"><LogOut size={16} /></span>
+            <span className="st-label">{i.t('common.signOut')}</span>
+          </button>
+        )}
       </div>
     </section>
   );
@@ -1156,7 +1178,6 @@ const AccountSection = ({ account }: { account: NonNullable<MeApi['account']> })
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <a className="btn btn-ghost btn-sm" href="#privacy">{i.t('prof.privacy')}</a>
         <a className="btn btn-ghost btn-sm" href="#terms">{i.t('prof.terms')}</a>
-        <button className="btn btn-ghost btn-sm" onClick={() => void account.logout()}>{i.t('common.signOut')}</button>
       </div>
       {!confirming ? (
         <button className="btn btn-danger btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirming(true)}>{i.t('prof.delete')}</button>

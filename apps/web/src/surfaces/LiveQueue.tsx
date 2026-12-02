@@ -169,6 +169,12 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
     </>
   );
   const head: { sub: string; big: React.ReactNode; note?: React.ReactNode } = (() => {
+    // before the booked range opens, whatever the phase: the slot, never minutes counted toward it
+    if (slotRange && !inside) return {
+      sub: i.t('vc.slot'),
+      big: <span className="q-tnum" dir="ltr">{i.range(slotRange, tz)}</span>,
+      note: phase === 'arrived' ? i.t('q.waitDesk') : phase === 'room' || phase === 'next' ? i.t('q.stayClose', { room }) : i.t('q.tellLeave'),
+    };
     switch (phase) {
       case 'booked': return {
         // a visit booked ahead names its day (it used to say "Today" whatever the day)
@@ -242,7 +248,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
           </div>
 
           {head.note && <p className="q-note">{head.note}</p>}
-          {etaText && phase !== 'booked' && phase !== 'room' && phase !== 'next' && <p className="q-eta">{i.t('q.eta')} <span className="q-tnum">{etaText}</span></p>}
+          {etaText && !slotRange && phase !== 'booked' && phase !== 'room' && phase !== 'next' && <p className="q-eta">{i.t('q.eta')} <span className="q-tnum">{etaText}</span></p>}
           {docNote && !inside && <p className="q-eta">{docNote}</p>}
           {behind !== undefined && !inside && <p className="q-eta" style={{ color: '#B25E00' }}>{i.t('q.lateMoved', { n: behind })}</p>}
 

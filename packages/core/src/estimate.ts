@@ -56,11 +56,11 @@ export const queueSpot = (state: ClinicState, entryId: string): { token: number;
   return { token: e.token, aheadTokens, ahead: aheadTokens.length, place: aheadTokens.length + 1 };
 };
 
-/** The booking's time range hasn't started yet: show the slot itself, never a wait counted toward it. */
+/** The booking's time range hasn't started yet (also once the patient has arrived): show the slot, never a wait counted toward it. */
 export const slotAhead = (state: ClinicState, entryId: string, now: number): boolean => {
   const e = state.entries[entryId];
   const r = e && state.ranges.find((x) => x.id === e.rangeId);
-  return !!e && !!r && (e.status === 'booked' || e.status === 'coming') && now < r.start;
+  return !!e && !!r && isActive(e) && e.status !== 'with_doctor' && now < r.start;
 };
 
 export const waitFor = (state: ClinicState, entryId: string, now: number, travelMin = 15): Wait | null => {

@@ -29,6 +29,9 @@ describe('a booking whose time range has not started', () => {
     expect(slotAhead(r.state, id, T0)).toBe(true);
     expect(journeyPhase(r.state, id, T0)).toBe('booked');
     expect(slotAhead(r.state, id, late.start + MIN)).toBe(false);
+    // still the slot once the patient says they've arrived early (it used to show the hours until it opens)
+    const here = apply(r.state, { type: 'claimHere', entryId: id, via: 'app' }, T0).state;
+    expect(slotAhead(here, id, T0)).toBe(true);
   });
 });
 

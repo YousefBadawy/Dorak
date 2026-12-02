@@ -88,7 +88,8 @@ export interface MeApi {
     remove: (id: string) => Promise<SendResult>;
   };
   /** Account screens (sign out, delete) exist only with a server. */
-  account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult> };
+  /** `switchRole`: back to the role chooser (staff and admins who also book as patients). */
+  account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult>; switchRole?: () => void };
 }
 export const MeContext = createContext<MeApi | null>(null);
 export const useMe = (): MeApi => {

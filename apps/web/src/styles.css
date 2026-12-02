@@ -2859,3 +2859,10 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 /* on an iPhone with a Dynamic Island the pill wraps the hardware island (its middle 126 points are the camera) */
 .q-island-wrap.hw { position: fixed; top: 11px; left: 0; right: 0; }
 .q-island-wrap.hw .q-island:not(.open) { width: 244px; padding: 0 12px; }
+
+/* the tab bar stays on every patient screen; screens and the Book bar leave its measured height free */
+.pt-app > .screen-scroll { padding-bottom: calc(var(--tabbar-h, 76px) + 20px); }
+.pt-app .dk-sticky { bottom: var(--tabbar-h, 0px); padding-bottom: 14px; }
+/* while a pop-up is open (sheet, action sheet, printed ticket) the screen sits above the tab bar */
+.pt-app > .screen-scroll:has(.pm-scrim, .q-scrim, .mo-overlay) { position: relative; z-index: 6; }
+.st-btn { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }

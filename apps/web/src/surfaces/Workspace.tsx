@@ -334,6 +334,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
     account: {
       logout,
+      switchRole: onSwitch,
       deleteAccount: async () => {
         try {
           await api.deleteAccount();
@@ -357,7 +358,6 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
       <ClinicBackend clinicId={clinicId} day={day}>
         <PatientApp key={day} fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp) => { setKind(sp); pick(null); }}
           days={days && { ...days, day, pick: (d) => { setStart({ tab: 'book' }); setDay(d); } }} />
-        {onSwitch && <StaffBar onSwitch={onSwitch} />}
       </ClinicBackend>
     </MeContext.Provider>
   );
