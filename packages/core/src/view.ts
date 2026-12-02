@@ -62,9 +62,12 @@ export const clinicPulse = (state: ClinicState, now: number) => {
   const next = availability(state, 'followup', now).find((a) => a.canFit);
   const avg = state.settings.avgByReason;
   const avgVisitMin = Math.round((avg.new + avg.followup + avg.results + avg.procedure) / 4);
+  const first = Math.min(...state.ranges.map((r) => r.start));
   return {
     inLine,
     waitMin,
+    /** The evening hasn't started: when it opens (show this, not a wait counted toward it). */
+    opensAt: now < first ? first : null,
     /** This doctor's average visit, learned per reason (minutes). */
     avgVisitMin,
     doctorStatus: state.doctorStatus.status,

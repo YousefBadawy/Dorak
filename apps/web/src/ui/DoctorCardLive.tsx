@@ -97,6 +97,9 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
   const step = [20, 30, 60, 120, 180, 360].find((s) => windowEnd / s <= 6) ?? 720; // about six labels, however long the wait
   for (let m = 0; m <= windowEnd - 8; m += step) ticks.push(m);
   const inLine = chosen.slot.ahead.length;
+  // a range that hasn't started: say when it opens, never hours of "wait" counted toward it
+  const opens = chosen.slot.start > at ? i.clock(chosen.slot.start, tz) : null;
+  const waitText = opens ? i.t('dc.opens', { t: opens }) : i.t('dc.wait').replace('{n}', String(youStart));
 
   return (
     <section className="dcl">
@@ -110,13 +113,13 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
           <div className="dcl-big">{dayText && <span className="dcl-day">{dayText} </span>}<Roll value={clock(youStart)} /></div>
         </div>
         <div className="dcl-side">
-          <div><Bold text={i.t('dc.wait')} value={<Roll value={youStart} />} /></div>
+          <div>{opens ? <Bold text={i.t('dc.opens', { t: '{n}' })} value={opens} /> : <Bold text={i.t('dc.wait')} value={<Roll value={youStart} />} />}</div>
           <div><Bold text={i.t('dc.line', { m: preview.visitMin })} value={inLine} /></div>
         </div>
       </div>
 
       {/* live strip of the doctor's next hour and a half */}
-      <div className="dcl-strip" role="img" aria-label={`${i.t('dc.schedule')}: ${i.t('dc.wait').replace('{n}', String(youStart))}`}>
+      <div className="dcl-strip" role="img" aria-label={`${i.t('dc.schedule')}: ${waitText}`}>
         {ticks.map((m) => (
           <div key={m} className="dcl-tick" style={{ insetInlineStart: pct(m) }}>
             <i />

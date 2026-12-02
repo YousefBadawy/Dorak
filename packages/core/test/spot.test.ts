@@ -67,3 +67,13 @@ describe('will you make it?', () => {
     expect(near.entries[id]!.asked.check).toBe(true);
   });
 });
+
+describe('a clinic whose evening has not opened', () => {
+  it('says when it opens instead of a wait counted toward it', async () => {
+    const { clinicPulse } = await import('../src');
+    const s = createDemoState(T0);
+    const first = Math.min(...s.ranges.map((r) => r.start));
+    expect(clinicPulse(s, first - 14 * 60 * MIN).opensAt).toBe(first);
+    expect(clinicPulse(s, first + MIN).opensAt).toBeNull();
+  });
+});
