@@ -7,7 +7,8 @@
 # plans, and ask the lawyer where patient data may be hosted (docs/RELEASE.md, "Where to host").
 services:
   - type: web
-    name: dorak
+    # the address becomes https://dorak-clinic.onrender.com (the phone apps are built for it)
+    name: dorak-clinic
     runtime: docker
     plan: free
     region: frankfurt
