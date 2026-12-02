@@ -2,7 +2,7 @@
 #   Dorak-android-apk  →  Dorak.apk, install it on an Android phone (allow "install unknown apps")
 #   Dorak-iphone-ipa   →  Dorak.ipa, install it on an iPhone with Sideloadly and your Apple ID (re-install every 7 days)
 # Run it from Actions → "Phone apps (cloud)" → Run workflow, and paste the server address (https://….onrender.com).
-# To skip typing it each time: Settings → Secrets and variables → Actions → Variables → New variable DORAK_API_URL.
+# Left empty it uses the DORAK_API_URL repository variable, else the Render server in render.yaml (dorak-clinic).
 # These are test builds for your own phones. Store builds are signed release builds: see docs/RELEASE.md, steps 5 and 6.
 name: Phone apps (cloud)
 
@@ -10,18 +10,17 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'Your server address, e.g. https://dorak-xxxx.onrender.com (empty: the DORAK_API_URL variable)'
+        description: 'Your server address (empty: https://dorak-clinic.onrender.com, the Render server in render.yaml)'
         required: false
   push:
     branches: [master]
-    paths: ['.github/workflows/phone-apps.yml'] # so GitHub lists the workflow; it builds only when an address is set
+    paths: ['.github/workflows/phone-apps.yml'] # and once whenever this file changes
 
 env:
-  API_URL: ${{ inputs.api_url || vars.DORAK_API_URL }}
+  API_URL: ${{ inputs.api_url || vars.DORAK_API_URL || 'https://dorak-clinic.onrender.com' }}
 
 jobs:
   android:
-    if: ${{ inputs.api_url != '' || vars.DORAK_API_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -62,7 +61,6 @@ jobs:
           retention-days: 14
 
   iphone:
-    if: ${{ inputs.api_url != '' || vars.DORAK_API_URL != '' }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
