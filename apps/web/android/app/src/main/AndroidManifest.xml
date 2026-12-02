@@ -40,6 +40,9 @@
         <!-- Our FCM service shows queue updates in the live notification; it replaces the push plugin's own,
              and hands every other message to the plugin. -->
         <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
+        <!-- push notifications (FCM) use the same small icon and colour -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_dorak" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/dorak_blue" />
         <service android:name=".LiveMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

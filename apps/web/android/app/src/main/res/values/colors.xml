@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the blue of the dot in D●rak; tints the small notification icon -->
+    <color name="dorak_blue">#0A84FF</color>
+</resources>

@@ -16,6 +16,8 @@ const config: CapacitorConfig = {
     // Android 15+ draws edge to edge: Capacitor passes the system-bar insets to CSS as
     // --safe-area-inset-* (styles.css turns them into --sat/--sab/--sal/--sar).
     SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' },
+    // medicine reminders on Android: the white plus in the status bar, tinted blue
+    LocalNotifications: { smallIcon: 'ic_stat_dorak', iconColor: '#0A84FF' },
   },
 };
 

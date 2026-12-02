@@ -14,7 +14,7 @@ on:
         required: false
   push:
     branches: [master]
-    paths: ['.github/workflows/phone-apps.yml'] # and once whenever this file changes
+    paths: ['.github/workflows/phone-apps.yml', 'apps/web/**', 'packages/core/**'] # fresh apps after every app change
 
 env:
   API_URL: ${{ inputs.api_url || vars.DORAK_API_URL || 'https://dorak-clinic.up.railway.app' }}
