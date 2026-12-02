@@ -210,17 +210,18 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
         {DAYS.map((d, weekday) => {
           const s = sessions.find((x) => x.weekday === weekday);
           return (
-            <div key={d} className="row" style={{ gap: 8 }}>
-              <label className="row" style={{ width: 80, gap: 6 }}>
+            // the two times share the width that's left, so a row fits a phone
+            <div key={d} style={{ display: 'grid', gridTemplateColumns: '58px minmax(0, 1fr) auto minmax(0, 1fr)', alignItems: 'center', gap: 6 }}>
+              <label className="row" style={{ gap: 6 }}>
                 <input type="checkbox" checked={Boolean(s)} onChange={() => toggleDay(weekday)} /> {d}
               </label>
               {s ? (
                 <>
-                  <input className="input num" type="time" style={{ width: 130, minHeight: 38 }} value={s.start} onChange={(e) => setTime(weekday, 'start', e.target.value)} />
+                  <input className="input num adm-time" type="time" value={s.start} onChange={(e) => setTime(weekday, 'start', e.target.value)} />
                   <span className="muted">to</span>
-                  <input className="input num" type="time" style={{ width: 130, minHeight: 38 }} value={s.end} onChange={(e) => setTime(weekday, 'end', e.target.value)} />
+                  <input className="input num adm-time" type="time" value={s.end} onChange={(e) => setTime(weekday, 'end', e.target.value)} />
                 </>
-              ) : <span className="faint">Closed</span>}
+              ) : <span className="faint" style={{ gridColumn: 'span 3' }}>Closed</span>}
             </div>
           );
         })}

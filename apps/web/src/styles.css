@@ -2866,3 +2866,7 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 /* while a pop-up is open (sheet, action sheet, printed ticket) the screen sits above the tab bar */
 .pt-app > .screen-scroll:has(.pm-scrim, .q-scrim, .mo-overlay) { position: relative; z-index: 6; }
 .st-btn { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+
+/* admin opening hours: two time boxes share a phone's width */
+.adm-time { width: 100%; min-width: 0; min-height: 38px; padding: 0 6px; font-size: 14px; }
+.adm-time::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 14px; }
