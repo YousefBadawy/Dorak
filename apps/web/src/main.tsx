@@ -19,6 +19,13 @@ import { Studio } from './surfaces/Studio';
 import { WhatsAppSim } from './surfaces/WhatsApp';
 import { Workspace } from './surfaces/Workspace';
 import { LaunchSplash } from './ui/Welcome';
+import { plip, tap } from './lib/feel';
+
+// a light tap under the finger on the main buttons (book, call next, save, on my way)
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element | null)?.closest?.('button.btn-lg, button.md-save, button.q-btn-black, button.dk-tab-plus, button.mo-skip');
+  if (b && !(b as HTMLButtonElement).disabled) tap();
+});
 
 const useHash = () => {
   const [hash, setHash] = useState(location.hash);
@@ -103,6 +110,7 @@ const DemoMe = ({ children }: { children: ReactNode }) => {
     update: (patch) => backend.send({ type: 'updateProfile', patientId: DEMO_PATIENT, patch }),
     // the offline demo keeps medicines on the demo patient, the same shape the server returns
     medicine: (op) => {
+      if (op.type === 'dose' && op.status === 'taken') plip();
       const list = s?.patients[DEMO_PATIENT]?.reminders ?? [];
       const next = op.type === 'add' ? [...list, { id: `md${Date.now()}`, taken: [], skipped: [], ...op.med }]
         : op.type === 'remove' ? list.filter((r) => r.id !== op.id)

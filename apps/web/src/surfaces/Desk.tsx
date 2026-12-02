@@ -6,6 +6,7 @@ import {
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, minutesAgo, Toast, type IconName } from '../lib/ui';
+import { NowServingBoard } from '../ui/DorakMoments';
 
 /**
  * The secretary's desk: run a busy evening without mistakes.
@@ -18,7 +19,7 @@ type Send = ReturnType<typeof useCommand>['send'];
 
 const TEXT = {
   en: {
-    desk: 'Secretary desk', rules: 'Rules', onMyWay: 'On my way to the doctor', ago: '{t} ago',
+    desk: 'Secretary desk', screen: 'Waiting-room screen', rules: 'Rules', onMyWay: 'On my way to the doctor', ago: '{t} ago',
     docIn: 'Doctor in clinic', docLate: 'Doctor {n} min late', docOut: 'Doctor not arrived', docDone: 'Clinic finished',
     inbox: 'Inbox', new: '{n} new', all: 'All', whatsapp: 'WhatsApp', app: 'App', ai: 'AI handled', youPrefix: 'You: ', aiPrefix: 'AI: ',
     inboxEmpty: 'No messages yet. WhatsApp and app chats land here.',
@@ -47,7 +48,7 @@ const TEXT = {
     src_app: 'App', src_whatsapp: 'WhatsApp', src_walkin: 'Walk-in', src_desk: 'Desk',
   },
   ar: {
-    desk: 'مكتب السكرتارية', rules: 'القواعد', onMyWay: 'رايحة للدكتور', ago: 'من {t}',
+    desk: 'مكتب السكرتارية', screen: 'شاشة الانتظار', rules: 'القواعد', onMyWay: 'رايحة للدكتور', ago: 'من {t}',
     docIn: 'الدكتور موجود', docLate: 'الدكتور متأخر {n} دقيقة', docOut: 'الدكتور لسه موصلش', docDone: 'العيادة خلصت',
     inbox: 'الرسائل', new: '{n} جديد', all: 'الكل', whatsapp: 'واتساب', app: 'التطبيق', ai: 'رد آلي', youPrefix: 'إنتي: ', aiPrefix: 'آلي: ',
     inboxEmpty: 'مفيش رسايل لسه. رسايل الواتساب والتطبيق بتوصل هنا.',
@@ -94,6 +95,7 @@ const useMedia = (q: string) =>
 export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean; /** Switch / sign-out buttons from the workspace. */ account?: ReactNode }) => {
   const i = useT();
   const tx = txFor(i);
+  const [screen, setScreen] = useState(false);
   const s = useClinic();
   const now = useNow(5_000);
   const net = useConnection();
@@ -143,9 +145,17 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
         <DoctorPill s={s} tx={tx} />
         <time className="num display" style={{ fontWeight: 800, fontSize: 18 }}>{i.clock(now, tz)}</time>
         <LangSwitch />
+        <button className="btn btn-ghost btn-sm" onClick={() => setScreen(true)} aria-label={tx('screen')}><Icon name="bell" size={16} /><span className="hide-narrow">{tx('screen')}</span></button>
         <button className="btn btn-ghost btn-sm" onClick={() => setSettingsOpen(true)} aria-label={tx('rules')}><Icon name="settings" size={16} /><span className="hide-narrow">{tx('rules')}</span></button>
         {account}
       </header>
+      {screen && (
+        // for a TV or tablet in the hall: the number with the doctor, chiming on every call
+        <div className="mo-display" role="dialog" aria-modal="true" aria-label={tx('screen')} lang={i.lang}>
+          <button className="mo-display-close" onClick={() => setScreen(false)}>{tx('close')}</button>
+          <NowServingBoard serving={s.nowId ? s.entries[s.nowId]?.token ?? null : null} room={s.settings.room} />
+        </div>
+      )}
       {net !== 'live' && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
 
       {doctorCall && (

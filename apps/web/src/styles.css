@@ -2745,3 +2745,47 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .wl-top { flex-direction: column; align-items: center; gap: 14px; }
 .wl-top > .wl-mark { position: static; transform: none; }
 .wl-top > .wl-langs { align-self: flex-end; }
+
+/* ---------------------------------------------------------------- moments: queue ticket and now-serving board (ui/DorakMoments.tsx) */
+.mo-tk { position: relative; margin: 0 auto; width: 264px; user-select: none; -webkit-user-select: none; }
+.mo-tk-machine { position: relative; z-index: 10; display: flex; height: 64px; align-items: center; justify-content: space-between; border-radius: 20px 20px 0 0; background: #1C1C1E; padding: 0 16px; color: #fff; }
+.mo-tk-label { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; color: rgba(255, 255, 255, 0.55); }
+.mo-led { position: relative; height: 10px; width: 10px; }
+.mo-led > span { position: absolute; inset: 0; border-radius: 999px; }
+.mo-tk-slot { position: relative; z-index: 10; height: 12px; border-radius: 0 0 6px 6px; background: #1C1C1E; padding: 0 20px; }
+.mo-tk-slot > div { margin: 0 auto; height: 4px; width: 100%; transform: translateY(4px); border-radius: 999px; background: #000; }
+.mo-tk-paper { position: relative; margin-top: -4px; height: 338px; overflow: hidden; padding: 0 22px; }
+.mo-tk-stub { position: relative; z-index: 10; height: 16px; background: #FBF8F2; }
+.mo-tk-ticket { position: relative; background: #FBF8F2; padding: 8px 20px 20px; color: #1C1C1E; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12); touch-action: none; }
+.mo-tk-ticket.ready { cursor: grab; }
+.mo-tk-ticket.ready:active { cursor: grabbing; }
+.mo-tk-perf { position: absolute; left: 0; right: 0; top: 0; border-top: 2px dashed #C9C2B4; }
+.mo-tk-head { display: flex; align-items: center; justify-content: space-between; padding-top: 8px; font-size: 12px; font-weight: 600; }
+.mo-muted { color: #8A8478; }
+.mo-tk-k { margin-top: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: #8A8478; }
+.mo-tk-num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 88px; font-weight: 700; line-height: 1; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.mo-tk-doc { margin-top: 12px; border-top: 1px dashed #D8D1C3; padding-top: 12px; font-size: 14px; }
+.mo-tk-bar { margin-top: 16px; display: flex; height: 32px; align-items: stretch; gap: 2px; }
+.mo-tk-bar > span { background: #1C1C1E; }
+.mo-tk-pull { margin-top: 12px; text-align: center; font-size: 12px; font-weight: 600; color: #8A8478; }
+.mo-half { position: absolute; left: 0; right: 0; overflow: hidden; background: #1C1C1E; }
+.mo-half > div { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 52px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.mo-fill { position: absolute; inset: 0; }
+.mo-flap-line { position: absolute; left: 0; right: 0; height: 2px; background: rgba(0, 0, 0, 0.7); }
+.mo-board { border-radius: 22px; padding: 20px; color: #fff; }
+.mo-board-top, .mo-board-k { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.65); text-transform: uppercase; }
+.mo-board-top { display: flex; align-items: center; justify-content: space-between; }
+.mo-row8 { display: flex; align-items: center; gap: 8px; }
+.mo-board-mid { margin-top: 16px; display: flex; align-items: flex-end; justify-content: space-between; }
+.mo-flaps { display: flex; gap: 6px; }
+.mo-board-you { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.mo-board-line { margin-top: 16px; font-size: 17px; font-weight: 600; }
+[lang='ar'] .mo-board-top, [lang='ar'] .mo-board-k, [lang='ar'] .mo-tk-k, [lang='ar'] .mo-tk-label { letter-spacing: 0; }
+/* after booking: the ticket machine over the app; "See my turn" for anyone who can't pull */
+.mo-overlay { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: calc(var(--sat) + 16px) 16px calc(var(--sab) + 16px); background: rgba(242, 242, 247, 0.96); }
+.mo-skip { min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: #000; color: #fff; font: 600 16px/1 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; cursor: pointer; }
+/* the waiting-room screen (a TV or tablet in the hall), opened from the desk */
+.mo-display { position: fixed; inset: 0; z-index: 160; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #1C1C1E; padding: 24px; }
+.mo-display .mo-board { width: min(520px, 100%); transform-origin: center; }
+@media (min-width: 900px) and (min-height: 600px) { .mo-display .mo-board { transform: scale(1.6); margin: 120px 0; } }
+.mo-display-close { position: absolute; top: calc(var(--sat) + 16px); inset-inline-end: 16px; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.14); color: #fff; font: 600 14px/1 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif; cursor: pointer; }

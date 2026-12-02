@@ -5,14 +5,17 @@ import {
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useMe, useNow, errorText, type MeApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
-import { Globe } from 'lucide-react';
+import { Globe, Volume2 } from 'lucide-react';
 import { VisitHistory } from '../ui/VisitHistory';
 import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } from '../lib/ui';
 import { HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
-import { Lanterns, Skyline, TicketSheet, VideoArt } from '../ui/DorakArt';
+import { Lanterns, Skyline, VideoArt } from '../ui/DorakArt';
+import { QueueTicket } from '../ui/DorakMoments';
+import { Toggle } from '../ui/Toggle';
+import { feel, setFeel } from '../lib/feel';
 import { SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
 import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
@@ -99,12 +102,15 @@ export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, 
   }[tab];
   const tz = s.settings.timeZone;
   const booked = ticket && (ticket.entryId ? s.entries[ticket.entryId] : undefined);
-  const ticketSheet = (
-    <TicketSheet open={!!ticket} onClose={() => { setTicket(null); setTab('home'); }} onSee={() => { setTicket(null); setTab('visit'); }}
-      doctor={`${s.doctor.name} · ${s.doctor.specialty}`}
-      when={ticket ? `${new Date(ticket.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'long', day: 'numeric', month: 'short', timeZone: tz })} · ${i.range(ticket, tz)}` : ''}
-      place={[s.clinic.area, ticket?.mode === 'video' ? i.t('art.video') : s.settings.room, ticket?.mode === 'video' ? '' : s.settings.floor ?? ''].filter(Boolean).join(' · ')}
-      number={booked?.token ?? '–'} fee={`${s.doctor.fee} ${i.t('common.egp')}`} />
+  const toTurn = () => { setTicket(null); setTab('visit'); };
+  const ticketSheet = ticket && (
+    <div className="mo-overlay" role="dialog" aria-modal="true" aria-label={i.t('mo.ticket')}>
+      {/* the number arrives with the live evening, a moment after the booking */}
+      <QueueTicket number={booked?.token ?? 0} doctor={s.doctor.name} spec={s.doctor.specialty} onTorn={toTurn}
+        when={`${new Date(ticket.start).toLocaleDateString(i.lang === 'ar' ? 'ar-EG-u-nu-latn' : i.lang, { weekday: 'short', timeZone: tz })} · ${i.range(ticket, tz)}`}
+        room={ticket.mode === 'video' ? i.t('art.video') : s.settings.room} />
+      <button className="mo-skip" onClick={toTurn}>{i.t('mo.seeTurn')}</button>
+    </div>
   );
   const here = specialtyOf(s.doctor.specialty);
   const assistantSheet = (
@@ -1087,6 +1093,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
 /** Settings: the only place to change the app's language (Arabic flips everything to right-to-left). */
 const SettingsSection = () => {
   const i = useT();
+  const [sounds, setSounds] = useState(feel.on);
   return (
     <section className="st" aria-labelledby="st-title">
       <h2 id="st-title" className="vh-title">{i.t('st.title')}</h2>
@@ -1099,6 +1106,11 @@ const SettingsSection = () => {
               <button key={l} lang={l} aria-pressed={i.lang === l} className={i.lang === l ? 'on' : ''} onClick={() => i.setLang(l)}>{l === 'ar' ? 'ع' : l.toUpperCase()}</button>
             ))}
           </div>
+        </div>
+        <div className="st-row">
+          <span className="st-ico"><Volume2 size={16} /></span>
+          <span className="st-label">{i.t('st.sounds')}</span>
+          <Toggle on={sounds} label={i.t('st.sounds')} onChange={(on) => { setFeel(on); setSounds(on); }} />
         </div>
       </div>
     </section>

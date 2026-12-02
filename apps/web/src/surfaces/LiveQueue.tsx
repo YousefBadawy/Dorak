@@ -4,6 +4,7 @@ import { CalendarPlus, Clock, Lock, MapPin, Navigation, Pill, SkipForward, Star 
 import { dayKey, journeyPhase, waitFor, type ClinicState, type Entry, type EntryStatus, type Phase } from '@dorak/core';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
+import { NowServingBoard } from '../ui/DorakMoments';
 import { useBackend, useMe, type useCommand } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import { Logo } from '../lib/ui';
@@ -262,7 +263,10 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
           </AnimatePresence>
 
           <TripProgress steps={steps} step={step} color={color} />
-          {art && (
+          {entry.status === 'checked_in' || inside ? (
+            // at the clinic: the hall's board, live; it chimes on every call and turns blue on yours
+            <NowServingBoard serving={serving} you={entry.token} room={room} ahead={inside ? 0 : ahead} />
+          ) : art && (
             <TurnArt stage={art} line={[...tokens, entry.token]} serving={serving} you={entry.token} room={room}
               title={i.t(`ta.${art}`)} sub={art === 'doctor' ? i.t('ta.doctorSub', { room }) : i.t(`ta.${art}Sub`)}
               servingLabel={i.t('ta.serving')} youLabel={i.t('ta.you')} />

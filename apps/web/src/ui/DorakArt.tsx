@@ -137,34 +137,6 @@ export const SpecialtyRow = ({ items, value, onChange, label }: { items: { id: s
   </div>
 );
 
-// ---------------------------------------------------------------- the booking ticket
-
-export const TicketSheet = ({ open, onClose, onSee, doctor, when, place, number, fee }: {
-  open: boolean; onClose: () => void; onSee: () => void; doctor: string; when: string; place: string; number: number | string; fee: string;
-}) => {
-  const i = useT();
-  const reduce = useReducedMotion();
-  return (
-    <Sheet open={open} onClose={onClose} title={i.t('art.booked')} closeLabel={i.t('md.close')}>
-      <motion.div className="art-ticket" initial={reduce ? false : { y: 40, opacity: 0, rotate: -2 }} animate={{ y: 0, opacity: 1, rotate: 0 }} transition={{ ...SHEET, delay: 0.15 }}>
-        <div className="art-ticket-top">
-          <small dir="auto">{doctor}</small>
-          <b dir="auto">{when}</b>
-          <small dir="auto">{place}</small>
-        </div>
-        <div className="art-ticket-cut" aria-hidden="true"><span /><i /><span /></div>
-        <div className="art-ticket-bottom">
-          <div><small>{i.t('art.number')}</small><b className="art-tnum" dir="ltr">#{number}</b></div>
-          <div className="art-end"><small>{i.t('art.fee')}</small><span className="art-tnum">{fee}</span></div>
-        </div>
-        <motion.div className="art-stamp" initial={reduce ? false : { scale: 2.2, opacity: 0, rotate: -30 }} animate={{ scale: 1, opacity: 1, rotate: -12 }} transition={{ type: 'spring', stiffness: 420, damping: 18, delay: reduce ? 0 : 0.7 }}>{i.t('art.stamp')}</motion.div>
-      </motion.div>
-      <p className="art-ticket-note">{i.t('art.ticketNote')}</p>
-      <motion.button whileTap={{ scale: 0.97 }} transition={SPRING} className="md-save" onClick={onSee}>{i.t('art.seeTurn')}</motion.button>
-    </Sheet>
-  );
-};
-
 // ---------------------------------------------------------------- Medicines: a string of fanous lanterns
 
 const Lantern = ({ x, on, i }: { x: number; on: boolean; i: number }) => {

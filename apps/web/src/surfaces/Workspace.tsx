@@ -5,6 +5,7 @@ import { api, ApiError, type Me, type PublicClinic } from '../lib/api';
 import { remoteBackend } from '../lib/backend';
 import { BackendContext, MeContext, errorText, useClinic, type MeApi } from '../lib/hooks';
 import { registerPush } from '../lib/push';
+import { plip } from '../lib/feel';
 import { LEGAL_VERSION, useSession } from '../lib/session';
 import { useT } from '../lib/i18n';
 import { Icon, Logo } from '../lib/ui';
@@ -288,6 +289,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
       }
     },
     medicine: async (op) => {
+      if (op.type === 'dose' && op.status === 'taken') plip();
       try {
         const r = await api.medicine(op);
         setMe({ ...me, profile: r.profile });
