@@ -114,6 +114,9 @@ describe('production configuration', () => {
     expect(ok.sms.provider).toBe('twilio');
     expect(() => loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40), OTP_PEPPER: 'y'.repeat(40), DATABASE_URL: 'postgres://x', CORS_ORIGINS: 'https://a', WA_TOKEN: 't' }))
       .toThrow(/WA_APP_SECRET/);
+    // on Render or Railway the server's own address is allowed without CORS_ORIGINS
+    const railway = loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40), OTP_PEPPER: 'y'.repeat(40), DATABASE_URL: 'postgres://u:p@db/dorak', RAILWAY_PUBLIC_DOMAIN: 'dorak-clinic.up.railway.app' });
+    expect(railway.corsOrigins).toEqual(['https://dorak-clinic.up.railway.app']);
   });
 
   it('never returns the login code in production', async () => {

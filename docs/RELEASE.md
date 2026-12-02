@@ -59,6 +59,15 @@ To use the real app from your phone without a computer left running, before you 
    download `Dorak-android-apk` (install on Android) and `Dorak-iphone-ipa` (install with Sideloadly) from the finished run.
    For store builds put the address in `apps/web/.env.native` as `VITE_API_URL` and build as in steps 5 and 6.
 
+**No card? Railway instead.** Railway's 30-day trial needs no card (then about $5 a month on Hobby):
+1. railway.com → sign in with GitHub → **New Project → Deploy from GitHub repo** → the repo. It builds the Dockerfile
+   (see [`railway.json`](../railway.json)).
+2. In the project: **+ Create → Database → PostgreSQL**.
+3. The app's **Variables**: `NODE_ENV=production`, `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `JWT_SECRET` and `OTP_PEPPER`
+   (two different random values, see ACCOUNTS.md), `ADMIN_PHONES`, `REVIEW_PHONE`, `REVIEW_CODE` as above.
+4. **Settings → Networking → Generate Domain**, and name it `dorak-clinic` (the phone apps are built for
+   `https://dorak-clinic.up.railway.app`; any other name: run the "Phone apps (cloud)" workflow with that address).
+
 Limits of the free plan, so use it for testing only:
 - The server sleeps after 15 minutes without visitors. The next visit takes about a minute, and timed messages
   ("will you make it?", medicine alerts) do not go out while it sleeps.

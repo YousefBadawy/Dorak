@@ -76,8 +76,8 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     accessTtlSec: num(env.ACCESS_TTL_SEC, 15 * 60),
     refreshTtlDays: num(env.REFRESH_TTL_DAYS, 60),
     adminPhones: new Set(list(env.ADMIN_PHONES).map((p) => normalizePhone(p)).filter((p): p is string => Boolean(p))),
-    // RENDER_EXTERNAL_URL: on Render the server's own https address, so the web app it serves may call it
-    corsOrigins: [...list(env.CORS_ORIGINS), ...list(env.RENDER_EXTERNAL_URL)],
+    // the server's own https address on Render / Railway, so the web app it serves may call it
+    corsOrigins: [...list(env.CORS_ORIGINS), ...list(env.RENDER_EXTERNAL_URL), ...(env.RAILWAY_PUBLIC_DOMAIN ? [`https://${env.RAILWAY_PUBLIC_DOMAIN}`] : [])],
     cspConnect: list(env.CSP_CONNECT_SRC),
     tickMs: num(env.TICK_MS, 20_000),
     bookingDaysAhead: num(env.BOOKING_DAYS_AHEAD, 14),

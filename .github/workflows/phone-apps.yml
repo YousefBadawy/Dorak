@@ -2,7 +2,7 @@
 #   Dorak-android-apk  →  Dorak.apk, install it on an Android phone (allow "install unknown apps")
 #   Dorak-iphone-ipa   →  Dorak.ipa, install it on an iPhone with Sideloadly and your Apple ID (re-install every 7 days)
 # Run it from Actions → "Phone apps (cloud)" → Run workflow, and paste the server address (https://….onrender.com).
-# Left empty it uses the DORAK_API_URL repository variable, else the Render server in render.yaml (dorak-clinic).
+# Left empty it uses the DORAK_API_URL repository variable, else the Railway server https://dorak-clinic.up.railway.app.
 # These are test builds for your own phones. Store builds are signed release builds: see docs/RELEASE.md, steps 5 and 6.
 name: Phone apps (cloud)
 
@@ -10,14 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'Your server address (empty: https://dorak-clinic.onrender.com, the Render server in render.yaml)'
+        description: 'Your server address (empty: https://dorak-clinic.up.railway.app)'
         required: false
   push:
     branches: [master]
     paths: ['.github/workflows/phone-apps.yml'] # and once whenever this file changes
 
 env:
-  API_URL: ${{ inputs.api_url || vars.DORAK_API_URL || 'https://dorak-clinic.onrender.com' }}
+  API_URL: ${{ inputs.api_url || vars.DORAK_API_URL || 'https://dorak-clinic.up.railway.app' }}
 
 jobs:
   android:
