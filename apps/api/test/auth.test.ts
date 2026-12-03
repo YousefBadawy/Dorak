@@ -79,6 +79,10 @@ describe('store review account', () => {
       expect((await r.call('POST', '/api/auth/otp/verify', { phone: '+201000000099', code: '424242' })).status).toBe(200);
       await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' });
       expect((await r.call('POST', '/api/auth/otp/verify', { phone: '+201000000098', code: '424242' })).status).toBe(400);
+      // it sends nothing, so the per-number limit (3 in 10 minutes) doesn't lock reviewers out; other numbers keep it
+      for (let n = 0; n < 4; n++) expect((await r.call('POST', '/api/auth/otp/request', { phone: '+201000000099' })).status).toBe(200);
+      for (let n = 0; n < 2; n++) await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' });
+      expect((await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' })).body.error).toBe('too_many_codes');
     } finally {
       await r.close();
     }

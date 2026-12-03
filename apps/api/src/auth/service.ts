@@ -73,11 +73,12 @@ export const authService = (deps: { db: Db; config: Config; whatsapp: WhatsApp; 
     requestCode: async (phone: string, ip?: string) => {
       const now = Date.now();
       const { otp } = config;
-      if ((await repos.auth.countOtpSince({ phone }, new Date(now - 10 * 60_000))) >= otp.perPhone10m) throw new AuthError('too_many_codes', 429);
-      if ((await repos.auth.countOtpSince({ phone }, new Date(now - 86_400_000))) >= otp.perPhoneDay) throw new AuthError('too_many_codes', 429);
-      if (ip && (await repos.auth.countOtpSince({ ip }, new Date(now - 3_600_000))) >= otp.perIpHour) throw new AuthError('too_many_codes', 429);
-      // The store review account gets its fixed code and no message (reviewers can't receive SMS).
+      // The store review account gets its fixed code and no message (reviewers can't receive SMS). It sends nothing,
+      // so only the per-network limit applies to it: reviewers and testers sign in to it many times a day.
       const review = config.review?.phone === phone ? config.review : undefined;
+      if (!review && (await repos.auth.countOtpSince({ phone }, new Date(now - 10 * 60_000))) >= otp.perPhone10m) throw new AuthError('too_many_codes', 429);
+      if (!review && (await repos.auth.countOtpSince({ phone }, new Date(now - 86_400_000))) >= otp.perPhoneDay) throw new AuthError('too_many_codes', 429);
+      if (ip && (await repos.auth.countOtpSince({ ip }, new Date(now - 3_600_000))) >= otp.perIpHour) throw new AuthError('too_many_codes', 429);
       const code = review ? review.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
       const channel = review ? 'review' : await deliver(phone, code);
       await repos.auth.createOtp({ phone, codeHash: codeHash(phone, code), expiresAt: new Date(now + otp.ttlSec * 1000), channel, ip });
