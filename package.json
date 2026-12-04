@@ -2,7 +2,7 @@
   "name": "dorak",
   "private": true,
   "version": "0.1.0",
-  "description": "Dorak \u2014 live clinic queue for Egypt: patient app, WhatsApp assistant, secretary desk, doctor app.",
+  "description": "Dorak — live clinic queue for Egypt: patient app, WhatsApp assistant, secretary desk, doctor app.",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -23,5 +23,12 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true
   }
 }
