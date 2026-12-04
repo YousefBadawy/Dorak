@@ -95,6 +95,17 @@ describe('WhatsApp webhook', () => {
     expect(t.whatsappSent.length).toBe(before);
   });
 
+  it('skips a message with no phone number (a WhatsApp username) instead of booking "+undefined"', async () => {
+    const before = t.whatsappSent.length;
+    const hidden = message('201004444444', text('book'));
+    const msg = hidden.entry[0]!.changes[0]!.value.messages[0] as Record<string, unknown>;
+    delete msg.from;
+    expect((await post(hidden)).statusCode).toBe(200);
+    await settle();
+    expect(t.whatsappSent.length).toBe(before);
+    expect(t.whatsappSent.some((n) => n.phone.includes('undefined'))).toBe(false);
+  });
+
   it('"I\'m here" on WhatsApp waits for the secretary', async () => {
     await post(message('201001111111', text('وصلت')));
     await settle();

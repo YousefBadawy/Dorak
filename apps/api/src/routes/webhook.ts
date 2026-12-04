@@ -25,7 +25,7 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     }
     // Text-only channels send numbered menus; "1" picks the first option of the last one.
     const buttonId = m.buttonId ?? ctx.whatsapp.buttonFor?.(m.phone, m.text);
-    const intent = buttonId ? undefined : await understand(m.text);
+    const intent = buttonId ? undefined : await understand(m.text, await ctx.rulebook.text('whatsapp'));
     const day = evenings.currentDay(clinic, ctx.now());
     await evenings.dispatch(
       clinic.clinic.id, day,
@@ -50,7 +50,8 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     } else if (!verifySignature(req.rawBody, req.headers['x-hub-signature-256'] as string | undefined, secret)) {
       throw new HttpError('bad_signature', 401);
     }
-    for (const m of parseWebhook(req.body)) await handle(m, req.log);
+    const messages = parseWebhook(req.body, () => req.log.warn('[webhook] a message without a phone number (WhatsApp username) was skipped'));
+    for (const m of messages) await handle(m, req.log);
     return { ok: true };
   });
 

@@ -100,7 +100,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
       templateLang: env.WA_TEMPLATE_LANG ?? 'en',
       authTemplate: str(env.WA_AUTH_TEMPLATE),
       authTemplateLang: env.WA_AUTH_TEMPLATE_LANG ?? 'en',
-      graphVersion: env.WA_GRAPH_VERSION ?? 'v21.0',
+      graphVersion: env.WA_GRAPH_VERSION ?? 'v23.0',
     },
     sms: {
       provider: env.SMS_PROVIDER === 'twilio' ? 'twilio' : env.SMS_PROVIDER === 'console' || !isProd ? 'console' : 'none',

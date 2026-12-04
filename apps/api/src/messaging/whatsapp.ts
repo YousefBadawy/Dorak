@@ -39,7 +39,7 @@ export const cloudWhatsApp = (env: {
   authTemplate?: string; authTemplateLang?: string; graphVersion?: string;
 }): WhatsApp => {
   const post = async (from: string, body: unknown) => {
-    const res = await fetch(`https://graph.facebook.com/${env.graphVersion ?? 'v21.0'}/${from}/messages`, {
+    const res = await fetch(`https://graph.facebook.com/${env.graphVersion ?? 'v23.0'}/${from}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -123,8 +123,12 @@ export const verifySignature = (raw: Buffer | undefined, header: string | undefi
 
 export type InboundMessage = { id: string; phoneNumberId: string; phone: string; name?: string; text: string; buttonId?: string };
 
-/** Pull the patient messages out of a Cloud API webhook payload. */
-export const parseWebhook = (body: any): InboundMessage[] => {
+/**
+ * Pull the patient messages out of a Cloud API webhook payload. A message without a phone number (someone who
+ * hides theirs behind a WhatsApp username; Meta then sends a business-scoped user ID instead) is skipped and
+ * counted in `onHidden`: bookings, reminders and sign-in all go by phone number.
+ */
+export const parseWebhook = (body: any, onHidden?: () => void): InboundMessage[] => {
   const out: InboundMessage[] = [];
   for (const entry of body?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
@@ -132,6 +136,10 @@ export const parseWebhook = (body: any): InboundMessage[] => {
       const phoneNumberId = String(value?.metadata?.phone_number_id ?? '');
       const names = new Map<string, string>((value?.contacts ?? []).map((c: any) => [c.wa_id, c.profile?.name]));
       for (const m of value?.messages ?? []) {
+        if (!/^\d{6,15}$/.test(String(m?.from ?? ''))) {
+          onHidden?.();
+          continue;
+        }
         const base = { id: String(m.id ?? ''), phoneNumberId, phone: `+${m.from}`, name: names.get(m.from) };
         if (m.type === 'text') out.push({ ...base, text: m.text?.body ?? '' });
         else if (m.type === 'interactive') {
