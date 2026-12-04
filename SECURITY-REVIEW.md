@@ -9,12 +9,18 @@
 ## Summary
 
 - The source-level defensive review found no confirmed application-code vulnerability in the reviewed paths.
-- `npm audit` reported 13 vulnerable dependency records: 3 critical, 7 high, and 3 moderate. `npm audit --omit=dev` still reports 5 high advisories in the production dependency tree, including the Socket.IO/Engine.IO/WebSocket stack. These dependencies should be upgraded and retested before exposing a production deployment.
+- The initial dependency audit reported 13 vulnerable dependency records: 3 critical, 7 high, and 3 moderate. These findings are historical; see the resolution update below.
 - The checks below passed, but they do not prove the app is vulnerability-free or production-ready.
+
+## Resolution update (2026-12-04)
+
+Commits `f4c4265` and `da1ceaa` upgraded the affected live-socket and development-tool dependencies. A subsequent full `npm audit --json` completed with **0 vulnerabilities** across the dependency tree. The 13 entries below describe the initial audit state at `53ccabe`; they are not open findings for the checkout containing those remediation commits.
+
+The remediation commits report that typecheck, all 139 tests, and both production and demo builds pass. A separate `npm audit --omit=dev` rerun during this update could not reach the npm advisory endpoint; the successful full audit includes production dependencies. The Capacitor `tar` override still needs validation with `npm run mobile:sync` or the phone-app CI build.
 
 ## Dependency advisories
 
-Versions and severities are from the lockfile and npm advisory database at review time. Development/build/test tooling findings affect developer or CI environments; production dependency findings affect packages included in the runtime dependency tree. An advisory does not by itself prove a remotely exploitable path in this application.
+Historical locked versions and severities from the original audit. Development/build/test tooling findings affected developer or CI environments; production dependency findings affected packages included in the runtime dependency tree. An advisory does not by itself prove a remotely exploitable path in this application.
 
 | Severity | Package (locked version) | Lockfile entry | Audit concern |
 |---|---|---|---|
@@ -32,8 +38,6 @@ Versions and severities are from the lockfile and npm advisory database at revie
 | Moderate | `esbuild` 0.21.5 | `node_modules/vite/node_modules/esbuild` | Development-server cross-origin request/file-read advisory; development tooling. |
 | Moderate | `vite-node` 2.1.9 | `node_modules/vite-node` | Test-runner dependency advisory; development tooling. |
 
-The npm audit output identified upgrades, including major-version upgrades for some direct development dependencies. No dependency changes were made as part of this review. Select and test upgrades deliberately rather than applying a blanket force-upgrade.
-
 ## Verification performed
 
 - `npm run typecheck` — passed.
@@ -48,7 +52,6 @@ The npm audit output identified upgrades, including major-version upgrades for s
 
 ## Launch blockers and limits
 
-- Resolve the production-tree WebSocket dependency advisories, then rerun the audit and all checks.
 - Establish capacity only with a staging setup representative of production PostgreSQL, hosting CPU/memory, traffic mix, clinic count, and concurrent WebSocket users. No maximum doctor/user count can be inferred from this local PGlite test.
 - The app currently documents that multiple API instances need a Socket.IO Redis adapter for cross-instance live updates.
 - The release checklist still requires production secrets/providers, approved legal text and store declarations, backups with a tested restore, monitoring/alerts, and real-device Android/iPhone tests.
