@@ -37,7 +37,11 @@ const digits = (phone: string) => phone.replace(/[^\d]/g, '');
 export const cloudWhatsApp = (env: {
   token: string; phoneNumberId?: string; template?: string; templateLang?: string;
   authTemplate?: string; authTemplateLang?: string; graphVersion?: string;
+  /** Only these phones get messages (see config: always set outside production). */
+  allowTo?: Set<string>; log?: (line: string) => void;
 }): WhatsApp => {
+  const allowed = (phone: string) => !env.allowTo || env.allowTo.has(`+${digits(phone)}`);
+  const log = env.log ?? console.log;
   const post = async (from: string, body: unknown) => {
     const res = await fetch(`https://graph.facebook.com/${env.graphVersion ?? 'v23.0'}/${from}/messages`, {
       method: 'POST',
@@ -50,6 +54,10 @@ export const cloudWhatsApp = (env: {
   return {
     name: 'cloud',
     send: async (n, { lastInboundAt, from }) => {
+      if (!allowed(n.phone)) {
+        log(`[whatsapp:cloud] not an allowed test number (OPENWA_ALLOW_TO, ADMIN_PHONES), not sent → ${n.phone}`);
+        return;
+      }
       const sender = from ?? env.phoneNumberId;
       if (!sender) throw new Error('No WhatsApp number for this clinic');
       const to = digits(n.phone);
@@ -93,7 +101,7 @@ export const cloudWhatsApp = (env: {
       }
     },
     sendAuthCode: async (phone, code) => {
-      if (!env.authTemplate || !env.phoneNumberId) return false;
+      if (!env.authTemplate || !env.phoneNumberId || !allowed(phone)) return false; // falls back to SMS or the on-screen code
       // Authentication template with a "copy code" button: the code goes in the body and the button.
       await post(env.phoneNumberId, {
         messaging_product: 'whatsapp', to: digits(phone), type: 'template',

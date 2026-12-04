@@ -26,6 +26,7 @@ const whatsapp =
     ? cloudWhatsApp({
         token: config.wa.token, phoneNumberId: config.wa.phoneNumberId, template: config.wa.template, templateLang: config.wa.templateLang,
         authTemplate: config.wa.authTemplate, authTemplateLang: config.wa.authTemplateLang, graphVersion: config.wa.graphVersion,
+        allowTo: config.wa.allowTo,
       })
     : config.wa.provider === 'openwa' && config.openwa
       ? openwaWhatsApp(config.openwa)

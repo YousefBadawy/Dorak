@@ -38,6 +38,11 @@ export interface Config {
     authTemplate?: string;
     authTemplateLang: string;
     graphVersion: string;
+    /**
+     * Phones that may get messages from Meta's API. Outside production always set (OPENWA_ALLOW_TO plus
+     * ADMIN_PHONES), so a laptop with a real token never messages the demo patients' made-up numbers.
+     */
+    allowTo?: Set<string>;
   };
   /** Trial only (WA_PROVIDER=openwa): a self-hosted OpenWA gateway. */
   openwa?: { url: string; apiKey: string; sessionId: string; webhookSecret?: string; minGapMs: number; allowTo?: Set<string> };
@@ -116,8 +121,17 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
   };
   // WhatsApp provider: WA_PROVIDER wins; otherwise Meta's API when WA_TOKEN is set, else the log-only mock.
   const provider = str(env.WA_PROVIDER) ?? (cfg.wa.token ? 'cloud' : 'mock');
+  // Who may get messages. Outside production always restricted (to OPENWA_ALLOW_TO plus ADMIN_PHONES),
+  // so demo patients and typed test numbers never reach real people. In production it is optional:
+  // set it to keep a trial to its patients.
+  const listed = list(env.OPENWA_ALLOW_TO).map((p) => normalizePhone(p));
+  if (listed.some((p) => !p)) problems.push('OPENWA_ALLOW_TO must be a comma-separated list of phone numbers');
+  const allow = new Set(listed.filter((p): p is string => Boolean(p)));
+  if (!isProd) cfg.adminPhones.forEach((p) => allow.add(p));
+  const allowTo = !isProd || allow.size ? allow : undefined;
   if (provider === 'cloud') {
     cfg.wa.provider = 'cloud';
+    cfg.wa.allowTo = allowTo;
     if (!cfg.wa.token) problems.push('WA_PROVIDER=cloud needs WA_TOKEN');
   } else if (provider === 'openwa') {
     cfg.wa.provider = 'openwa';
@@ -135,14 +149,6 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
         problems.push('WA_PROVIDER=openwa is an unofficial gateway (ban risk); set ALLOW_UNOFFICIAL_WHATSAPP=true to run a trial with it');
       }
     }
-    // Who may get messages. Outside production always restricted (to OPENWA_ALLOW_TO plus ADMIN_PHONES),
-    // so demo patients and typed test numbers never reach real people from the linked account.
-    // In production it is optional: set it to keep a trial to its patients.
-    const listed = list(env.OPENWA_ALLOW_TO).map((p) => normalizePhone(p));
-    if (listed.some((p) => !p)) problems.push('OPENWA_ALLOW_TO must be a comma-separated list of phone numbers');
-    const allow = new Set(listed.filter((p): p is string => Boolean(p)));
-    if (!isProd) cfg.adminPhones.forEach((p) => allow.add(p));
-    const allowTo = !isProd || allow.size ? allow : undefined;
     if (url && apiKey && sessionId) cfg.openwa = { url, apiKey, sessionId, webhookSecret, minGapMs: num(env.OPENWA_MIN_GAP_MS, 1500), allowTo };
   } else if (provider !== 'mock') {
     problems.push('WA_PROVIDER must be cloud, openwa or mock');
