@@ -357,4 +357,17 @@ CREATE TABLE paper_files (
 );
 `,
   },
+  {
+    id: 10,
+    name: 'rulebook',
+    // The rules both assistants follow, edited by admins. One row; no row means the starting rules in rulebook.ts.
+    sql: `
+CREATE TABLE rulebook (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  rules JSONB NOT NULL,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];

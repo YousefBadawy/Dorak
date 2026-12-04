@@ -13,6 +13,7 @@ import type { WhatsApp } from './messaging/whatsapp';
 import type { Notifier } from './messaging/notify';
 import type { AskAssistant } from './assistant';
 import type { SizeVisit } from './ai';
+import type { RulebookStore } from './rulebook';
 
 /** Everything a route module needs. */
 export interface AppCtx {
@@ -28,6 +29,8 @@ export interface AppCtx {
   assistant: AskAssistant;
   /** The AI's guess of how long a visit will take from the patient's note (null: no key or no answer). */
   sizeVisit: SizeVisit;
+  /** The rules both assistants follow, edited by admins. */
+  rulebook: RulebookStore;
   now: () => number;
 }
 

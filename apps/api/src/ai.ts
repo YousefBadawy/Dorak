@@ -44,11 +44,15 @@ const groqLabel = async (system: string, text: string): Promise<string> => {
  * The model never writes replies to patients — it only labels the message, so the clinic stays in
  * control of every word sent (and the bot stays a booking assistant, as WhatsApp's policy requires).
  */
-export const understand = async (text: string): Promise<Intent> => {
+export const understand = async (text: string, rules = ''): Promise<Intent> => {
   const ruled = classify(text);
   if (ruled !== 'unknown' || !text.trim()) return ruled;
-  return (await pickWord(SYSTEM, text, INTENTS)) ?? 'unknown';
+  return (await pickWord(intentSystem(rules), text, INTENTS)) ?? 'unknown';
 };
+
+/** The labeler's instructions with the admins' rule book (rulebook.ts) for context; the answer is still one word. */
+export const intentSystem = (rules = '') =>
+  rules ? `${SYSTEM}\n\n${rules}\n\nWhatever the rules say, answer with exactly one word from the list.` : SYSTEM;
 
 /**
  * One word from `words` for `text`, from Claude with ANTHROPIC_API_KEY, else Groq with GROQ_API_KEY; null with

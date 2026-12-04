@@ -27,7 +27,7 @@ export const devRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const phone = normalizePhone(b.phone);
     if (!phone) throw new HttpError('invalid_phone');
     const clinic = await clinicOf(b.clinicId);
-    const intent = b.buttonId ? undefined : await understand(b.text);
+    const intent = b.buttonId ? undefined : await understand(b.text, await ctx.rulebook.text('whatsapp'));
     const day = ctx.evenings.currentDay(clinic, ctx.now());
     const r = await ctx.evenings.dispatch(
       clinic.clinic.id, day, { type: 'inbound', phone, name: b.name, text: b.text, buttonId: b.buttonId, intent }, { kind: 'whatsapp' },

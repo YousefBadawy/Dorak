@@ -17,6 +17,7 @@ Owner: Joe. He wants the **real product** (real database, real login, store-read
 - `apps/api`: Fastify + Socket.IO on PostgreSQL (`pg` with `DATABASE_URL`, PGlite otherwise).
   - `db/schema.ts` (migrations, append only), `db/repos.ts` (all SQL), `db/client.ts`.
   - `evenings.ts`: the evening service (per clinic-day mutex, optimistic save, patient preload and adoption, projections).
+  - `rulebook.ts`: the admin-edited rule book both AI assistants follow (table `rulebook`, starting rules in code, `/api/admin/rulebook`). It guides the AI; the engine still enforces the rules.
   - `auth/` (OTP, JWT, refresh rotation), `messaging/` (WhatsApp Cloud API, `openwa.ts` = trial-only unofficial gateway with numbered menus, SMS, FCM, notify; `WA_PROVIDER` picks one, see `docs/WHATSAPP-TRIAL.md`), `routes/`, `commands.ts` (zod and role rules).
   - `app.ts` exports `buildApp()`; `server.ts` only wires adapters and listens. Tests are in `apps/api/test` and use `fastify.inject` with PGlite.
 - `apps/web`: React 18 + Vite with Capacitor 8 native shells in `android/` and `ios/` (targetSdk 36). Demo mode (`__DEMO__`, `#whatsapp`, `#preview`, Studio) is a dev tool only and must not appear in store builds.

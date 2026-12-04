@@ -87,6 +87,7 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
           ))}
           {!clinics.length && !creating && <p className="muted">No clinics yet.</p>}
         </div>
+        {isAdmin && <RulebookEditor />}
         {isAdmin && (
           <section className="col" style={{ gap: 10 }}>
             <h2 className="display" style={{ margin: '12px 0 0', fontSize: 20 }}>Reported assistant answers</h2>
@@ -103,6 +104,84 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
         )}
       </main>
     </div>
+  );
+};
+
+// ---------------------------------------------------------------- rule book
+
+interface Rulebook { shared: string[]; health: string[]; whatsapp: string[] }
+interface RulebookDetail { rulebook: Rulebook; isDefault: boolean; updatedAt: string | null }
+type Part = keyof Rulebook;
+const PARTS: { key: Part; title: string; hint: string }[] = [
+  { key: 'shared', title: 'Both assistants', hint: 'Rules the health assistant and the WhatsApp assistant both follow.' },
+  { key: 'health', title: 'Health assistant only', hint: 'The in-app chat. It writes its own replies, so these rules shape what patients read.' },
+  { key: 'whatsapp', title: 'WhatsApp assistant only', hint: 'It only works out what a message means (book, cancel, late…); the replies themselves are fixed by the app.' },
+];
+const toText = (b: Rulebook): Record<Part, string> => ({ shared: b.shared.join('\n'), health: b.health.join('\n'), whatsapp: b.whatsapp.join('\n') });
+const toLines = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean);
+
+/** The rules both AI assistants follow. Saved in the database and used on the next message; no app update needed. */
+const RulebookEditor = () => {
+  const [detail, setDetail] = useState<RulebookDetail | null>(null);
+  const [text, setText] = useState<Record<Part, string>>({ shared: '', health: '', whatsapp: '' });
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const show = (d: RulebookDetail) => {
+    setDetail(d);
+    setText(toText(d.rulebook));
+  };
+  useEffect(() => {
+    api.request<RulebookDetail>('GET', '/api/admin/rulebook').then(show, (err) => setNote(msg(err)));
+  }, []);
+
+  const send = async (method: 'PUT' | 'DELETE', ok: string) => {
+    setBusy(true);
+    setNote('');
+    try {
+      const body = method === 'PUT' ? { rulebook: { shared: toLines(text.shared), health: toLines(text.health), whatsapp: toLines(text.whatsapp) } } : undefined;
+      show(await api.request<RulebookDetail>(method, '/api/admin/rulebook', body));
+      setNote(ok);
+    } catch (err) {
+      setNote(msg(err));
+    } finally {
+      setBusy(false);
+      setConfirmReset(false);
+    }
+  };
+
+  const changed = detail !== null && PARTS.some((p) => toLines(text[p.key]).join('\n') !== detail.rulebook[p.key].join('\n'));
+  return (
+    <section className="col" style={{ gap: 10 }}>
+      <h2 className="display" style={{ margin: '12px 0 0', fontSize: 20 }}>Assistant rule book</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        One rule per line, written to the assistant (“You…”). Saved rules apply to the next message. The app’s own rules
+        (who can check in, the late rule) are still enforced by the queue whatever is written here, and emergency advice always comes first.
+      </p>
+      {detail && (
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+          {detail.isDefault ? 'Using Dorak’s starting rules.' : `Last saved ${new Date(detail.updatedAt ?? '').toLocaleString()}.`}
+        </p>
+      )}
+      {PARTS.map((p) => (
+        <label key={p.key} className="card col" style={{ padding: 14, gap: 6 }}>
+          <strong style={{ fontSize: 15 }}>{p.title}</strong>
+          <span className="muted" style={{ fontSize: 12 }}>{p.hint}</span>
+          <textarea className="textarea" dir="auto" rows={Math.max(3, toLines(text[p.key]).length + 1)} value={text[p.key]}
+            disabled={!detail || busy} onChange={(e) => setText({ ...text, [p.key]: e.target.value })} style={{ fontSize: 14 }} />
+          <span className="muted" style={{ fontSize: 11 }}>{toLines(text[p.key]).length} rules</span>
+        </label>
+      ))}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn-primary btn-sm" disabled={!changed || busy} onClick={() => void send('PUT', 'Rule book saved. The assistants use it from the next message.')}>Save rule book</button>
+        {changed && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => detail && setText(toText(detail.rulebook))}>Undo changes</button>}
+        {detail && !detail.isDefault && (confirmReset
+          ? <button className="btn btn-ghost btn-sm" style={{ color: 'var(--coral-ink)' }} disabled={busy} onClick={() => void send('DELETE', 'Back to Dorak’s starting rules.')}>Yes, replace all rules with the starting ones</button>
+          : <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirmReset(true)}>Reset to starting rules</button>)}
+      </div>
+      {note && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{note}</p>}
+    </section>
   );
 };
 

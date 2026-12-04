@@ -4,6 +4,7 @@ import { defaultSettings, REASONS, type Reason } from '@dorak/core';
 import { normalizePhone } from '../auth/phone';
 import { makeRepos } from '../db/repos';
 import { HttpError, parse, requireAdmin, requireClinicManager, type AppCtx } from '../http';
+import { RULEBOOK_LIMITS } from '../rulebook';
 
 const str = (max: number) => z.string().trim().max(max);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -61,6 +62,11 @@ const timeZoneOk = (tz: string) => {
 };
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
+
+// one rule per line; blank lines are dropped, and the whole book has to stay short enough for a quick WhatsApp label
+const ruleList = z.array(str(RULEBOOK_LIMITS.ruleChars)).max(RULEBOOK_LIMITS.rules).transform((l) => l.filter(Boolean));
+const rulebookBody = z.object({ shared: ruleList, health: ruleList, whatsapp: ruleList }).strict()
+  .refine((b) => [...b.shared, ...b.health, ...b.whatsapp].join('').length <= RULEBOOK_LIMITS.totalChars, 'rulebook_too_long');
 const staffBody = z.object({ phone, name: str(80).default(''), role: z.enum(['owner', 'secretary', 'doctor']) });
 
 /**
@@ -75,6 +81,23 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   app.get('/api/admin/assistant-reports', async (req) => {
     await requireAdmin(ctx, req);
     return { ok: true, reports: await repos.assistantReports.recent() };
+  });
+
+  /** The rule book both assistants follow (see rulebook.ts): read, save, or go back to the starting rules. */
+  app.get('/api/admin/rulebook', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, ...(await ctx.rulebook.detail()) };
+  });
+  app.put('/api/admin/rulebook', async (req) => {
+    const user = await requireAdmin(ctx, req);
+    const { rulebook } = parse(z.object({ rulebook: rulebookBody }).strict(), req.body);
+    await ctx.rulebook.save(rulebook, user.id);
+    return { ok: true, ...(await ctx.rulebook.detail()) };
+  });
+  app.delete('/api/admin/rulebook', async (req) => {
+    await requireAdmin(ctx, req);
+    await ctx.rulebook.reset();
+    return { ok: true, ...(await ctx.rulebook.detail()) };
   });
 
   app.get('/api/admin/clinics', async (req) => {

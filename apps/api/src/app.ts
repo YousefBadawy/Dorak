@@ -22,6 +22,7 @@ import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
 import { modelAssistant, type AskAssistant } from './assistant';
 import { modelSize, type SizeVisit } from './ai';
+import { rulebookStore } from './rulebook';
 import { adminRoutes } from './routes/admin';
 import { assistantRoutes } from './routes/assistant';
 import { authRoutes } from './routes/auth';
@@ -122,8 +123,10 @@ export const buildApp = async (deps: AppDeps) => {
     live.onState(clinicId, day, state);
   };
   const evenings = eveningService({ db, now, onChange, onNotices: notify.deliver, bookingDaysAhead: config.bookingDaysAhead });
+  const repos = makeRepos(db);
   const ctx: AppCtx = {
-    config, db, repos: makeRepos(db), evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? modelAssistant(log), sizeVisit: deps.sizeVisit ?? modelSize,
+    config, db, repos, evenings, now, notify, live, whatsapp: deps.whatsapp, assistant: deps.assistant ?? modelAssistant(log), sizeVisit: deps.sizeVisit ?? modelSize,
+    rulebook: rulebookStore(repos, now),
     auth: authService({ db, config, whatsapp: deps.whatsapp, sms: deps.sms, log }),
   };
 

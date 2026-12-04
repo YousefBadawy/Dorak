@@ -39,7 +39,7 @@ export const assistantRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const before = used.get(user.id);
     const n = before?.day === day ? before.n : 0;
     // past the day's allowance the patient still gets the safety rules, just not the model
-    const answer = n < ctx.config.assistantPerDay ? await ctx.assistant(b.messages, b.lang) : null;
+    const answer = n < ctx.config.assistantPerDay ? await ctx.assistant(b.messages, b.lang, await ctx.rulebook.text('health')) : null;
     if (answer) used.set(user.id, { day, n: n + 1 });
     return {
       ok: true,

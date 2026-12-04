@@ -3,6 +3,7 @@ import type {
   ClinicConfig, ClinicState, Entry, FamilyMember, MedReminder, Paper, Profile, Reason, Session, VisitRecord,
 } from '@dorak/core';
 import type { Db } from './client';
+import type { Rulebook } from '../rulebook';
 
 /**
  * Repositories: every SQL statement the API runs lives here, grouped by table.
@@ -635,6 +636,20 @@ const assistantReports = (db: Db) => ({
     )).map((r) => ({ id: r.id, question: r.question, answer: r.answer, at: iso(r.at) })),
 });
 
+const rulebook = (db: Db) => ({
+  get: async () => {
+    const [r] = await db.query<{ rules: Rulebook; updated_at: Date }>('SELECT rules, updated_at FROM rulebook WHERE id = 1');
+    return r ? { book: r.rules, updatedAt: iso(r.updated_at) } : null;
+  },
+  save: (book: Rulebook, userId: string) =>
+    db.query(
+      `INSERT INTO rulebook (id, rules, updated_by, updated_at) VALUES (1, $1, $2, now())
+       ON CONFLICT (id) DO UPDATE SET rules = EXCLUDED.rules, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [json(book), isUuid(userId) ? userId : null],
+    ),
+  clear: () => db.query('DELETE FROM rulebook'),
+});
+
 const logs = (db: Db) => ({
   command: (l: { clinicId: string; day: string; actor: string; userId?: string; command: unknown; ok: boolean; error?: string }) =>
     db.query('INSERT INTO command_log (clinic_id, day, actor, user_id, command, ok, error) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
@@ -690,6 +705,7 @@ export const makeRepos = (db: Db) => ({
   medicines: medicines(db),
   consents: consents(db),
   assistantReports: assistantReports(db),
+  rulebook: rulebook(db),
   logs: logs(db),
   webhooks: webhooks(db),
 });

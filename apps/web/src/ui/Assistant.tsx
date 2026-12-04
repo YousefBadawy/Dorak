@@ -60,10 +60,13 @@ export const Assistant = ({ open, onClose, api, action }: {
     }
   };
 
-  /** The patient's answer to the fever danger signs: any one of them → go to the emergency room. */
+  /**
+   * The patient's answer to the fever danger signs: any one of them → a hospital today. Calmly, without the
+   * call-123 card: the text itself says when 123 is needed (very hard to wake).
+   */
   const danger = (n: number, yes: boolean) => setTurns((list) => [
     ...list.map((t, k) => (k === n ? { ...t, danger: 'done' as const } : t)),
-    ...(yes ? [{ role: 'assistant' as const, text: i.t('as.dangerER'), urgent: true }] : []),
+    ...(yes ? [{ role: 'assistant' as const, text: i.t('as.dangerER') }] : []),
   ]);
 
   const report = async (n: number) => {
