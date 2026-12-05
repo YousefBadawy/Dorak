@@ -15,6 +15,13 @@ export class AuthError extends Error {
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
+/** Is the store review number an admin or clinic staff account? Then its fixed code works as a standing password. */
+export const reviewPhoneHasPrivileges = async (db: Db, phone: string) => {
+  const repos = makeRepos(db);
+  const user = await repos.users.byPhone(phone);
+  return Boolean(user && (user.isAdmin || (await repos.clinics.rolesOf(user.id)).length > 0));
+};
+
 export interface Session {
   accessToken: string;
   refreshToken: string;
@@ -74,10 +81,12 @@ export const authService = (deps: { db: Db; config: Config; whatsapp: WhatsApp; 
       const now = Date.now();
       const { otp } = config;
       // The store review account gets its fixed code and no message (reviewers can't receive SMS). It sends nothing,
-      // so only the per-network limit applies to it: reviewers and testers sign in to it many times a day.
+      // so only the per-network limit applies to a plain patient review account: reviewers sign in many times a day.
+      // An admin or staff review account keeps the per-number limits, so its fixed code can't be guessed quickly.
       const review = config.review?.phone === phone ? config.review : undefined;
-      if (!review && (await repos.auth.countOtpSince({ phone }, new Date(now - 10 * 60_000))) >= otp.perPhone10m) throw new AuthError('too_many_codes', 429);
-      if (!review && (await repos.auth.countOtpSince({ phone }, new Date(now - 86_400_000))) >= otp.perPhoneDay) throw new AuthError('too_many_codes', 429);
+      const limited = !review || config.adminPhones.has(phone) || (await reviewPhoneHasPrivileges(db, phone));
+      if (limited && (await repos.auth.countOtpSince({ phone }, new Date(now - 10 * 60_000))) >= otp.perPhone10m) throw new AuthError('too_many_codes', 429);
+      if (limited && (await repos.auth.countOtpSince({ phone }, new Date(now - 86_400_000))) >= otp.perPhoneDay) throw new AuthError('too_many_codes', 429);
       if (ip && (await repos.auth.countOtpSince({ ip }, new Date(now - 3_600_000))) >= otp.perIpHour) throw new AuthError('too_many_codes', 429);
       const code = review ? review.code : String(randomInt(0, 1_000_000)).padStart(6, '0');
       const channel = review ? 'review' : await deliver(phone, code);

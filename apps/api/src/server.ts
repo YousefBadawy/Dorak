@@ -5,6 +5,7 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { openDb } from './db/client';
 import { makeRepos } from './db/repos';
+import { reviewPhoneHasPrivileges } from './auth/service';
 import { seedDevClinics } from './db/seed';
 import { fcmPush, mockPush } from './messaging/push';
 import { apnsLive, fcmLive, liveSender, mockLive } from './messaging/live';
@@ -80,8 +81,8 @@ app.log.info(
 if (config.isProd && whatsapp.name === 'mock') {
   app.log.warn('WhatsApp is not configured: patient messages are only logged, not sent. Set WA_PROVIDER (see .env.example).');
 }
-if (config.isProd && config.review && config.adminPhones.has(config.review.phone)) {
-  app.log.warn('REVIEW_PHONE is also an admin: its fixed code works as a standing password for the admin console. Use it only to get started, and never give it to store reviewers (give them a separate, non-admin number).');
+if (config.isProd && config.review && (config.adminPhones.has(config.review.phone) || (await reviewPhoneHasPrivileges(db, config.review.phone)))) {
+  app.log.warn('REVIEW_PHONE is an admin or clinic staff account: its fixed code works as a standing password. Fine to get started; before store review give reviewers a separate, plain patient number.');
 }
 if (whatsapp.name === 'openwa') {
   app.log.warn('WhatsApp goes through OpenWA, an unofficial gateway: trial use only, the number can be banned. Webhook: POST /webhooks/openwa');

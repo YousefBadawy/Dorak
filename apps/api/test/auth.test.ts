@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { signAccess } from '../src/auth/jwt';
 import { normalizePhone } from '../src/auth/phone';
+import { reviewPhoneHasPrivileges } from '../src/auth/service';
 import { ADMIN, makeApp } from './helpers';
 
 let t: Awaited<ReturnType<typeof makeApp>>;
@@ -83,6 +84,22 @@ describe('store review account', () => {
       for (let n = 0; n < 4; n++) expect((await r.call('POST', '/api/auth/otp/request', { phone: '+201000000099' })).status).toBe(200);
       for (let n = 0; n < 2; n++) await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' });
       expect((await r.call('POST', '/api/auth/otp/request', { phone: '+201000000098' })).body.error).toBe('too_many_codes');
+    } finally {
+      await r.close();
+    }
+  });
+
+  it('keeps the per-number limits when the review number is an admin or staff account', async () => {
+    const phone = '+201000000099';
+    const r = await makeApp({ env: { REVIEW_PHONE: '01000000099', REVIEW_CODE: '424242' } });
+    try {
+      const admin = await r.login(ADMIN);
+      await r.createClinic(admin.accessToken);
+      const user = await r.ctx.repos.users.upsertByPhone(phone, 'Review');
+      await r.ctx.repos.clinics.addStaff('c-test', user.id, 'secretary');
+      expect(await reviewPhoneHasPrivileges(r.db, phone)).toBe(true);
+      for (let n = 0; n < 3; n++) expect((await r.call('POST', '/api/auth/otp/request', { phone })).status).toBe(200);
+      expect((await r.call('POST', '/api/auth/otp/request', { phone })).body.error).toBe('too_many_codes');
     } finally {
       await r.close();
     }
