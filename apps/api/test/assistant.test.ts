@@ -53,6 +53,15 @@ describe('health assistant', () => {
     await t.close();
   });
 
+  it('throws away a reply that reads like a prescription, and keeps the kind of doctor from the rules', async () => {
+    const t = await makeApp({ assistant: async () => ({ reply: 'Take paracetamol 500 mg twice a day.', urgent: false, specialty: 'general' }) });
+    const s = await t.login('+201005550105', 'Dina');
+    await t.call('POST', '/api/me/consents', consent, s.accessToken);
+    const r = await t.call('POST', '/api/me/assistant', ask('I have a fever and a cough'), s.accessToken);
+    expect(r.body).toEqual({ ok: true, reply: null, urgent: false, specialty: 'general', ai: false });
+    await t.close();
+  });
+
   it('stops asking the model after the day’s allowance and keeps the rules', async () => {
     let calls = 0;
     const t = await makeApp({ config: { assistantPerDay: 2 }, assistant: async () => { calls++; return { reply: 'ok', urgent: false, specialty: null }; } });

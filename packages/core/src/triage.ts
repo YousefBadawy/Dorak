@@ -95,6 +95,26 @@ export const triage = (raw: string): Triage => {
   };
 };
 
+/**
+ * Does this text read like a prescription: an amount of medicine, a counted tablet, or how often to take
+ * something? The health assistant's instructions forbid it; this check enforces it, so such a reply never
+ * reaches a patient. False alarms are accepted (the app then shows its own wording).
+ * shortcut: it does not know medicine names, so "take paracetamol" with no dose passes; add a names list if that shows up.
+ */
+export const prescribes = (raw: string): boolean => {
+  const t = fold(raw).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  return (
+    // an amount: 500 mg, 5 ml, ٥٠٠ مجم
+    /\d\s?(mg|mcg|µg|ml|iu)\b|\d\s?(مجم|ملجم|ملغ|مللي|ملي|مل(?![ء-ي]))/.test(t) ||
+    // a counted tablet, capsule, spoon or drop
+    /(\d|\bone|\btwo|\bhalf|\bun|\bdeux|\bdemi)[ -]?(an? )?(tablets?|capsules?|pills?|spoons?|teaspoons?|drops?|comprim[ée]s?|g[ée]lules?|cuill[èe]res?|gouttes?)\b/.test(t) ||
+    /قرصين|حبايتين|كبسولتين|معلقتين|نقطتين|(قرص|حبايه|كبسوله|معلقه|نقط(ه)?) (واحد|واحده|كل|قبل|بعد)|\d\s?(اقراص|قرص|حبايات|حبوب|كبسولات|معالق|نقط)/.test(t) ||
+    // how often: twice a day, 3 times daily, every 8 hours, 3 fois par jour, مرتين في اليوم, كل 8 ساعات
+    /\b(once|twice|(\d|three|four) times) (a|per) day|\b(once|twice|(\d|three|four) times) daily|every \d+ (hours|hrs)|\d fois par jour|toutes les \d+ heures/.test(t) ||
+    /(مره|مرتين|مرات) (في|ف) اليوم|(مره|مرتين|مرات) يوميا|كل \d+ ساع/.test(t)
+  );
+};
+
 /** A whole chat (the patient's messages, oldest first): the last one decides urgency; the kind of doctor may come from earlier ones. */
 /** The message talks about fever (then the assistant asks about its danger signs). */
 export const mentionsFever = (raw: string): boolean => /fever|temperature|\bhot\b|fi[eè]vre|سخون|سخن|حرار|حمي/.test(fold(raw));

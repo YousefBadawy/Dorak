@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { REASONS, sizeByRules, triageChat, type Reason } from '@dorak/core';
+import { prescribes, REASONS, sizeByRules, triageChat, type Reason } from '@dorak/core';
 import { HttpError, parse, requireUser, type AppCtx } from '../http';
 
 /** The consent a patient gives before their messages go to the AI provider (asked in the chat itself). */
@@ -39,8 +39,13 @@ export const assistantRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const before = used.get(user.id);
     const n = before?.day === day ? before.n : 0;
     // past the day's allowance the patient still gets the safety rules, just not the model
-    const answer = n < ctx.config.assistantPerDay ? await ctx.assistant(b.messages, b.lang, await ctx.rulebook.text('health')) : null;
+    let answer = n < ctx.config.assistantPerDay ? await ctx.assistant(b.messages, b.lang, await ctx.rulebook.text('health')) : null;
     if (answer) used.set(user.id, { day, n: n + 1 });
+    // the instructions tell the model never to prescribe; this makes sure: a reply that reads like one is thrown away
+    if (answer && prescribes(answer.reply)) {
+      req.log.warn('[assistant] reply dropped: it read like a prescription');
+      answer = null;
+    }
     return {
       ok: true,
       reply: answer?.reply ?? null,

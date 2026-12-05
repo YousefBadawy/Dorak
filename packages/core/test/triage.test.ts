@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { triage } from '../src';
+import { triage, prescribes } from '../src';
 
 describe('health assistant safety rules', () => {
   it('flags warning signs in English, Egyptian Arabic and French', () => {
@@ -38,5 +38,25 @@ describe('health assistant safety rules', () => {
     expect(triage('وانا بردو مستني').specialty).toBe(null); // "بردو" (also) is not "برد" (a cold)
     expect(triage('معدتي قلبت عليا').specialty).toBe('internal'); // "قلبت" (turned) is not "قلب" (heart)
     expect(triage('عندي ألم حارق').specialty).toBe(null); // "حارق" (burning) is not "ارق" (insomnia)
+  });
+});
+
+describe('prescription check', () => {
+  it('catches doses, counted tablets and how often, in the three languages', () => {
+    for (const text of [
+      'Take paracetamol 500 mg.', 'Give him 5ml of the syrup', 'two tablets after food', 'Take one tablet at night', 'use it twice a day', 'every 8 hours',
+      'خد قرصين بعد الأكل', 'باراسيتامول ٥٠٠ مجم', 'مرتين في اليوم', 'كل ٨ ساعات', 'حباية واحدة قبل النوم', '5 مل من الشراب',
+      'Prenez 2 comprimés', '3 fois par jour', 'toutes les 6 heures',
+    ]) expect(prescribes(text), text).toBe(true);
+  });
+
+  it('lets the assistant’s normal answers through', () => {
+    for (const text of [
+      'A skin doctor (dermatologist) can look at that. You can book one in the app.',
+      'This needs help right away: call 123 or go to the nearest emergency department now.',
+      'How old is your son, and where does it hurt?', 'The doctor will answer that at the visit.',
+      'دكتور الباطنة هو الأنسب، تقدر تحجز من التطبيق.', 'اتصل بـ ١٢٣ دلوقتي أو روح أقرب طوارئ.', 'ابنك عنده كام سنة؟', 'الأفضل تحجز عند دكتور أطفال النهارده.',
+      'Un dermatologue pourra voir cela. Vous pouvez réserver dans l’application.', 'Has it lasted more than 2 days?',
+    ]) expect(prescribes(text), text).toBe(false);
   });
 });

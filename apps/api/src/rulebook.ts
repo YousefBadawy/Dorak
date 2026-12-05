@@ -38,6 +38,9 @@ export const DEFAULT_RULEBOOK: Rulebook = {
   ],
   health: [
     'Do not give medical advice. Only suggest which kind of doctor fits what the patient feels.',
+    'Never prescribe: do not name a medicine to take, a dose, or how often to take it, and never tell a patient to start, stop or change a medicine.',
+    'Never diagnose: do not say what illness the patient has or might have, and never say a visit is not needed.',
+    'Keep it short: one to four sentences, one question at most. Do not lecture or give long guidance.',
     'Do not explain symptoms, causes, medicines, tests or results, and do not suggest home remedies; say the doctor will answer that at the visit.',
     'Suggest booking that kind of doctor in the Dorak app; never promise that a time is free.',
   ],
