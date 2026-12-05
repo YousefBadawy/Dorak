@@ -39,10 +39,16 @@ const openPostgres = async (url: string): Promise<Db> => {
   const pool = new pg.Pool({
     connectionString: url,
     max: Number(process.env.DATABASE_POOL ?? 10),
+    // when the database can't be reached, a request fails after 10 s instead of waiting forever
+    connectionTimeoutMillis: 10_000,
     ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: process.env.DATABASE_SSL_STRICT !== 'false' } : undefined,
   });
+  // When the database restarts it closes idle connections and the pool emits 'error'. With no listener Node
+  // exits (seen in a restart test: the whole API went down); with one, the pool just opens new connections.
+  pool.on('error', (err) => console.error(`[db] lost an idle connection: ${err.message}`));
   const tx: Db['tx'] = async (fn) => {
     const client = await pool.connect();
+    let dead = false;
     try {
       await client.query('BEGIN');
       const inner = wrap(client, 'postgres', (f) => f(inner), async () => {});
@@ -50,10 +56,10 @@ const openPostgres = async (url: string): Promise<Db> => {
       await client.query('COMMIT');
       return out;
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
+      await client.query('ROLLBACK').catch(() => { dead = true; });
       throw err;
     } finally {
-      client.release();
+      client.release(dead); // a connection that can't even roll back is thrown away, not reused
     }
   };
   return wrap(pool, 'postgres', tx, () => pool.end());

@@ -184,3 +184,32 @@ number: anyone who reads the review notes can sign in as it.
 - **Arabic interface (RTL)**: messages already understand Egyptian Arabic; the screens are English.
 - **Several API servers**: add the Socket.IO Redis adapter first (see step 2).
 - **Monitoring**: logs go to stdout (`docker compose logs`). Add error tracking, and declare it in both stores' privacy forms.
+- **Sign-in on the live server**: while `/api/health` shows `whatsapp: mock` and `sms: off`, production refuses to send
+  codes (`otp_unavailable`) and only the store review number can sign in. Connect WhatsApp Cloud API or SMS before
+  inviting patients.
+- **Shared networks**: the limits count per network address: 30 sign-in codes an hour (`OTP_PER_IP_HOUR`) and 300
+  requests a minute (`RATE_LIMIT_PER_MIN`). Many patients on one clinic Wi-Fi or one mobile-carrier address can reach
+  them, so raise both for a launch day inside a clinic.
+- **Live connections have no cap** and need no sign-in. 5,000 watchers on one clinic cost about 550 MB of memory and
+  0.9 s per change. Add a cap per address if this is abused.
+- **Size of an evening**: one clinic-day is a single JSON document rewritten on every action (about 250 kB at 120
+  bookings, half of it the message log), so one clinic handles about 16 actions a second. Trim the message log first
+  if that is ever too slow.
+- **Old rows are never removed**: `command_log`, `delivery_log` and past evenings grow forever (about 25 MB for
+  several thousand bookings).
+- **Web download**: the first load is about 355 kB compressed, and the map adds 300 kB when first shown. The store
+  apps carry these files inside, so this only affects the browser and Windows app.
+
+### Launch check (5 December 2026)
+
+Measured on a laptop with PostgreSQL in Docker and one server process; a small cloud server will be slower.
+
+- 1,500 patients booking at 50 clinics, 150 at a time: all booked in 26 s, no failures, median under 0.7 s.
+- 120 patients rushing one clinic, 40 at a time: 5 s in total, booking median 1.3 s.
+- Doctor list with 104 clinics: about 600 requests a second (the list is built once and shared for
+  `CLINIC_LIST_CACHE_MS`, 5 s by default).
+- A desk action reaches 120 connected phones in 60 ms.
+- The server stays up through a database restart and recovers by itself.
+- About 120 security probes on a local production-mode server (forged tokens, one role or patient reaching another's
+  data, uploads, hostile input, code guessing, floods): nothing got through. One bug found and fixed: a NUL
+  character in any text gave a server error.

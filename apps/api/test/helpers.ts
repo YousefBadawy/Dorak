@@ -22,6 +22,7 @@ export const makeApp = async (
   const config: Config = {
     ...loadConfig({ NODE_ENV: 'test', ADMIN_PHONES: ADMIN, ...opts.env }),
     logLevel: 'silent',
+    clinicListMs: 0, // tests read the doctor list right after changing it
     serveWeb: false,
     ...opts.config,
   };

@@ -59,9 +59,10 @@ if (!config.isProd) {
   }
 }
 
-const timer = setInterval(() => void tick(), config.tickMs);
+// A failed round (the database is restarting) is logged and the next one tries again; unhandled, it would end the process.
+const timer = setInterval(() => void tick().catch((err: Error) => app.log.error(`[tick] ${err.message}`)), config.tickMs);
 // Old login codes are useless after a day; keep the table small.
-const purge = setInterval(() => void ctx.repos.auth.purgeOtps(new Date(Date.now() - 86_400_000)), 3_600_000);
+const purge = setInterval(() => void ctx.repos.auth.purgeOtps(new Date(Date.now() - 86_400_000)).catch((err: Error) => app.log.error(`[purge] ${err.message}`)), 3_600_000);
 
 const shutdown = async (signal: string) => {
   app.log.info(`${signal}: shutting down`);

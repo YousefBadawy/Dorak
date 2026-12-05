@@ -172,3 +172,21 @@ describe('desk bookings link to accounts', () => {
     expect(me.body.user.name).toBe('Hany Ramzy');
   });
 });
+
+describe('doctor list under load', () => {
+  it('is built once and shared for a few seconds, then built again', async () => {
+    let clock = Date.now();
+    const a = await makeApp({ now: () => clock, config: { clinicListMs: 5000 } });
+    try {
+      const admin = await a.login(ADMIN, 'Admin');
+      await a.createClinic(admin.accessToken, 'c-one');
+      expect((await a.call('GET', '/api/clinics')).body.clinics.map((c: { id: string }) => c.id)).toEqual(['c-one']);
+      await a.createClinic(admin.accessToken, 'c-two');
+      expect((await a.call('GET', '/api/clinics')).body.clinics).toHaveLength(1); // still the shared copy
+      clock += 5000;
+      expect((await a.call('GET', '/api/clinics')).body.clinics).toHaveLength(2);
+    } finally {
+      await a.close();
+    }
+  });
+});

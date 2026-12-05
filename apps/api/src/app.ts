@@ -75,7 +75,8 @@ export const buildApp = async (deps: AppDeps) => {
     req.rawBody = body;
     if (!body.length) return done(null, undefined);
     try {
-      done(null, JSON.parse(body.toString('utf8')));
+      // PostgreSQL cannot store a NUL character in text: drop it here, once, for every body
+      done(null, JSON.parse(body.toString('utf8'), (_k, v: unknown) => (typeof v === 'string' ? v.replaceAll('\0', '') : v)));
     } catch {
       const err = Object.assign(new Error('invalid_json'), { statusCode: 400, code: 'invalid_json' });
       done(err, undefined);
@@ -108,6 +109,8 @@ export const buildApp = async (deps: AppDeps) => {
   });
   const room = (clinicId: string, day: string) => `ev:${clinicId}:${day}`;
   const broadcast = (clinicId: string, day: string, state: ClinicState) => {
+    // signed-out watchers all see the same thing: built and encoded once, however many they are
+    io.in(`${room(clinicId, day)}:anon`).emit('evening', { clinicId, day, role: 'patient', state: viewFor(state, 'patient') });
     void io.in(room(clinicId, day)).fetchSockets().then((sockets) => {
       for (const s of sockets) {
         const d = s.data as SocketData;
@@ -153,7 +156,7 @@ export const buildApp = async (deps: AppDeps) => {
       const state = await evenings.get(clinicId, day, { allowPast: role !== 'patient' });
       if (data.room) await socket.leave(data.room);
       data.role = role;
-      data.room = room(clinicId, day);
+      data.room = data.user ? room(clinicId, day) : `${room(clinicId, day)}:anon`;
       await socket.join(data.room);
       socket.emit('evening', { clinicId, day, role, state: viewFor(state, role, data.user?.id) });
       return { ok: true, clinicId, day, role };
@@ -181,7 +184,15 @@ export const buildApp = async (deps: AppDeps) => {
 
   // Serve the built web app when present (npm run build), so one server can host everything.
   const webDist = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../web/dist');
-  if (config.serveWeb && existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
+  if (config.serveWeb && existsSync(webDist)) {
+    await app.register(fastifyStatic, {
+      root: webDist,
+      // the build puts a content hash in every name under /assets, so those never change: keep them for a year
+      setHeaders: (reply, path) => {
+        if (/[\\/]assets[\\/]/.test(path)) void reply.header('cache-control', 'public, max-age=31536000, immutable');
+      },
+    });
+  }
 
   app.addHook('onClose', async () => {
     io.close();

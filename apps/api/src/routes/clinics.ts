@@ -49,9 +49,8 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return null;
   };
 
-  app.get('/api/clinics', async () => {
+  const buildList = async (now: number) => {
     const list = await repos.clinics.list();
-    const now = ctx.now();
     const clinics = await Promise.all(list.map(async (c) => {
       const day = evenings.currentDay(c, now);
       // Tonight's line, if the evening exists yet (reading never creates one).
@@ -60,6 +59,20 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       return { ...pub, live: row ? clinicPulse(row.state, now) : null, preview: await previewFor(c, pub.openDays, now) };
     }));
     return { ok: true, clinics };
+  };
+
+  // The doctor list is the same for everyone and costly to build (it reads every clinic's evenings), and every
+  // open Home screen asks for it every 30 seconds. So it is built at most once per `clinicListMs` and shared;
+  // without this, 100 clinics took 0.9 s per request and a few dozen open apps kept the server busy.
+  let listed: { at: number; body: ReturnType<typeof buildList> } | null = null;
+  app.get('/api/clinics', async () => {
+    const now = ctx.now();
+    if (!listed || now - listed.at >= ctx.config.clinicListMs) {
+      const body = buildList(now);
+      listed = { at: now, body };
+      body.catch(() => { if (listed?.body === body) listed = null; }); // a failed build is not kept
+    }
+    return listed.body;
   });
 
   app.get('/api/clinics/:id', async (req) => {

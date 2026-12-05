@@ -24,6 +24,8 @@ export interface Config {
   rateLimit: { global: number; auth: number };
   /** Health assistant: model answers one user may get per day (after that, the safety rules answer alone). */
   assistantPerDay: number;
+  /** How long the public doctor list is shared before it is built again (ms; 0 = build it for every request). */
+  clinicListMs: number;
   /** OTP limits: codes per phone per 10 minutes and per day, codes per IP per hour, guesses per code. */
   otp: { perPhone10m: number; perPhoneDay: number; perIpHour: number; maxAttempts: number; ttlSec: number };
   wa: {
@@ -88,6 +90,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
     bookingDaysAhead: num(env.BOOKING_DAYS_AHEAD, 14),
     rateLimit: { global: num(env.RATE_LIMIT_PER_MIN, 300), auth: num(env.AUTH_RATE_LIMIT_PER_10MIN, 20) },
     assistantPerDay: num(env.ASSISTANT_PER_USER_DAY, 40),
+    clinicListMs: num(env.CLINIC_LIST_CACHE_MS, 5000),
     otp: {
       perPhone10m: num(env.OTP_PER_PHONE_10MIN, 3),
       perPhoneDay: num(env.OTP_PER_PHONE_DAY, 10),

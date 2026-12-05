@@ -202,7 +202,8 @@ export const eveningService = (deps: {
       const cfg = await clinicOrThrow(repos, clinicId);
       checkDay(cfg, day, opts.allowPast ? 'read-past' : 'write');
       const isPast = day < currentDay(cfg, now());
-      const row = await lock(`${clinicId}:${day}`, () => loadOrCreate(repos, cfg, day, !isPast));
+      // an evening that exists is read without waiting behind that clinic's commands; only creating one takes the lock
+      const row = (await loadOrCreate(repos, cfg, day, false)) ?? (isPast ? undefined : await lock(`${clinicId}:${day}`, () => loadOrCreate(repos, cfg, day, true)));
       if (!row) throw new EveningError('evening_not_found', 404);
       return row.state;
     },

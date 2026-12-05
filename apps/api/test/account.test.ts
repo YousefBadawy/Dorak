@@ -15,6 +15,12 @@ afterAll(() => t.close());
 const cmd = (token: string, command: unknown) => t.call('POST', `/api/clinics/c-test/evenings/${day}/commands`, { command }, token);
 
 describe('profile', () => {
+  it('drops a NUL character from text instead of failing (the database cannot store one)', async () => {
+    const tok = (await t.login('+201008880009', 'Nul Test')).accessToken;
+    const r = await t.call('PATCH', '/api/me', { name: 'Na\u0000dia' }, tok);
+    expect(r.status).toBe(200);
+    expect(r.body.profile.name).toBe('Nadia');
+  });
   it('edits the profile, family, papers and consents, with validation', async () => {
     const p = await t.login('+201008880001', 'Nadia Samir');
     const tok = p.accessToken;
