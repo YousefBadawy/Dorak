@@ -20,7 +20,7 @@ describe('booking', () => {
     expect(e.token).toBe(22);
     expect(e.expectedMin).toBe(8);
     expect(line(r.state)).toEqual([18, 19, 20, 22, 21]); // r1 booking goes before Mariam's r2 slot
-    expect(r.notices[0]!.text).toContain('dorak.app/l/');
+    expect(r.notices[0]!.text).toContain('/#/live/');
     expect(r.state.messages.some((m) => m.channel === 'app' && m.direction === 'in' && m.entryId === r.entryId)).toBe(true);
   });
 

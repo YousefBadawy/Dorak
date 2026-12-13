@@ -22,7 +22,7 @@ import { feel, setFeel } from '../lib/feel';
 import { dayTime, SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
 import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
-import { ALL_COMPLAINTS, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
+import { ALL_COMPLAINTS, liveLinkFor, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
 import { Assistant, AskCard } from '../ui/Assistant';
 import { dayLabel } from './PatientLanding';
 import { roomText, specText } from '../lib/labels';
@@ -786,7 +786,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
             {entry.note && <p dir="auto" style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>“{entry.note}”</p>}
             <div className="row" style={{ marginTop: 10, fontSize: 13, color: 'var(--muted)', flexWrap: 'wrap' }}>
               {range && <span className="row" style={{ gap: 6 }}><Icon name="clock" size={16} /><time>{i.range(range, tz)}</time></span>}
-              <span className="row" style={{ gap: 6, marginInlineStart: 'auto' }} dir="ltr"><Icon name="link" size={16} />dorak.app/l/{entry.liveCode}</span>
+              <span className="row" style={{ gap: 6, marginInlineStart: 'auto' }} dir="ltr"><Icon name="link" size={16} />{liveLinkFor(entry.liveCode)}</span>
             </div>
           </div>
         </section>

@@ -81,3 +81,7 @@ export const journeyPhase = (s: ClinicState, entryId: string, now: number, trave
   if (w.leaveInMin !== null && w.leaveInMin <= 0) return 'leave';
   return w.minutes > 90 ? 'booked' : 'home';
 };
+
+/** The patient's public live-queue link, as shown in WhatsApp and the app. */
+// shortcut: hard-coded to the Railway address, switch to a short domain (e.g. dorak.app/l/…) once one points at the app
+export const liveLinkFor = (code: string) => `dorak-clinic.up.railway.app/#/live/${code}`;

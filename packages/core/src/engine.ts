@@ -1,3 +1,4 @@
+import { liveLinkFor } from './live';
 import type {
   AlertKind, Button, ClinicState, Command, Entry, Notice, Profile, Reason, Result,
 } from './types';
@@ -86,7 +87,7 @@ const waitLine = (c: Ctx, e: Entry): string => {
   return `${w.ahead} ${w.ahead === 1 ? 'patient' : 'patients'} ahead of you · estimated turn ${fmtWait(w, tz(c))}.`;
 };
 
-const liveLink = (e: Entry) => `dorak.app/l/${e.liveCode}`;
+const liveLink = (e: Entry) => liveLinkFor(e.liveCode);
 
 const findPatientByPhone = (s: ClinicState, phone: string): Profile | undefined =>
   Object.values(s.patients).find((p) => p.phone === phone);
