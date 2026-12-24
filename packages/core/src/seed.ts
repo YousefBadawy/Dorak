@@ -114,7 +114,7 @@ export const createDemoState = (now: number): ClinicState => {
       { id: 'm4', at: now - 8 * 60_000 + 3000, phone: '+201150009988', name: 'Ahmed Kamal', direction: 'out', channel: 'whatsapp', by: 'assistant', text: "Welcome to Dr. Mona Hassan's clinic. I'm the booking assistant. What is the patient's full name?", read: true },
     ],
     alerts: [],
-    convos: { '+201150009988': { step: 'name', updatedAt: now - 8 * 60_000 } },
+    convos: { '+201150009988': { step: 'name', lang: 'en', updatedAt: now - 8 * 60_000 } },
     log: [{ at: now - 3 * HOUR, text: 'Evening opened: 3 ranges, 10 min buffer per hour' }],
   };
   return state;

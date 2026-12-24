@@ -3,8 +3,9 @@ import type {
   AlertKind, Button, ClinicState, Command, Entry, Notice, Profile, Reason, Result,
 } from './types';
 import { REASONS } from './types';
-import { availability, expectedFor, fmtClock, fmtRange, fmtWait, isActive, sizeByRules, sizedMin, waitFor } from './estimate';
-import { classify, firstNumber, reasonFromText, REASON_ORDER } from './assistant';
+import { availability, expectedFor, fmtClock, fmtRange, isActive, sizeByRules, sizedMin, waitFor, type Wait } from './estimate';
+import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER } from './assistant';
+import { addDays, dayKey } from './evening';
 
 const MIN = 60_000;
 const MAX_MESSAGES = 400;
@@ -16,6 +17,7 @@ interface Ctx {
   notices: Notice[];
   error?: string;
   entryId?: string;
+  forward?: Result['forward'];
 }
 
 // ---------------------------------------------------------------- helpers
@@ -80,11 +82,52 @@ const removeFromLine = (c: Ctx, id: string) => {
 
 const rangeOf = (c: Ctx, e: Entry) => c.s.ranges.find((r) => r.id === e.rangeId);
 
+/**
+ * Picks the English or the Arabic wording for a phone: the language it chose when its WhatsApp chat
+ * started, English until it chooses. Arabic addresses the family ("حضوركم"), so it fits any patient.
+ */
+const wording = (c: Ctx, phone: string) => {
+  const ar = c.s.convos[phone]?.lang === 'ar';
+  return <T,>(en: T, arabic: T): T => (ar ? arabic : en);
+};
+type Wording = ReturnType<typeof wording>;
+/** Clock times inside an Arabic sentence: "5 – 6 م". */
+const hours = (L: Wording, text: string) => L(text, text.replace(/AM/g, 'ص').replace(/PM/g, 'م'));
+
+/** "Today", "Tomorrow" or "Sat, Dec 26". */
+const dayLabel = (L: Wording, day: string, today: string): string =>
+  day === today
+    ? L('Today', 'النهارده')
+    : day === addDays(today, 1)
+      ? L('Tomorrow', 'بكرة')
+      : new Date(`${day}T12:00:00Z`).toLocaleDateString(L('en-US', 'ar-EG-u-nu-latn'), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/**
+ * When a patient should expect their turn. The line only moves once the evening opens, and a turn is
+ * never before its booked range, so a visit booked for later (or for another day) gets that time, not "now".
+ */
+const turnTime = (c: Ctx, e: Entry, w: Wait, L: Wording) => {
+  const five = 5 * MIN;
+  const low = Math.round(Math.max(w.etaLow, rangeOf(c, e)?.start ?? 0) / five) * five; // a clock time people can read
+  const today = dayKey(c.now, tz(c));
+  const day = dayKey(low, tz(c));
+  return {
+    soon: low <= c.now + 5 * MIN,
+    date: day === today ? '' : `${dayLabel(L, day, today)}${L(', ', '، ')}`,
+    clock: hours(L, `${fmtClock(low, tz(c))} – ${fmtClock(low + (w.etaHigh - w.etaLow), tz(c))}`),
+  };
+};
+
 const waitLine = (c: Ctx, e: Entry): string => {
   const w = waitFor(c.s, e.id, c.now);
   if (!w) return '';
-  if (w.ahead === 0) return 'You are next in the room.';
-  return `${w.ahead} ${w.ahead === 1 ? 'patient' : 'patients'} ahead of you · estimated turn ${fmtWait(w, tz(c))}.`;
+  const L = wording(c, e.phone);
+  const t = turnTime(c, e, w, L);
+  if (w.ahead === 0 && t.soon) return L('You are next in the room.', 'الدور عليكم على طول.');
+  return L(
+    `${w.ahead} ${w.ahead === 1 ? 'patient' : 'patients'} ahead of you · estimated turn ${t.date}${t.clock}.`,
+    `قدامكم ${w.ahead} في الدور · الدور المتوقع ${t.date}${t.clock}.`,
+  );
 };
 
 const liveLink = (e: Entry) => liveLinkFor(e.liveCode);
@@ -160,11 +203,16 @@ const liveCodeFor = (s: ClinicState, id: string) => {
   return (hash53(key, 1).toString(36) + hash53(key, 2).toString(36)).toUpperCase().slice(0, 14);
 };
 
-const CHECK_BUTTONS: Button[] = [
-  { id: 'coming', title: 'On my way' },
-  { id: 'push', title: 'Push me back' },
-  { id: 'cancel', title: 'Cancel' },
-];
+const BTN = {
+  coming: ['On my way', 'في الطريق'],
+  push: ['Push me back', 'أخّروا دوري'],
+  cancel: ['Cancel', 'إلغاء'],
+  here: ["I'm at the clinic", 'أنا في العيادة'],
+  status: ['My place in line', 'دوري فين؟'],
+  book: ['Book a visit', 'احجز زيارة'],
+  skip: ['Skip', 'تخطّي'],
+} as const;
+const buttons = (L: Wording, ...ids: (keyof typeof BTN)[]): Button[] => ids.map((id) => ({ id, title: L(BTN[id][0], BTN[id][1]) }));
 
 // ---------------------------------------------------------------- after every change
 
@@ -179,23 +227,27 @@ const runChecks = (c: Ctx) => {
     // a turn is never before its booked range opens, so "will you make it?" waits for the later of the two
     const slotStart = rangeOf(c, e)?.start ?? 0;
     const untilTurn = Math.max(w.minutes, (slotStart - c.now) / MIN);
+    const L = wording(c, e.phone);
     if (e.status === 'booked' && !e.asked.check && untilTurn <= settings.checkAheadMin) {
       e.asked.check = true;
       tellEntry(
         c,
         e,
-        `About ${Math.max(5, w.low)} min to ${e.name}'s turn (around ${fmtClock(w.etaLow, tz(c))}). Will you make it?`,
-        CHECK_BUTTONS,
+        L(
+          `About ${Math.max(5, w.low)} min to ${e.name}'s turn (around ${fmtClock(w.etaLow, tz(c))}). Will you make it?`,
+          `فاضل حوالي ${Math.max(5, w.low)} دقيقة على دور ${e.name} (حوالي الساعة ${hours(L, fmtClock(w.etaLow, tz(c)))}). هتلحقوا الميعاد؟`,
+        ),
+        buttons(L, 'coming', 'push', 'cancel'),
         'assistant',
       );
     }
     const notHere = e.status === 'booked' || e.status === 'coming';
     if (w.ahead === 1 && notHere && !e.asked.next && doctorStatus.status === 'in') {
       e.asked.next = true;
-      tellEntry(c, e, `You're next after the patient in the room. Please come to the desk so the secretary can check you in.`, [
-        { id: 'here', title: "I'm at the clinic" },
-        { id: 'push', title: 'Push me back' },
-      ], 'assistant');
+      tellEntry(c, e, L(
+        `You're next after the patient in the room. Please come to the desk so the secretary can check you in.`,
+        `دوركم بعد المريض اللي جوه على طول. من فضلكم تعالوا للاستقبال عشان السكرتارية تسجّل حضوركم.`,
+      ), buttons(L, 'here', 'push'), 'assistant');
       alertDesk(c, 'next_absent', `#${e.token} ${e.name} is next but not checked in.`, e.id);
     }
   }
@@ -226,13 +278,22 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
   insertByRange(c, e);
   c.entryId = e.id;
   const r = avail.range;
+  const L = wording(c, e.phone);
+  const w = waitFor(c.s, e.id, c.now);
+  const turn = w ? turnTime(c, e, w, L) : { date: '', clock: hours(L, fmtRange(r, tz(c))) };
   tellEntry(
     c,
     e,
-    `Booked: ${e.name} with ${c.s.doctor.name}, ${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label} (~${e.expectedMin} min)${e.mode === 'video' ? ', by video call' : ''}. ` +
-      (e.mode === 'video'
-        ? `We'll message you before your turn; join the call from the app when it's your turn. Live place in line: ${liveLink(e)}`
-        : `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`),
+    L(
+      `Booked: ${e.name} with ${c.s.doctor.name}, ${turn.date}${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label}${e.mode === 'video' ? ', by video call' : ''}. Your turn is expected around ${turn.clock}. ` +
+        (e.mode === 'video'
+          ? `We'll message you before your turn; join the call from the app when it's your turn. Live place in line: ${liveLink(e)}`
+          : `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`),
+      `تم الحجز: ${e.name} مع ${c.s.doctor.name}، ${turn.date}${hours(L, fmtRange(r, tz(c)))}. رقم #${e.token}. نوع الزيارة: ${REASONS[e.reason].labelAr}${e.mode === 'video' ? '، مكالمة فيديو' : ''}. الدور المتوقع حوالي ${turn.clock}. ` +
+        (e.mode === 'video'
+          ? `هنبعت لكم رسالة قبل الدور، والدخول للمكالمة من التطبيق لما ييجي دوركم. متابعة الدور لحظة بلحظة: ${liveLink(e)}`
+          : `هنبعت لكم رسالة قبل الدور، فمفيش داعي للانتظار في العيادة. متابعة الدور لحظة بلحظة: ${liveLink(e)}`),
+    ),
     undefined,
     cmd.source === 'whatsapp' ? 'assistant' : 'system',
   );
@@ -252,7 +313,7 @@ const cancel = (c: Ctx, id: string) => {
   e.status = 'cancelled';
   removeFromLine(c, id);
   closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
-  tellEntry(c, e, `Cancelled ${e.name}'s visit. You can book again any time.`);
+  tellEntry(c, e, wording(c, e.phone)(`Cancelled ${e.name}'s visit. You can book again any time.`, `تم إلغاء زيارة ${e.name}. الحجز متاح تاني في أي وقت.`));
   log(c, `#${e.token} ${e.name} cancelled`);
 };
 
@@ -285,7 +346,7 @@ const urgent = (c: Ctx, cmd: Extract<Command, { type: 'urgent' }>) => {
   for (const id of c.s.order.slice(1, 4)) {
     const o = c.s.entries[id];
     if (o && (o.status === 'booked' || o.status === 'coming')) {
-      tellEntry(c, o, `An urgent case was added before you. ${waitLine(c, o)}`);
+      tellEntry(c, o, wording(c, o.phone)(`An urgent case was added before you. ${waitLine(c, o)}`, `دخلت حالة طارئة قبلكم. ${waitLine(c, o)}`));
     }
   }
 };
@@ -294,20 +355,20 @@ const claimHere = (c: Ctx, id: string, via: 'app' | 'whatsapp') => {
   const e = entry(c, id);
   if (!e) return;
   if (e.status === 'checked_in' || e.status === 'with_doctor') {
-    tellEntry(c, e, `You're already checked in. ${waitLine(c, e)}`, undefined, 'assistant');
+    tellEntry(c, e, wording(c, e.phone)(`You're already checked in. ${waitLine(c, e)}`, `حضوركم متسجّل بالفعل. ${waitLine(c, e)}`), undefined, 'assistant');
     return;
   }
   if (!isActive(e)) return fail(c, 'not_active');
   if (c.s.settings.checkInBy === 'secretary_or_patient') {
     e.status = 'checked_in';
     e.times.checkedIn = c.now;
-    tellEntry(c, e, `Checked in. Have a seat, we'll call you. ${waitLine(c, e)}`, undefined, 'assistant');
+    tellEntry(c, e, wording(c, e.phone)(`Checked in. Have a seat, we'll call you. ${waitLine(c, e)}`, `تم تسجيل الحضور. اتفضلوا استريحوا وهننادي عليكم. ${waitLine(c, e)}`), undefined, 'assistant');
     log(c, `#${e.token} ${e.name} checked in (${via})`);
     return;
   }
   e.status = 'here_claimed';
   alertDesk(c, 'arrival', `#${e.token} ${e.name} says they've arrived (${via === 'app' ? 'app' : 'WhatsApp'}). Check them in.`, e.id);
-  tellEntry(c, e, `Welcome! Please say hello at the desk so the secretary can check you in. ${waitLine(c, e)}`, undefined, 'assistant');
+  tellEntry(c, e, wording(c, e.phone)(`Welcome! Please say hello at the desk so the secretary can check you in. ${waitLine(c, e)}`, `أهلًا بيكم! من فضلكم بلّغوا الاستقبال عشان السكرتارية تسجّل الحضور. ${waitLine(c, e)}`), undefined, 'assistant');
   log(c, `#${e.token} ${e.name} says they're here (${via})`);
 };
 
@@ -319,7 +380,7 @@ const checkIn = (c: Ctx, id: string) => {
   e.times.checkedIn = c.now;
   closeAlerts(c, id, ['arrival', 'next_absent', 'late']);
   if (!c.s.order.includes(id)) c.s.order.push(id);
-  tellEntry(c, e, `You're checked in. Have a seat, we'll call you. ${waitLine(c, e)}`);
+  tellEntry(c, e, wording(c, e.phone)(`You're checked in. Have a seat, we'll call you. ${waitLine(c, e)}`, `تم تسجيل الحضور. اتفضلوا استريحوا وهننادي عليكم. ${waitLine(c, e)}`));
   log(c, `#${e.token} ${e.name} checked in by the desk`);
 };
 
@@ -328,7 +389,7 @@ const coming = (c: Ctx, id: string) => {
   if (!e) return;
   if (e.status === 'booked') e.status = 'coming';
   e.asked.check = true;
-  tellEntry(c, e, `Great, see you soon. ${waitLine(c, e)}`, undefined, 'assistant');
+  tellEntry(c, e, wording(c, e.phone)(`Great, see you soon. ${waitLine(c, e)}`, `تمام، في انتظاركم. ${waitLine(c, e)}`), undefined, 'assistant');
   log(c, `#${e.token} ${e.name} is on the way`);
 };
 
@@ -336,13 +397,13 @@ const pushBack = (c: Ctx, id: string, reasonText?: string) => {
   const e = entry(c, id);
   if (!e) return;
   if (e.pushes >= c.s.settings.maxPushBacks) {
-    tellEntry(c, e, `You've used both push-backs for this visit. If you can't make it, reply "cancel" and book another time.`, undefined, 'assistant');
+    tellEntry(c, e, wording(c, e.phone)(`You've used both push-backs for this visit. If you can't make it, reply "cancel" and book another time.`, `استخدمتوا مرات التأجيل المتاحة للزيارة دي. لو مش هتقدروا تيجوا، ابعتوا "إلغاء" واحجزوا ميعاد تاني.`), undefined, 'assistant');
     return fail(c, 'no_pushes_left');
   }
   const i = c.s.order.indexOf(id);
   const behind = c.s.entries[c.s.order[i + 1] ?? ''];
   if (i < 0 || !behind) {
-    tellEntry(c, e, `You're already last in line, so there's no one to swap with. Come when you can. ${waitLine(c, e)}`, undefined, 'assistant');
+    tellEntry(c, e, wording(c, e.phone)(`You're already last in line, so there's no one to swap with. Come when you can. ${waitLine(c, e)}`, `دوركم آخر دور بالفعل، فمفيش حد نبدّل معاه. تعالوا وقت ما تقدروا. ${waitLine(c, e)}`), undefined, 'assistant');
     return fail(c, 'already_last');
   }
   c.s.order[i] = behind.id;
@@ -353,7 +414,10 @@ const pushBack = (c: Ctx, id: string, reasonText?: string) => {
   tellEntry(
     c,
     e,
-    `Done. You're now after #${behind.token}. ${waitLine(c, e)} Push-backs left: ${c.s.settings.maxPushBacks - e.pushes}.`,
+    wording(c, e.phone)(
+      `Done. You're now after #${behind.token}. ${waitLine(c, e)} Push-backs left: ${c.s.settings.maxPushBacks - e.pushes}.`,
+      `تم. دوركم دلوقتي بعد رقم #${behind.token}. ${waitLine(c, e)} مرات التأجيل الباقية: ${c.s.settings.maxPushBacks - e.pushes}.`,
+    ),
     undefined,
     'assistant',
   );
@@ -366,7 +430,7 @@ const doctorArrived = (c: Ctx) => {
   for (const id of c.s.order) {
     const e = c.s.entries[id];
     if (e && (e.status === 'booked' || e.status === 'coming')) {
-      tellEntry(c, e, `${c.s.doctor.name} has arrived and the line is moving. ${waitLine(c, e)}`);
+      tellEntry(c, e, wording(c, e.phone)(`${c.s.doctor.name} has arrived and the line is moving. ${waitLine(c, e)}`, `${c.s.doctor.name} في العيادة والدور بدأ يتحرك. ${waitLine(c, e)}`));
     }
   }
 };
@@ -379,7 +443,7 @@ const doctorLate = (c: Ctx, minutes: number) => {
   for (const id of c.s.order) {
     const e = c.s.entries[id];
     if (e && (e.status === 'booked' || e.status === 'coming')) {
-      tellEntry(c, e, `${c.s.doctor.name} is running about ${c.s.doctorStatus.lateMin} min late. Stay comfortable: ${waitLine(c, e)}`);
+      tellEntry(c, e, wording(c, e.phone)(`${c.s.doctor.name} is running about ${c.s.doctorStatus.lateMin} min late. Stay comfortable: ${waitLine(c, e)}`, `${c.s.doctor.name} هيتأخر حوالي ${c.s.doctorStatus.lateMin} دقيقة. خليكم مرتاحين: ${waitLine(c, e)}`));
     }
   }
 };
@@ -413,10 +477,11 @@ const finishCurrent = (c: Ctx) => {
       durationMin: duration !== undefined ? Math.max(1, Math.round(duration)) : undefined,
     });
   }
-  tellEntry(c, e, `Visit complete. Feel better, ${e.name.split(' ')[0]}! How was your visit?`, [
+  const L = wording(c, e.phone);
+  tellEntry(c, e, L(`Visit complete. Feel better, ${e.name.split(' ')[0]}! How was your visit?`, `الزيارة خلصت. ألف سلامة يا ${e.name.split(' ')[0]}! إيه رأيكم في الزيارة؟`), [
     { id: 'rate:5', title: '★★★★★' },
     { id: 'rate:4', title: '★★★★' },
-    { id: 'rate:3', title: '★★★ or less' },
+    { id: 'rate:3', title: L('★★★ or less', '★★★ أو أقل') },
   ]);
   log(c, `#${e.token} ${e.name} finished`);
 };
@@ -444,7 +509,7 @@ const callNext = (c: Ctx, by: 'desk' | 'doctor') => {
       e.status = 'no_show';
       removeFromLine(c, id);
       closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
-      tellEntry(c, e, `We called ${e.name} ${MAX_LATE_MOVES} times and couldn't find you, so the visit was marked as missed. Reply "book" to book again.`);
+      tellEntry(c, e, wording(c, e.phone)(`We called ${e.name} ${MAX_LATE_MOVES} times and couldn't find you, so the visit was marked as missed. Reply "book" to book again.`, `نادينا على ${e.name} ${MAX_LATE_MOVES} مرات ومالقيناش حد، فالزيارة اتسجّلت غياب. ابعتوا "حجز" للحجز من جديد.`));
       log(c, `#${e.token} ${e.name} marked no-show`);
       continue;
     }
@@ -452,8 +517,11 @@ const callNext = (c: Ctx, by: 'desk' | 'doctor') => {
     tellEntry(
       c,
       e,
-      `It was your turn and you weren't checked in, so you're now after #${called.token}. Are you coming?`,
-      CHECK_BUTTONS,
+      wording(c, e.phone)(
+        `It was your turn and you weren't checked in, so you're now after #${called.token}. Are you coming?`,
+        `دوركم جه والحضور ماكانش متسجّل، فبقى دوركم بعد رقم #${called.token}. جايين؟`,
+      ),
+      buttons(wording(c, e.phone), 'coming', 'push', 'cancel'),
       'assistant',
     );
   }
@@ -461,7 +529,7 @@ const callNext = (c: Ctx, by: 'desk' | 'doctor') => {
   called.times.called = c.now;
   c.s.nowId = called.id;
   closeAlerts(c, called.id, ['arrival', 'late', 'next_absent']);
-  tellEntry(c, called, `It's your turn! Please go to ${c.s.settings.room}.`);
+  tellEntry(c, called, wording(c, called.phone)(`It's your turn! Please go to ${c.s.settings.room}.`, `دوركم دلوقتي! اتفضلوا على ${c.s.settings.room}.`));
   log(c, `Called #${called.token} ${called.name} (${by})`);
 };
 
@@ -473,7 +541,7 @@ const callDesk = (c: Ctx, text?: string) => {
 const nudge = (c: Ctx, id: string) => {
   const e = entry(c, id);
   if (!e) return;
-  tellEntry(c, e, `Hi from ${c.s.clinic.name}: are you on your way? ${waitLine(c, e)}`, CHECK_BUTTONS, 'desk');
+  tellEntry(c, e, wording(c, e.phone)(`Hi from ${c.s.clinic.name}: are you on your way? ${waitLine(c, e)}`, `أهلًا من ${c.s.clinic.name}: إنتوا في الطريق؟ ${waitLine(c, e)}`), buttons(wording(c, e.phone), 'coming', 'push', 'cancel'), 'desk');
   log(c, `Desk nudged #${e.token} ${e.name}`);
 };
 
@@ -505,27 +573,76 @@ const closeDay = (c: Ctx) => {
 
 // ---------------------------------------------------------------- WhatsApp assistant
 
-const REASON_BUTTONS: Button[] = REASON_ORDER.map((r) => ({ id: `reason:${r}`, title: REASONS[r].label }));
+const reasonButtons = (L: Wording): Button[] => REASON_ORDER.map((r) => ({ id: `reason:${r}`, title: L(REASONS[r].label, REASONS[r].labelAr) }));
 
-const rangeButtons = (c: Ctx, reason: Reason): Button[] =>
+const rangeButtons = (c: Ctx, reason: Reason, L: Wording): Button[] =>
   availability(c.s, reason, c.now)
     .filter((a) => a.range.end > c.now)
     .map((a) => ({
       id: a.canFit ? `range:${a.range.id}` : `full:${a.range.id}`,
-      title: `${fmtRange(a.range, tz(c))} · ${a.canFit ? `${a.spotsLeft} left` : 'full'}`,
+      title: `${hours(L, fmtRange(a.range, tz(c)))} · ${a.canFit ? L(`${a.spotsLeft} left`, `فاضل ${a.spotsLeft}`) : L('full', 'كامل')}`,
     }));
+
+/** Asked in both languages, because we do not know theirs yet. */
+const LANG_QUESTION = 'تحبوا نكمّل بأي لغة؟\nWhich language do you prefer?';
+const LANG_BUTTONS: Button[] = [{ id: 'lang:ar', title: 'العربية' }, { id: 'lang:en', title: 'English' }];
 
 const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   const { phone } = cmd;
   const patient = findPatientByPhone(c.s, phone);
   const name = patient?.name ?? cmd.name ?? phone;
-  pushMessage(c, { phone, name, direction: 'in', channel: 'whatsapp', text: cmd.text, by: 'patient', read: false });
+  // a booking chat arriving from another day's evening brings its answers; nothing was typed here
+  if (cmd.resume) c.s.convos[phone] = { ...cmd.resume, step: 'range', updatedAt: c.now };
+  else pushMessage(c, { phone, name, direction: 'in', channel: 'whatsapp', text: cmd.text, by: 'patient', read: false });
   const e = activeEntryForPhone(c.s, phone);
   const convo = c.s.convos[phone] ?? { step: 'idle', updatedAt: c.now };
   c.s.convos[phone] = convo;
   convo.updatedAt = c.now;
   const reply = (text: string, buttons?: Button[]) => tell(c, { phone, name, entryId: e?.id }, text, buttons, 'assistant');
-  const b = cmd.buttonId ?? '';
+  let b = cmd.buttonId ?? '';
+  let text = cmd.text;
+
+  // The first thing a number writes is answered with the language question; every later message keeps the answer.
+  const asked = convo.pending !== undefined;
+  const lang = cmd.resume ? null : b.startsWith('lang:') ? (b === 'lang:ar' ? 'ar' : 'en') : b ? null : langFromText(text, asked);
+  if (lang) {
+    convo.lang = lang;
+    if (!asked) convo.step = 'idle'; // changing language in the middle of a booking starts it over
+    // now answer what they wrote before we asked
+    text = convo.pending ?? '';
+    delete convo.pending;
+    b = '';
+  } else if (!cmd.resume && (asked || (!convo.lang && !b))) {
+    if (!asked) convo.pending = text;
+    return reply(LANG_QUESTION, LANG_BUTTONS);
+  }
+  const L = wording(c, phone);
+
+  // ---- the last two booking questions: which day (when the server offers more than this evening), then which time
+  const cal = cmd.calendar;
+  const fitsHere = () => availability(c.s, convo.reason ?? 'followup', c.now).some((a) => a.range.end > c.now && a.canFit);
+  /** Days still worth offering: a day with no room left is not one of them. */
+  const days = () => (cal?.open ?? []).filter((d) => d !== cal?.day || fitsHere()).slice(0, 7);
+  const offerRanges = (): void => {
+    if (!fitsHere()) {
+      if (days().length) return offerDays();
+      convo.step = 'idle';
+      return reply(L('Sorry, every time is booked for now. Reply "book" later and we’ll look again.', 'معلش، كل المواعيد محجوزة دلوقتي. ابعتوا "حجز" في وقت تاني ونشوف لكم ميعاد.'));
+    }
+    convo.step = 'range';
+    const on = cal && cal.day !== cal.today ? dayLabel(L, cal.day, cal.today) : '';
+    return reply(
+      L(on ? `Which time works for you (${on})?` : 'Which time range works for you?', on ? `أي ميعاد يناسبكم (${on})؟` : 'أي ميعاد يناسبكم؟'),
+      rangeButtons(c, convo.reason ?? 'followup', L),
+    );
+  };
+  const offerDays = (): void => {
+    const list = days();
+    if (!cal || !list.some((d) => d !== cal.day)) return offerRanges();
+    convo.step = 'day';
+    return reply(L('Which day works for you?', 'أي يوم يناسبكم؟'), list.map((d) => ({ id: `day:${d}`, title: dayLabel(L, d, cal.today) })));
+  };
+  if (cmd.resume) return offerRanges();
 
   // Button replies first: they are unambiguous.
   if (b === 'coming' && e) return coming(c, e.id);
@@ -533,50 +650,61 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   if (b === 'cancel' && e) return cancel(c, e.id);
   if (b === 'here' && e) return claimHere(c, e.id, 'whatsapp');
   if (b === 'status' && e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`);
-  if (b.startsWith('rate:')) return reply('Thank you! Your rating helps other families choose.');
-  if (b.startsWith('full:')) return reply('That range is full. Please pick another one.', convo.reason ? rangeButtons(c, convo.reason) : undefined);
+  if (b.startsWith('rate:')) return reply(L('Thank you! Your rating helps other families choose.', 'شكرًا! تقييمكم بيساعد أسر تانية تختار.'));
+  if (b.startsWith('full:')) return reply(L('That range is full. Please pick another one.', 'الميعاد ده اتملى. من فضلكم اختاروا ميعاد تاني.'), convo.reason ? rangeButtons(c, convo.reason, L) : undefined);
 
-  const intent = cmd.intent ?? (b === 'book' ? 'book' : classify(cmd.text));
+  const intent = lang ? (text ? classify(text) : 'status') : cmd.intent ?? (b === 'book' ? 'book' : classify(text));
+  const dated = cal && cal.day !== cal.today; // this evening is a later day: the patient's next visit, or the day they are booking
 
   // Mid-booking answers.
-  if ((convo.step !== 'idle' && intent !== 'cancel') || b.startsWith('reason:') || b.startsWith('range:') || b === 'skip') {
+  if ((convo.step !== 'idle' && intent !== 'cancel') || b.startsWith('reason:') || b.startsWith('day:') || b.startsWith('range:') || b === 'skip') {
     if (convo.step === 'name') {
-      convo.name = cmd.text.trim().slice(0, 60) || 'Patient';
+      convo.name = text.trim().slice(0, 60) || 'Patient';
       convo.step = 'reason';
-      return reply(`Thanks, ${convo.name}. What is the visit for?`, REASON_BUTTONS);
+      return reply(L(`Thanks, ${convo.name}. What is the visit for?`, `شكرًا يا ${convo.name}. الزيارة عشان إيه؟`), reasonButtons(L));
     }
     if (convo.step === 'reason' || b.startsWith('reason:')) {
-      const r = (b.startsWith('reason:') ? (b.slice(7) as Reason) : reasonFromText(cmd.text)) ?? null;
-      if (!r) return reply('Please pick one so we can plan the doctor’s time:', REASON_BUTTONS);
+      const r = (b.startsWith('reason:') ? (b.slice(7) as Reason) : reasonFromText(text)) ?? null;
+      if (!r) return reply(L('Please pick one so we can plan the doctor’s time:', 'من فضلكم اختاروا واحدة عشان ننظّم وقت الدكتور:'), reasonButtons(L));
       convo.reason = r;
       convo.step = 'note';
-      return reply(
-        `${REASONS[r].label}, usually about ${expectedFor(c.s, r)} min with the doctor. In a few words, what is the problem? (e.g. "fever for 3 days")`,
-        [{ id: 'skip', title: 'Skip' }],
-      );
+      return reply(L('In a few words, what is the problem? (e.g. "fever for 3 days")', 'في كلمتين، إيه المشكلة؟ (مثلًا "سخونية من 3 أيام")'), buttons(L, 'skip'));
     }
     if (convo.step === 'note') {
-      convo.note = b === 'skip' ? '' : cmd.text.trim().slice(0, 140);
-      convo.step = 'range';
-      const btns = rangeButtons(c, convo.reason ?? 'followup');
-      if (!btns.length) {
-        convo.step = 'idle';
-        return reply('Tonight is fully booked. Reply "book" tomorrow and we’ll find you a time.');
-      }
-      return reply('Which time range works for you?', btns);
+      convo.note = b === 'skip' ? '' : text.trim().slice(0, 140);
+      return offerDays();
+    }
+    if (convo.step === 'day' || b.startsWith('day:')) {
+      const n = firstNumber(text);
+      const t = text.trim().toLowerCase();
+      const day = b.startsWith('day:')
+        ? b.slice(4)
+        : cal && /^(today|النهارد[هة]|اليوم)$/.test(t)
+          ? cal.today
+          : cal && /^(tomorrow|بكر[هةا])$/.test(t)
+            ? addDays(cal.today, 1)
+            : n !== null
+              ? days()[n - 1]
+              : undefined;
+      if (!cal || !day || !days().includes(day)) return offerDays();
+      if (day === cal.day) return offerRanges();
+      // the chat goes on with that day's evening, which holds its times
+      c.forward = { day, convo: { ...convo, step: 'range' } };
+      c.s.convos[phone] = { step: 'idle', updatedAt: c.now, movedTo: day, ...(convo.lang && { lang: convo.lang }) };
+      return;
     }
     if (convo.step === 'range' || b.startsWith('range:')) {
       const avail = availability(c.s, convo.reason ?? 'followup', c.now).filter((a) => a.range.end > c.now);
-      const n = firstNumber(cmd.text);
+      const n = firstNumber(text);
       const pick = b.startsWith('range:')
         ? avail.find((a) => a.range.id === b.slice(6))
         : n !== null
           ? avail[n - 1]
           : undefined;
-      if (!pick) return reply('Please choose a time range:', rangeButtons(c, convo.reason ?? 'followup'));
-      if (!pick.canFit) return reply('That range just filled up. Please pick another:', rangeButtons(c, convo.reason ?? 'followup'));
+      if (!pick) return reply(L('Please choose a time range:', 'من فضلكم اختاروا ميعاد:'), rangeButtons(c, convo.reason ?? 'followup', L));
+      if (!pick.canFit) return reply(L('That range just filled up. Please pick another:', 'الميعاد ده لسه متملي حالًا. من فضلكم اختاروا غيره:'), rangeButtons(c, convo.reason ?? 'followup', L));
       const who = convo.name ?? name;
-      c.s.convos[phone] = { step: 'idle', updatedAt: c.now };
+      c.s.convos[phone] = { step: 'idle', updatedAt: c.now, ...(convo.lang && { lang: convo.lang }) };
       book(c, {
         type: 'book', patientId: patient?.id, name: who, phone, rangeId: pick.range.id, reason: convo.reason ?? 'followup', note: convo.note, source: 'whatsapp',
       });
@@ -587,39 +715,39 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   switch (intent) {
     case 'arrived':
       if (e) return claimHere(c, e.id, 'whatsapp');
-      return reply("I can't find a booking for this number tonight. Would you like to book?", [{ id: 'book', title: 'Book a visit' }]);
+      return reply(L("I can't find a booking for this number today. Would you like to book?", 'مش لاقيين حجز للرقم ده النهارده. تحبوا تحجزوا؟'), buttons(L, 'book'));
     case 'coming':
       if (e) return coming(c, e.id);
       break;
     case 'late': {
       if (!e) break;
-      const mins = firstNumber(cmd.text);
+      const mins = firstNumber(text);
       const w = waitFor(c.s, e.id, c.now);
       if (mins !== null && w && mins + c.s.settings.lateRuleMin <= w.low) {
         e.status = e.status === 'booked' ? 'coming' : e.status;
         e.asked.check = true;
-        return reply(`No problem, ${mins} min is fine. ${waitLine(c, e)}`);
+        return reply(L(`No problem, ${mins} min is fine. ${waitLine(c, e)}`, `مفيش مشكلة، ${mins} دقيقة تمام. ${waitLine(c, e)}`));
       }
-      return pushBack(c, e.id, cmd.text);
+      return pushBack(c, e.id, text);
     }
     case 'pushBack':
       if (e) return pushBack(c, e.id);
       break;
     case 'cancel':
-      c.s.convos[phone] = { step: 'idle', updatedAt: c.now };
+      c.s.convos[phone] = { step: 'idle', updatedAt: c.now, ...(convo.lang && { lang: convo.lang }) };
       if (e) return cancel(c, e.id);
-      return reply('Okay, nothing booked. Reply "book" any time.');
+      return reply(L('Okay, nothing booked. Reply "book" any time.', 'تمام، مفيش حجز. ابعتوا "حجز" في أي وقت.'));
     case 'status':
-      if (e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`, [
-        { id: 'coming', title: 'On my way' },
-        { id: 'push', title: 'Push me back' },
-      ]);
+      if (e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`, dated ? buttons(L, 'cancel') : buttons(L, 'coming', 'push'));
       break;
     case 'book':
-      if (e) return reply(`You already have #${e.token} tonight. ${waitLine(c, e)}`);
+      if (e) return reply(L(`You already have a visit, #${e.token}. ${waitLine(c, e)}`, `عندكم حجز بالفعل، رقم #${e.token}. ${waitLine(c, e)}`));
       convo.step = patient ? 'reason' : 'name';
-      if (patient) return reply(`Hi ${patient.name.split(' ')[0]}! What is the visit for?`, REASON_BUTTONS);
-      return reply(`Welcome to ${c.s.doctor.name}'s clinic. I'm the booking assistant. What is the patient's full name?`);
+      if (patient) return reply(L(`Hi ${patient.name.split(' ')[0]}! What is the visit for?`, `أهلًا يا ${patient.name.split(' ')[0]}! الزيارة عشان إيه؟`), reasonButtons(L));
+      return reply(L(
+        `Welcome to ${c.s.doctor.name}'s clinic. I'm the booking assistant. What is the patient's full name?`,
+        `أهلًا بيكم في عيادة ${c.s.doctor.name}. أنا مساعد الحجز. إيه اسم المريض بالكامل؟`,
+      ));
     default:
       break;
   }
@@ -627,15 +755,12 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   if (e) {
     // Free text we don't understand while a booking is active: the desk sees it in the inbox.
     alertDesk(c, 'info', `New WhatsApp message from #${e.token} ${e.name}.`, e.id);
-    return reply(`Thanks, the clinic will reply here shortly. ${waitLine(c, e)}`, [
-      { id: 'status', title: 'My place in line' },
-      { id: 'coming', title: 'On my way' },
-      { id: 'here', title: "I'm at the clinic" },
-    ]);
+    return reply(L(`Thanks, the clinic will reply here shortly. ${waitLine(c, e)}`, `شكرًا، العيادة هترد هنا حالًا. ${waitLine(c, e)}`), buttons(L, 'status', 'coming', 'here'));
   }
-  return reply(`Hello! I'm ${c.s.doctor.name}'s booking assistant. I can book a visit and keep you posted on your turn.`, [
-    { id: 'book', title: 'Book a visit' },
-  ]);
+  return reply(L(
+    `Hello! I'm ${c.s.doctor.name}'s booking assistant. I can book a visit and keep you posted on your turn.`,
+    `أهلًا! أنا مساعد الحجز في عيادة ${c.s.doctor.name}. أقدر أحجز لكم زيارة وأبلّغكم بدوركم أول بأول.`,
+  ), buttons(L, 'book'));
 };
 
 // ---------------------------------------------------------------- dispatcher
@@ -709,5 +834,5 @@ export const apply = (state: ClinicState, cmd: Command, now: number): Result => 
     return { state, notices: [], ok: false, error: c.error };
   }
   c.s.version += 1;
-  return { state: c.s, notices: c.notices, ok: !c.error, error: c.error, entryId: c.entryId };
+  return { state: c.s, notices: c.notices, ok: !c.error, error: c.error, entryId: c.entryId, ...(c.forward && { forward: c.forward }) };
 };

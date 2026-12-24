@@ -11,7 +11,6 @@ import { Avatar, Device, Icon, Logo, Render, Toast, type IconName, HeartLine } f
 import { HealthScreen, SINCE, todaysDoses, useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 import { TodayBento } from './Insights';
 import { LiveQueue } from './LiveQueue';
-import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { Lanterns, Skyline, VideoArt } from '../ui/DorakArt';
 import { QueueTicket } from '../ui/DorakMoments';
 import { VisitCard, type VisitStage } from '../ui/HomeBooked';
@@ -22,7 +21,7 @@ import { feel, setFeel } from '../lib/feel';
 import { dayTime, SceneCard, SceneEmpty, SceneFamily } from '../ui/DorakScenes';
 import { SeeDoctorCard, VideoCard } from '../ui/HomeTop';
 import { Sheet } from '../ui/primitives';
-import { ALL_COMPLAINTS, liveLinkFor, bookingPreview, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
+import { ALL_COMPLAINTS, liveLinkFor, complaintsFor, SPECIALTIES, specialtyOf, type SpecialtyId, type VisitMode } from '@dorak/core';
 import { Assistant, AskCard } from '../ui/Assistant';
 import { dayLabel } from './PatientLanding';
 import { roomText, specText } from '../lib/labels';
@@ -41,8 +40,8 @@ const latestEntry = (s: ClinicState, patientId: string): Entry | undefined =>
 /** The evenings a patient can book at this clinic; picking one reopens the app on that day. */
 export type DayPick = { list: string[]; today: string; day: string; pick: (day: string) => void };
 
-/** `onChangeClinic` goes back to the doctor list, on doctors of one kind when the health assistant suggested it. */
-export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic, days }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: (kind?: SpecialtyId) => void; days?: DayPick }) => {
+/** `onChangeClinic` goes back to the doctor list, on doctors of one kind when the health assistant suggested it; `book` opens the picked doctor on booking. */
+export const PatientApp = ({ fullscreen = false, startTab = 'home', startRange, onChangeClinic, days }: { fullscreen?: boolean; startTab?: Tab; startRange?: string; onChangeClinic?: (kind?: SpecialtyId, book?: boolean) => void; days?: DayPick }) => {
   const i = useT();
   const s = useClinic();
   const now = useNow(10_000);
@@ -353,15 +352,13 @@ const greetingKey = () => {
 };
 
 const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, send, onAsk }: {
-  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode, rangeId?: string) => void; save: Save; onChangeClinic?: (kind?: SpecialtyId) => void; unread?: number; send: Send; onAsk: () => void;
+  s: ClinicState; me: Profile; entry?: Entry; now: number; go: (t: Tab) => void; book: (m: VisitMode, rangeId?: string) => void; save: Save; onChangeClinic?: (kind?: SpecialtyId, book?: boolean) => void; unread?: number; send: Send; onAsk: () => void;
 }) => {
   const i = useT();
   const hx = useHx();
   const fmt = useTimeFmt();
   const tz = s.settings.timeZone;
   const w = entry ? waitFor(s, entry.id, now) : null;
-  // the doctor card's strip from the live evening: the queue's own estimate, lengths only
-  const preview = useMemo(() => bookingPreview(s, now), [s, now]);
   const next = availability(s, 'followup', now).find((a) => a.canFit);
   const video = entry?.mode === 'video';
   const leave = entry && w ? (video ? { v: hx('fromHome'), sub: '', good: true, small: true } : leaveInfo(s, entry, w, now, i)) : null;
@@ -412,7 +409,11 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       ) : entry && w && leave ? (
         <BoldTurn s={s} e={entry} w={w} now={now} go={go} send={send} leave={leave} video={video} />
       ) : (
-        <SeeDoctorCard open={!!next} nextFree={next ? i.range(next.range, tz) : null} room={s.settings.room} doctor={s.doctor.name} onBook={() => book('clinic')} time={dayTime(now, tz)}
+        // "Book a visit" hands over no doctor: the patient picks one from the list (the demo has a single clinic, so it books there)
+        <SeeDoctorCard time={dayTime(now, tz)}
+          {...(onChangeClinic
+            ? { open: true, nextFree: null, onBook: () => onChangeClinic(undefined, true) }
+            : { open: !!next, nextFree: next ? i.range(next.range, tz) : null, room: s.settings.room, doctor: s.doctor.name, onBook: () => book('clinic') })}
           t={{ open: hx('openToday'), closed: i.t('home.full'), title: hx('bookTitle'), nextFree: i.t('home.nextFree'), book: i.t('home.book'), signOpen: i.t('sc.signOpen'), signClosed: i.t('sc.signClosed') }} />
       )}
 
@@ -445,15 +446,6 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
       )}
 
 
-      <section className="col" style={{ gap: 10 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{i.t('home.yourClinic')}</h2>
-          {onChangeClinic && <button className="btn btn-ghost btn-sm" onClick={() => onChangeClinic()}>{i.t('home.change')}</button>}
-        </div>
-        <DoctorCardLive initials={initialsOf(s.doctor.name)} photo={s.doctor.photo} name={s.doctor.name} specialty={specText(s.doctor.specialty, i)} area={s.clinic.area}
-          rating={s.doctor.rating} reviews={s.doctor.reviews} fee={s.doctor.fee} status={s.doctorStatus.status} preview={preview} at={now} tz={s.settings.timeZone}
-          dayText={null} onOpen={() => book('clinic')} />
-      </section>
     </div>
   );
 };
@@ -463,8 +455,33 @@ const initialsOf = (name: string) => name.replace(/^Dr\.?\s+/, '').split(/\s+/).
 // ---------------------------------------------------------------- booking
 
 type Send = ReturnType<typeof useCommand>['send'];
-const REASON_ICON: Record<Reason, IconName> = { new: 'stetho', followup: 'refresh', results: 'flask', procedure: 'pill', urgent: 'zap' };
-const REASON_TONE: Record<Reason, string> = { new: 'c-teal', followup: 'c-blue', results: 'c-pink', procedure: 'c-orange', urgent: 'c-red' };
+
+/** The days a visit can be booked on, as calendar weeks: every date from the first open day's week to the last one's, closed days greyed out. */
+const DayCalendar = ({ days }: { days: DayPick }) => {
+  const i = useT();
+  const loc = i.lang === 'ar' ? 'ar-EG' : 'en-US';
+  const at = (d: string) => new Date(`${d}T12:00:00Z`);
+  const text = (d: string, o: Intl.DateTimeFormatOptions) => at(d).toLocaleDateString(loc, { ...o, timeZone: 'UTC' });
+  const first = days.list[0]!;
+  const last = days.list[days.list.length - 1]!;
+  // weeks start on Saturday, as calendars in Egypt do
+  const start = addDays(first, -((at(first).getUTCDay() + 1) % 7));
+  const weeks = Math.ceil((Math.round((at(last).getTime() - at(start).getTime()) / 86_400_000) + 1) / 7);
+  const cells = Array.from({ length: weeks * 7 }, (_, n) => addDays(start, n));
+  const month = (d: string) => text(d, { month: 'long' });
+  return (
+    <div className="ap-cal" role="group" aria-label={i.t('book.day')}>
+      <div className="ap-cal-month">{month(first) === month(last) ? month(first) : `${month(first)} – ${month(last)}`}</div>
+      {cells.slice(0, 7).map((d) => <span key={d} className="ap-cal-dow" aria-hidden="true">{text(d, { weekday: i.lang === 'ar' ? 'narrow' : 'short' })}</span>)}
+      {cells.map((d) => (
+        <button key={d} className="ap-cal-day num" disabled={!days.list.includes(d)} aria-pressed={d === days.day} aria-current={d === days.today ? 'date' : undefined}
+          aria-label={text(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => d !== days.day && days.pick(d)}>
+          {Number(d.slice(8))}
+        </button>
+      ))}
+    </div>
+  );
+};
 
 /** What the ticket shows after a booking: the real range, and the entry (its number) once the engine made it. */
 type Booked = { entryId?: string; start: number; end: number; mode: VisitMode };
@@ -524,13 +541,10 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
 
       <div className="col" style={{ padding: 16, gap: 24 }}>
         <section className="col" style={{ gap: 10 }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{hx('where')}</h2>
-          <div className="ap-modes" role="radiogroup" aria-label={hx('where')}>
-            {([['clinic', hx('atClinic'), 'stetho', 'c-teal'], ['video', hx('videoCall'), 'video', 'c-blue']] as [VisitMode, string, IconName, string][]).map(([m, label, icon, tone]) => (
-              <button key={m} className="choice ap-mode" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}>
-                <span className={`ap-ico ${tone}`}><Icon name={icon} size={20} color="#fff" weight="fill" /></span>
-                <strong>{label}</strong>
-                <span className="num" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.doctor.fee} {i.t('common.egp')}</span>
+          <div className="seg" role="group" aria-label={hx('where')}>
+            {([['clinic', hx('atClinic'), 'stetho'], ['video', hx('videoCall'), 'video']] as [VisitMode, string, IconName][]).map(([m, label, icon]) => (
+              <button key={m} className="row" style={{ gap: 6 }} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                <Icon name={icon} size={17} weight={mode === m ? 'fill' : 'regular'} />{label}
               </button>
             ))}
           </div>
@@ -539,7 +553,6 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
 
         <section className="col" style={{ gap: 10 }}>
           <h2 className="kicker" style={{ margin: 0 }}>{hx('complaint')}</h2>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{hx('complaintHint')}</p>
           <div className="ap-chips">
             {complaintsFor(s.doctor.specialty).map((c) => {
               const on = picked.includes(c.id);
@@ -548,7 +561,8 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
                   const next = on ? picked.filter((x) => x !== c.id) : [...picked, c.id];
                   setPicked(next);
                   const reasons = next.map((id) => ALL_COMPLAINTS.find((x) => x.id === id)!.reason);
-                  if (reasons.length) setReason(reasons.reduce((a, b) => (expectedFor(s, b) > expectedFor(s, a) ? b : a)));
+                  // the chips are the only way to say the visit type here, so nothing picked goes back to a new problem
+                  setReason(reasons.length ? reasons.reduce((a, b) => (expectedFor(s, b) > expectedFor(s, a) ? b : a)) : 'new');
                 }}>
                   <Icon name={c.icon as IconName} size={17} weight={on ? 'fill' : 'regular'} />{i.lang === 'ar' ? c.ar : c.en}
                 </button>
@@ -560,15 +574,12 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
               {SINCE.map((x) => <button key={x.id} className="ap-chipbtn soft" aria-pressed={since === x.id} onClick={() => setSince(since === x.id ? '' : x.id)}>{i.lang === 'ar' ? x.ar : x.en}</button>)}
             </div>
           )}
-          <div className="ap-est" aria-live="polite">
-            <span className="ap-ico c-pink"><Icon name="timer" size={20} color="#fff" weight="fill" /></span>
-            <span className="grow">
-              <span className="ap-k" style={{ display: 'block' }}>{hx('estTitle')} · {i.reason(reason)}</span>
-              <strong key={visitMin} className="flip-in" style={{ fontSize: 20 }}>{hx('estVal', { n: visitMin })}</strong>
-              {byAi ? <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('estAi')}</span>
-                : <span className="ap-k" style={{ display: 'block', fontSize: 12 }}>{hx('docAvg', { n: Math.round((s.settings.avgByReason.new + s.settings.avgByReason.followup + s.settings.avgByReason.results + s.settings.avgByReason.procedure) / 4) })}</span>}
-            </span>
-          </div>
+          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder={i.t('book.problemPh')} aria-label={i.t('book.problem')} dir="auto" />
+          <p className="row" style={{ margin: 0, gap: 6, fontSize: 13, color: 'var(--muted)' }} aria-live="polite">
+            <Icon name="timer" size={16} />
+            <strong key={visitMin} className="flip-in" style={{ color: 'var(--text)' }}>{i.t('book.about', { n: visitMin })}</strong>
+            {byAi && <span>· {hx('estAi')}</span>}
+          </p>
         </section>
 
         {people.length > 1 && (
@@ -585,39 +596,8 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
         )}
 
         <section className="col" style={{ gap: 10 }}>
-          <h2 className="kicker" style={{ margin: 0 }}>{hx('visitType')}</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 8 }}>
-            {(['new', 'followup', 'results', 'procedure'] as Reason[]).map((r) => (
-              <button key={r} className="choice col" style={{ gap: 8, alignItems: 'flex-start' }} onClick={() => setReason(r)} aria-pressed={reason === r}>
-                <span className={`ap-ico ${REASON_TONE[r]}`}><Icon name={REASON_ICON[r]} size={19} color="#fff" /></span>
-                <strong style={{ fontSize: 15 }}>{i.reason(r)}</strong>
-                <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{i.t('book.about', { n: expectedFor(s, r) })}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <label className="field">
-          <span>{i.t('book.problem')} <span style={{ color: 'var(--muted)', fontWeight: 500 }}>({i.t('book.problemHint')})</span></span>
-          <textarea className="textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder={i.t('book.problemPh')} dir="auto" />
-        </label>
-
-        {days && days.list.length > 1 && (
-          <section className="col" style={{ gap: 10 }}>
-            <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.day')}</h2>
-            <div className="ap-chips">
-              {days.list.map((d) => (
-                <button key={d} className="ap-chipbtn" aria-pressed={d === days.day} onClick={() => d !== days.day && days.pick(d)}>
-                  {dayLabel(d, days.today, i)}{d > addDays(days.today, 1) && <span className="num">{Number(d.slice(8))}</span>}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="col" style={{ gap: 10 }} role="radiogroup" aria-label={i.t('book.when')}>
           <h2 className="kicker" style={{ margin: 0 }}>{i.t('book.when')}</h2>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{i.t('book.whenHint')}</p>
+          {days && days.list.length > 1 && <DayCalendar days={days} />}
           {avail.length === 0 && (
             <div className="state" style={{ padding: '24px 12px' }}>
               <span className="state-icon"><Icon name="clock" size={30} /></span>
@@ -625,6 +605,7 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
               <p>{i.t('book.noTimesHint')}</p>
             </div>
           )}
+          <div className="col" style={{ gap: 10 }} role="radiogroup" aria-label={i.t('book.when')}>
           {avail.map((a) => {
             const on = chosen?.range.id === a.range.id;
             return (
@@ -643,9 +624,7 @@ const Book = ({ s, me, now, mode: initialMode, range, back, onBooked, send, days
               </button>
             );
           })}
-          <p className="row" style={{ fontSize: 12.5, margin: 0, alignItems: 'flex-start', color: 'var(--muted)' }}>
-            <Icon name="shield" size={16} /> {i.t('book.buffer', { n: s.settings.bufferMinPerHour })}
-          </p>
+          </div>
         </section>
       </div>
 
@@ -1158,11 +1137,12 @@ const SettingsSection = ({ account }: { account?: MeApi['account'] }) => {
           <span className="st-label">{i.t('st.sounds')}</span>
           <Toggle on={sounds} label={i.t('st.sounds')} onChange={(on) => { setFeel(on); setSounds(on); }} />
         </div>
-        {account?.switchRole && (
-          <button className="st-row st-btn" onClick={account.switchRole}>
+        {account?.roleSwitch && (
+          <div className="st-row" style={{ flexWrap: 'wrap', paddingBlock: 8 }}>
             <span className="st-ico"><Repeat size={16} /></span>
-            <span className="st-label">{i.t('st.switch')}</span>
-          </button>
+            <span className="st-label">{i.t('common.switch')}</span>
+            {account.roleSwitch}
+          </div>
         )}
         {account && (
           <button className="st-row st-btn" onClick={() => void account.logout()}>

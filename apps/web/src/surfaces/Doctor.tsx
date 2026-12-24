@@ -24,7 +24,7 @@ const TEXT = {
     nowWithYou: 'Now with you', roomFree: 'Room is free', callFirst: 'Call your first patient', nobody: 'Nobody waiting',
     yrs: '{n} yrs', pastVisits: '{n} past visits', firstVisit: 'First visit', allergy: 'Allergy', inRoom: '{n} min in room', planned: 'planned {n} min',
     finishNext: 'Finish · call next', callNext: 'Call next patient', finishLast: 'Finish visit',
-    callSec: 'Call the secretary', secComing: 'Secretary is on the way…', secCalled: 'The secretary has been called', phoneDesk: 'Phone the desk',
+    callSec: 'Call the secretary', secComing: 'Secretary is on the way…', secCalled: 'The secretary has been called',
     seen: 'Seen', waiting: 'Waiting', doneBy: 'Done by', upNext: 'Up next', allergyShort: 'allergy',
     tabRoom: 'Room', tabLine: 'Line', tabFollow: 'Follow-up',
     plan: 'Home plan', planSub: 'Daily reminders on {name}’s phone. They tick each dose and log each reading.', track: 'Track every day', meds: 'Medicines',
@@ -42,7 +42,7 @@ const TEXT = {
     nowWithYou: 'معاك دلوقتي', roomFree: 'الأوضة فاضية', callFirst: 'نادي أول مريض', nobody: 'مفيش حد مستني',
     yrs: '{n} سنة', pastVisits: '{n} كشوفات قبل كده', firstVisit: 'أول كشف', allergy: 'حساسية', inRoom: '{n} دقيقة جوّه', planned: 'المتوقع {n} دقيقة',
     finishNext: 'خلّص · نادي اللي بعده', callNext: 'نادي المريض اللي بعده', finishLast: 'خلّص الكشف',
-    callSec: 'نادي السكرتيرة', secComing: 'السكرتيرة جاية…', secCalled: 'السكرتيرة اتنادت', phoneDesk: 'كلّم المكتب',
+    callSec: 'نادي السكرتيرة', secComing: 'السكرتيرة جاية…', secCalled: 'السكرتيرة اتنادت',
     seen: 'اتكشف', waiting: 'مستني', doneBy: 'تخلص حوالي', upNext: 'اللي بعده', allergyShort: 'حساسية',
     tabRoom: 'الأوضة', tabLine: 'الدور', tabFollow: 'المتابعة',
     plan: 'خطة البيت', planSub: 'تذكير يومي على موبايل {name}. بيعلّم كل جرعة ويسجّل كل قياس.', track: 'يقيس كل يوم', meds: 'أدوية',
@@ -249,12 +249,9 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           <Icon name="video" size={20} weight="fill" />{i.lang === 'ar' ? `ابدأ مكالمة الفيديو مع ${cur.name.split(' ')[0]}` : `Start video call with ${cur.name.split(' ')[0]}`}
         </a>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <button className={`btn btn-lg ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
-          <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}
-        </button>
-        <a className="btn btn-lg btn-ghost" style={{ fontSize: 14.5 }} href={`tel:${s.clinic.deskPhone}`}><Icon name="phone" size={18} />{tx('phoneDesk')}</a>
-      </div>
+      <button className={`btn btn-lg btn-block ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
+        <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}
+      </button>
 
           {cur && <HomePlan s={s} e={cur} tx={tx} />}
         </>

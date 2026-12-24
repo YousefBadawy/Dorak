@@ -1,0 +1,53 @@
+import { addDays, isActive, rangesFor, type Command } from '@dorak/core';
+import { understand } from './ai';
+import type { ClinicRecord } from './db/repos';
+import type { AppCtx } from './http';
+
+const OPEN_VISIT = ['booked', 'coming', 'here_claimed', 'checked_in'];
+
+/**
+ * One WhatsApp message to a clinic's assistant. A chat belongs to the clinic's current evening,
+ * except when the patient is booking another day (the chat moved there, see Conversation.movedTo)
+ * or asks about, or cancels, a visit they hold on a later day.
+ */
+export const chatInbound = async (
+  ctx: Pick<AppCtx, 'evenings' | 'repos' | 'config' | 'now' | 'rulebook'>,
+  clinic: ClinicRecord,
+  m: { phone: string; name?: string; text: string; buttonId?: string },
+) => {
+  const { evenings, repos } = ctx;
+  const id = clinic.clinic.id;
+  const today = evenings.currentDay(clinic, ctx.now());
+  const open: string[] = [];
+  for (let i = 0; i <= ctx.config.bookingDaysAhead; i++) {
+    const d = addDays(today, i);
+    if (rangesFor(clinic, d).length) open.push(d);
+  }
+  const intent = m.buttonId ? undefined : await understand(m.text, await ctx.rulebook.text('whatsapp'));
+
+  const tonight = await evenings.get(id, today);
+  let day = today;
+  for (let hop = 0, s = tonight; hop < 3; hop++) {
+    const moved = s.convos[m.phone]?.movedTo;
+    if (!moved || moved === day || !open.includes(moved)) break;
+    day = moved;
+    s = await evenings.get(id, day);
+  }
+  const aboutVisit = [intent, m.buttonId].some((x) => x === 'cancel' || x === 'status');
+  const busyTonight = (tonight.convos[m.phone]?.step ?? 'idle') !== 'idle' || Object.values(tonight.entries).some((e) => e.phone === m.phone && isActive(e));
+  if (day === today && !busyTonight) {
+    const user = await repos.users.byPhone(m.phone);
+    const next = user && (await repos.bookings.forUser(user.id, today)).find((b) => b.clinicId === id && b.day > today && OPEN_VISIT.includes(b.status));
+    // also when that evening asked them something (the language) and this is the answer
+    if (next && open.includes(next.day) && (aboutVisit || (await evenings.get(id, next.day)).convos[m.phone]?.pending !== undefined)) day = next.day;
+  }
+
+  let cmd: Command = { type: 'inbound', phone: m.phone, name: m.name, text: m.text, buttonId: m.buttonId, intent, calendar: { day, today, open } };
+  for (let hop = 0; ; hop++) {
+    const r = await evenings.dispatch(id, day, cmd, { kind: 'whatsapp' });
+    if (!r.forward || hop >= 2) return { ...r, moved: hop > 0 }; // moved: tonight heard the message, another day answered it
+    // the patient picked another day: its evening asks for the time
+    day = r.forward.day;
+    cmd = { type: 'inbound', phone: m.phone, name: m.name, text: '', resume: r.forward.convo, calendar: { day, today, open } };
+  }
+};

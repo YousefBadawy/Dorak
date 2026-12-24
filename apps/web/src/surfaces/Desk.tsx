@@ -92,7 +92,7 @@ const useMedia = (q: string) =>
     () => true,
   );
 
-export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean; /** Switch / sign-out buttons from the workspace. */ account?: ReactNode }) => {
+export const DeskApp = ({ fullscreen = false, account, roleSwitch }: { fullscreen?: boolean; /** Switch / sign-out buttons from the workspace. */ account?: ReactNode; /** This account's other apps, shown in Settings. */ roleSwitch?: ReactNode }) => {
   const i = useT();
   const tx = txFor(i);
   const [screen, setScreen] = useState(false);
@@ -192,7 +192,7 @@ export const DeskApp = ({ fullscreen = false, account }: { fullscreen?: boolean;
       )}
 
       {form && <PatientForm kind={form} close={() => setForm(null)} send={send} tx={tx} />}
-      {settingsOpen && <SettingsDrawer s={s} close={() => setSettingsOpen(false)} send={send} tx={tx} />}
+      {settingsOpen && <SettingsDrawer s={s} close={() => setSettingsOpen(false)} send={send} tx={tx} roleSwitch={roleSwitch} />}
     </div>
   );
 };
@@ -621,7 +621,8 @@ const PatientForm = ({ kind, close, send, tx }: { kind: 'walkin' | 'urgent'; clo
   );
 };
 
-const SettingsDrawer = ({ s, close, send, tx }: { s: ClinicState; close: () => void; send: Send; tx: Tx }) => {
+const SettingsDrawer = ({ s, close, send, tx, roleSwitch }: { s: ClinicState; close: () => void; send: Send; tx: Tx; roleSwitch?: ReactNode }) => {
+  const i = useT();
   useEscape(close);
   const st = s.settings;
   const num = (key: 'lateRuleMin' | 'checkAheadMin' | 'maxPushBacks' | 'bufferMinPerHour', label: string, hint: string, min: number, max: number) => (
@@ -641,6 +642,7 @@ const SettingsDrawer = ({ s, close, send, tx }: { s: ClinicState; close: () => v
           <strong className="display" style={{ fontSize: 21 }}>{tx('rulesTitle')}</strong>
           <button className="icon-btn" aria-label={tx('close')} onClick={close}><Icon name="x" /></button>
         </div>
+        {roleSwitch && <div className="field"><span>{i.t('common.switch')}</span>{roleSwitch}</div>}
         <div className="field">
           <span>{tx('whoChecks')}</span>
           {(['secretary', 'secretary_or_patient'] as const).map((v) => (

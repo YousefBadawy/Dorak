@@ -1,4 +1,4 @@
-import type { Intent, Reason } from './types';
+import type { ChatLang, Intent, Reason } from './types';
 
 // Rule-based understanding of WhatsApp replies in Egyptian Arabic and English.
 // The API can override with an LLM when the rules return 'unknown' (see apps/api/src/ai.ts).
@@ -28,6 +28,14 @@ export const toLatinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String(
 export const firstNumber = (s: string): number | null => {
   const m = toLatinDigits(s).match(/\d+/);
   return m ? Number(m[0]) : null;
+};
+
+/** "عربي" or "English" at any time; a looser match and the option number only when we have just asked. */
+export const langFromText = (raw: string, asked: boolean): ChatLang | null => {
+  const t = toLatinDigits(raw.trim()).toLowerCase();
+  if (/^(عربي|العربية|arabic)$/.test(t) || (asked && (t === '1' || /عرب|arab/.test(t)))) return 'ar';
+  if (/^(english|انجليزي|إنجليزي)$/.test(t) || (asked && (t === '2' || /eng|نجليز/.test(t)))) return 'en';
+  return null;
 };
 
 export const REASON_ORDER: Reason[] = ['new', 'followup', 'results', 'procedure'];

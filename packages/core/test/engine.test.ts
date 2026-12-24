@@ -177,16 +177,102 @@ describe('WhatsApp assistant', () => {
     expect(s.messages.at(-1)!.text).toContain(`Token #${e.token}`);
   });
 
+  it('a new chat starts with the language, then answers the first message and keeps that language', () => {
+    const phone = '+201007770001';
+    const last = (s: ClinicState) => s.messages.filter((m) => m.phone === phone && m.direction === 'out').at(-1)!;
+    let s = apply(fresh(), { type: 'inbound', phone, text: 'عايز احجز' }, T0).state;
+    expect(last(s).buttons?.map((b) => b.id)).toEqual(['lang:ar', 'lang:en']);
+    // anything but a language is asked again, and the first message is not lost
+    s = apply(s, { type: 'inbound', phone, text: 'ok' }, T0).state;
+    expect(last(s).buttons?.[0]?.id).toBe('lang:ar');
+    const ar = run(s, [
+      { type: 'inbound', phone, text: '١' }, // a typed option number, as on a text-only channel
+      { type: 'inbound', phone, text: 'سارة علي' },
+      { type: 'inbound', phone, text: '', buttonId: 'reason:new' },
+      { type: 'inbound', phone, text: '', buttonId: 'skip' },
+    ]).state;
+    expect(ar.messages.filter((m) => m.phone === phone && m.direction === 'out').map((m) => m.text).slice(2).join('\n').replaceAll(ar.doctor.name, '')).not.toMatch(/[a-z]{4}/i); // no English left, the doctor's name aside
+    expect(last(ar).buttons?.[0]?.title).toMatch(/م · فاضل \d+$/);
+    const booked = apply(ar, { type: 'inbound', phone, text: '', buttonId: 'range:r2' }, T0).state;
+    expect(last(booked).text).toMatch(/^تم الحجز: سارة علي/);
+    expect(booked.convos[phone]).toMatchObject({ step: 'idle', lang: 'ar' });
+    // the clinic's own messages to that number follow it too
+    const e = Object.values(booked.entries).find((x) => x.phone === phone)!;
+    expect(last(apply(booked, { type: 'checkIn', entryId: e.id }, T0).state).text).toMatch(/^تم تسجيل الحضور/);
+
+    const en = run(s, [{ type: 'inbound', phone, text: '', buttonId: 'lang:en' }]).state;
+    expect(last(en).text).toMatch(/full name/);
+    expect(last(apply(en, { type: 'inbound', phone, text: 'عربي' }, T0).state).text).toMatch(/^أهلًا/); // and it can be changed
+  });
+
+  it('asks which day when the server offers more than tonight, and hands the chat to the day picked', () => {
+    const phone = '+201007770002';
+    const calendar = { day: '2026-11-19', today: '2026-11-19', open: ['2026-11-19', '2026-11-20', '2026-11-22'] };
+    const say = (text: string, buttonId?: string): Command => ({ type: 'inbound', phone, text, buttonId, calendar });
+    const out = (s: ClinicState) => s.messages.filter((m) => m.phone === phone && m.direction === 'out').at(-1)!;
+    const asked = run(fresh(), [say('book'), say('', 'lang:en'), say('Mona Adel'), say('', 'reason:followup'), say('cough')]).state;
+    expect(out(asked).text).not.toMatch(/\d+ min/);
+    expect(out(asked).buttons).toEqual([
+      { id: 'day:2026-11-19', title: 'Today' }, { id: 'day:2026-11-20', title: 'Tomorrow' }, { id: 'day:2026-11-22', title: 'Sun, Nov 22' },
+    ]);
+    // tonight: its own times
+    expect(out(apply(asked, say('1'), T0).state).buttons![0]!.id).toMatch(/^range:/);
+    // another day: nothing more is said here; the server carries the answers to that evening
+    const moved = apply(asked, say('', 'day:2026-11-20'), T0);
+    expect(moved.forward).toMatchObject({ day: '2026-11-20', convo: { step: 'range', lang: 'en', name: 'Mona Adel', reason: 'followup', note: 'cough' } });
+    expect(moved.state.convos[phone]).toMatchObject({ step: 'idle', movedTo: '2026-11-20', lang: 'en' });
+    expect(moved.notices).toHaveLength(0);
+    const there = apply(fresh(), { type: 'inbound', phone, text: '', resume: moved.forward!.convo, calendar: { ...calendar, day: '2026-11-20' } }, T0).state;
+    expect(out(there).text).toBe('Which time works for you (Tomorrow)?');
+    expect(there.messages.some((m) => m.phone === phone && m.direction === 'in')).toBe(false);
+    const booked = apply(there, { type: 'inbound', phone, text: '', buttonId: 'range:r3', calendar: { ...calendar, day: '2026-11-20' } }, T0).state;
+    expect(Object.values(booked.entries).find((e) => e.phone === phone)).toMatchObject({ name: 'Mona Adel', rangeId: 'r3', note: 'cough' });
+  });
+
+  it('a visit on an evening that opens many hours from now is expected when it opens, not hours off', () => {
+    const s = fresh();
+    s.nowId = null;
+    const opens = s.ranges[0]!.start;
+    const w = waitFor(s, s.order[0]!, opens - 20 * 60 * 60_000)!;
+    expect(w.etaLow).toBe(opens);
+    expect(w.etaHigh - w.etaLow).toBe(5 * 60_000);
+    // and the chat says so: booked the day before, the turn is at the range, on that day
+    const phone = '+201007770004';
+    const convo = { step: 'range' as const, lang: 'en' as const, name: 'Mona Adel', reason: 'followup' as const, updatedAt: 0 };
+    const empty = { ...fresh(), entries: {}, order: [], nowId: null };
+    const at = opens - 20 * 60 * 60_000;
+    const calendar = { day: '2026-11-19', today: '2026-11-18', open: ['2026-11-18', '2026-11-19'] };
+    const booked = run(empty, [{ type: 'inbound', phone, text: '', resume: convo, calendar }, { type: 'inbound', phone, text: '', buttonId: 'range:r1', calendar }], at).state;
+    expect(booked.messages.filter((m) => m.phone === phone).at(-1)!.text).toMatch(/^Booked: Mona Adel with .+, Tomorrow, 6 – 7\s?PM\. .+ Your turn is expected around 6:00\sPM – 6:05\sPM\./);
+  });
+
+  it('a day with no room left is not offered: a full evening goes straight to the other days', () => {
+    const phone = '+201007770003';
+    const calendar = { day: '2026-11-19', today: '2026-11-19', open: ['2026-11-19', '2026-11-20'] };
+    const full = fresh();
+    full.ranges = full.ranges.map((r) => ({ ...r, end: T0 - 1 }));
+    const s = run(full, [{ type: 'inbound', phone, text: 'book' }, { type: 'inbound', phone, text: '', buttonId: 'lang:en' },
+      { type: 'inbound', phone, text: 'Mona Adel' }, { type: 'inbound', phone, text: '', buttonId: 'reason:new' }, { type: 'inbound', phone, text: '', buttonId: 'skip', calendar }]).state;
+    expect(s.messages.filter((m) => m.phone === phone).at(-1)!.buttons).toEqual([{ id: 'day:2026-11-20', title: 'Tomorrow' }]);
+  });
+
+  it('a booked patient who writes for the first time is asked the language, then answered', () => {
+    const phone = '+201234445556';
+    const s = run(fresh(), [{ type: 'inbound', phone, text: 'دوري امتى' }, { type: 'inbound', phone, text: '', buttonId: 'lang:ar' }]).state;
+    expect(s.messages.find((m) => m.direction === 'out' && /^#\d+ /.test(m.text))!.text).toMatch(/قدامكم|الدور عليكم/);
+  });
+
   it('"وصلت" tells the desk, which confirms the check-in', () => {
-    const s = apply(fresh(), { type: 'inbound', phone: '+201234445556', text: 'وصلت' }, T0).state;
+    const s = run(fresh(), [{ type: 'inbound', phone: '+201234445556', text: 'وصلت' }, { type: 'inbound', phone: '+201234445556', text: '', buttonId: 'lang:ar' }]).state;
     expect(s.entries.e20!.status).toBe('here_claimed');
     expect(s.alerts[0]!.text).toContain('WhatsApp');
   });
 
   it('a short delay that still fits keeps the place; a long one pushes back', () => {
-    let s = apply(fresh(), { type: 'inbound', phone: '+201005557788', text: 'late 5 min' }, T0).state; // Mariam, far away
+    const chat = (phone: string, text: string) => run(fresh(), [{ type: 'inbound', phone, text }, { type: 'inbound', phone, text: '', buttonId: 'lang:en' }]).state;
+    let s = chat('+201005557788', 'late 5 min'); // Mariam, far away
     expect(s.entries.e21!.pushes).toBe(0);
-    s = apply(fresh(), { type: 'inbound', phone: '+201234445556', text: "I'm stuck in traffic, 45 min late" }, T0).state; // Hany, near
+    s = chat('+201234445556', "I'm stuck in traffic, 45 min late"); // Hany, near
     expect(s.entries.e20!.pushes).toBe(1);
   });
 });

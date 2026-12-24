@@ -209,8 +209,19 @@ export interface DeskAlert {
   open: boolean;
 }
 
+export type ChatLang = 'en' | 'ar';
+
 export interface Conversation {
-  step: 'idle' | 'name' | 'reason' | 'note' | 'range';
+  step: 'idle' | 'name' | 'reason' | 'note' | 'day' | 'range';
+  /**
+   * The language this number picked when its WhatsApp chat started. Every message to it uses it; English until picked.
+   * shortcut: kept with the evening, so a number is asked again on another day; store it on the patient when that annoys.
+   */
+  lang?: ChatLang;
+  /** What they wrote before we asked the language; answered once they pick. Set means the question is open. */
+  pending?: string;
+  /** The booking chat went on with this day's evening; the server sends this number's messages there. */
+  movedTo?: string;
   name?: string;
   reason?: Reason;
   note?: string;
@@ -276,7 +287,13 @@ export type Command =
   | { type: 'setReason'; entryId: string; reason: Reason; expectedMin?: number; note?: string }
   | { type: 'updateProfile'; patientId: string; patch: Partial<Omit<Profile, 'id' | 'visits' | 'papers'>> }
   | { type: 'addFamily'; patientId: string; member: Omit<FamilyMember, 'id'> }
-  | { type: 'inbound'; phone: string; text: string; buttonId?: string; name?: string; intent?: Intent }
+  | {
+      type: 'inbound'; phone: string; text: string; buttonId?: string; name?: string; intent?: Intent;
+      /** Server only: the day of the evening this runs on, the clinic's current day, and the days open for booking. */
+      calendar?: { day: string; today: string; open: string[] };
+      /** Server only: a booking chat arriving from another day's evening, ready for its time question. */
+      resume?: Conversation;
+    }
   | { type: 'deskReply'; phone: string; text: string }
   | { type: 'markRead'; phone: string }
   | { type: 'updateSettings'; patch: Partial<Settings> }
@@ -290,4 +307,6 @@ export interface Result {
   ok: boolean;
   error?: string;
   entryId?: string;
+  /** The patient picked another day in the booking chat: the server carries the chat on to that day's evening. */
+  forward?: { day: string; convo: Conversation };
 }

@@ -62,6 +62,9 @@ describe('WhatsApp webhook', () => {
     const phone = `+${from}`;
     expect((await post(message(from, text('عايز احجز')))).statusCode).toBe(200);
     await settle();
+    expect(lastTo(phone).buttons?.map((b) => b.id)).toEqual(['lang:ar', 'lang:en']);
+    await post(message(from, button('lang:en', 'English')));
+    await settle();
     expect(lastTo(phone).text).toMatch(/full name/);
     await post(message(from, text('Sara Ali')));
     await settle();
@@ -69,10 +72,15 @@ describe('WhatsApp webhook', () => {
     await post(message(from, button('reason:followup', 'Follow-up')));
     await post(message(from, button('skip', 'Skip')));
     await settle();
+    expect(lastTo(phone).buttons!.slice(0, 2).map((b) => b.title)).toEqual(['Today', 'Tomorrow']);
+    await post(message(from, button(lastTo(phone).buttons![0]!.id)));
+    await settle();
     const range = lastTo(phone).buttons!.find((b) => b.id.startsWith('range:'))!;
     await post(message(from, button(range.id, range.title)));
     await settle();
-    expect(t.whatsappSent.some((n) => n.phone === phone && /^Booked: Sara Ali/.test(n.text))).toBe(true);
+    const booked = t.whatsappSent.find((n) => n.phone === phone && /^Booked: Sara Ali/.test(n.text))!;
+    expect(booked.text).toMatch(/Your turn is expected around \d/);
+    expect(booked.text).not.toMatch(/ min\b/); // the visit's length is the clinic's business
 
     // The booking belongs to an account for that phone; signing in later shows it.
     const sara = await t.login(phone);
@@ -81,6 +89,46 @@ describe('WhatsApp webhook', () => {
     expect(mine.body.bookings[0]).toMatchObject({ clinicId: 'c-wa', name: 'Sara Ali', status: 'booked' });
     const me = await t.call('GET', '/api/me', undefined, sara.accessToken);
     expect(me.body.user.name).toBe('Sara Ali');
+  });
+
+  it('books another day in the chat; asking about that visit or cancelling it reaches that day', async () => {
+    const from = '201006666666';
+    const phone = `+${from}`;
+    for (const m of [text('book'), button('lang:en'), text('Omar Nabil'), button('reason:new'), button('skip')]) {
+      await post(message(from, m));
+      await settle();
+    }
+    await post(message(from, text('tomorrow')));
+    await settle();
+    expect(lastTo(phone).text).toMatch(/\(Tomorrow\)/);
+    await post(message(from, button(lastTo(phone).buttons!.find((b) => b.id.startsWith('range:'))!.id)));
+    await settle();
+    expect(lastTo(phone).text).toMatch(/^Booked: Omar Nabil with Dr\. Test, Tomorrow, /);
+    const admin = await t.login(ADMIN);
+    const evening = (day: string) => t.call('GET', `/api/clinics/c-wa/evenings/${day}`, undefined, admin.accessToken).then((r) => Object.values(r.body.state.entries) as any[]);
+    expect((await evening(t.tomorrow())).find((e) => e.phone === phone)).toMatchObject({ name: 'Omar Nabil', status: 'booked' });
+    expect((await evening('current')).some((e) => e.phone === phone)).toBe(false);
+    await post(message(from, text('when is my turn')));
+    await settle();
+    expect(lastTo(phone).text).toMatch(/estimated turn Tomorrow, /);
+    await post(message(from, text('cancel')));
+    await settle();
+    expect(lastTo(phone).text).toMatch(/^Cancelled Omar Nabil/);
+  });
+
+  it('a visit booked in the app for another day can be cancelled on WhatsApp, in the language they pick', async () => {
+    const phone = '+201007777777';
+    const p = await t.login(phone, 'Nada Samir');
+    const r = await t.call('POST', `/api/clinics/c-wa/evenings/${t.tomorrow()}/commands`, { command: { type: 'book', rangeId: 'r10', reason: 'followup', source: 'app' } }, p.accessToken);
+    expect(r.body.ok).toBe(true);
+    await post(message(phone.slice(1), text('الغاء')));
+    await settle();
+    expect(lastTo(phone).buttons?.map((b) => b.id)).toEqual(['lang:ar', 'lang:en']);
+    await post(message(phone.slice(1), button('lang:ar')));
+    await settle();
+    expect(lastTo(phone).text).toMatch(/^تم إلغاء زيارة/);
+    const mine = await t.call('GET', '/api/me/bookings', undefined, p.accessToken);
+    expect(mine.body.bookings.filter((b: any) => b.status === 'booked')).toHaveLength(0);
   });
 
   it('ignores Meta\'s retries of the same message and messages to unknown numbers', async () => {

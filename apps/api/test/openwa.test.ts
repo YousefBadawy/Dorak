@@ -148,6 +148,9 @@ describe('OpenWA webhook', () => {
     const from = '201005555555';
     await post(delivery(from, 'عايز احجز'));
     await settle();
+    expect(lastTo(from).text).toContain('2️⃣ English');
+    await post(delivery(from, '2'));
+    await settle();
     expect(lastTo(from).text).toMatch(/full name/);
     expect(lastTo(from).url).toContain(`/sessions/${SESSION}/`);
     await post(delivery(from, 'Mona Adel'));

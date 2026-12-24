@@ -76,6 +76,8 @@ export const Workspace = ({ me }: { me: Me }) => {
   if (!mode) return <ModeChooser me={me} modes={modes} choose={choose} missing={missingRole} />;
   const switcher = modes.length > 1 ? () => choose(null) : undefined;
 
+  const roleSwitch = modes.length > 1 ? <RoleSwitch modes={modes} mode={mode} choose={choose} /> : undefined;
+
   switch (mode.kind) {
     case 'admin':
       return <AdminApp clinicIds={mode.clinicIds} onExit={switcher} />;
@@ -85,18 +87,33 @@ export const Workspace = ({ me }: { me: Me }) => {
           {/* Development: #whatsapp plays a patient on WhatsApp against this clinic. */}
           {import.meta.env.DEV && location.hash.replace(/^#\/?/, '') === 'whatsapp'
             ? <><WhatsAppSim fullscreen /><StaffBar onSwitch={switcher} /></>
-            : <DeskApp fullscreen account={<AccountButtons onSwitch={switcher} />} />}
+            : <DeskApp fullscreen account={<AccountButtons onSwitch={switcher} />} roleSwitch={roleSwitch} />}
         </ClinicBackend>
       );
     case 'doctor':
       return (
         <ClinicBackend clinicId={mode.clinicId} day="current">
-          <DoctorApp fullscreen account={<AccountButtons onSwitch={switcher} />} />
+          <DoctorApp fullscreen account={<>{roleSwitch}<AccountButtons onSwitch={switcher} /></>} />
         </ClinicBackend>
       );
     case 'patient':
-      return <PatientHome me={me} onSwitch={switcher} />;
+      return <PatientHome me={me} onSwitch={switcher} roleSwitch={roleSwitch} />;
   }
+};
+
+/** One tap between the apps this account can open. Shown in each app's settings; "Switch" still opens the full list. */
+const RoleSwitch = ({ modes, mode, choose }: { modes: Mode[]; mode: Mode; choose: (m: Mode) => void }) => {
+  const i = useT();
+  return (
+    <div className="st-langs" role="group" aria-label={i.t('common.switch')} style={{ flexWrap: 'wrap' }}>
+      {modes.map((m) => {
+        const on = modeKey(m) === modeKey(mode);
+        // staff at two clinics: say which one
+        const clinic = 'clinicId' in m && modes.filter((o) => o.kind === m.kind).length > 1 ? ` · ${m.clinicId}` : '';
+        return <button key={modeKey(m)} className={on ? 'on' : ''} aria-pressed={on} style={{ width: 'auto', padding: '0 12px' }} onClick={() => choose(m)}>{i.t(`role.${m.kind}`)}{clinic}</button>;
+      })}
+    </div>
+  );
 };
 
 const MODE_LABEL = { patient: 'Book as a patient', desk: 'Secretary desk', doctor: 'Doctor app', admin: 'Admin console' } as const;
@@ -107,7 +124,7 @@ const ModeChooser = ({ me, modes, choose, missing }: { me: Me; modes: Mode[]; ch
     <div className="dk lt ap fx" style={{ minHeight: '100vh', display: 'flex', justifyContent: 'center', paddingTop: 'var(--sat)' }}>
       <div className="col" style={{ width: '100%', maxWidth: 420, padding: '36px 22px', gap: 14 }}>
         <Logo />
-        <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.split(' ')[0]}, open…</div>
+        <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.replace(/^Dr\.?\s+/i, '').split(' ')[0]}, open…</div>
         {missing && (
           <p className="role-missing">This number isn’t registered as a {missing === 'doctor' ? 'doctor' : 'secretary'} at any clinic yet. Ask the clinic owner to add you in Admin → Staff, then sign in again.</p>
         )}
@@ -219,7 +236,7 @@ const patientDay = async (clinic: PublicClinic): Promise<string> => {
   return bookableDays(clinic)[0] ?? clinic.currentDay;
 };
 
-const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
+const PatientHome = ({ me, onSwitch, roleSwitch }: { me: Me; onSwitch?: () => void; roleSwitch?: ReactNode }) => {
   const { setMe, reload, logout } = useSession();
   const [clinicId, setClinicId] = useState<string | null>(() => store.get('dorak-clinic'));
   const [day, setDay] = useState<string | null>(null);
@@ -228,6 +245,8 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
   const [attempt, setAttempt] = useState(0);
   /** The kind of doctor the health assistant sent the patient to look for (filters the doctor list). */
   const [kind, setKind] = useState<SpecialtyId | undefined>();
+  /** The doctor list was opened from "Book a visit": the doctor picked there opens on booking. */
+  const [toBook, setToBook] = useState(false);
   const i = useT();
 
   // the phone rings each medicine time: set up on every start (a new install, a new phone, a doctor's plan), not only after an edit
@@ -341,7 +360,7 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
     account: {
       logout,
-      switchRole: onSwitch,
+      roleSwitch,
       deleteAccount: async () => {
         try {
           await api.deleteAccount();
@@ -357,13 +376,13 @@ const PatientHome = ({ me, onSwitch }: { me: Me; onSwitch?: () => void }) => {
     },
   };
 
-  if (!clinicId) return <PatientLanding key={kind ?? ''} name={me.user.name} onPick={pick} onSwitch={onSwitch} assistant={meApi.assistant} startSpec={kind} />;
+  if (!clinicId) return <PatientLanding key={kind ?? ''} name={me.user.name} onPick={(id, tab, rangeId, d) => pick(id, tab ?? (toBook ? 'book' : undefined), rangeId, d)} onSwitch={onSwitch} assistant={meApi.assistant} startSpec={kind} />;
   if (error) return <LoadError text={errorText(error, i.lang)} retry={() => setAttempt((a) => a + 1)} />;
   if (!day) return <Connecting />;
   return (
     <MeContext.Provider value={meApi}>
       <ClinicBackend clinicId={clinicId} day={day}>
-        <PatientApp key={day} fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp) => { setKind(sp); pick(null); }}
+        <PatientApp key={day} fullscreen startTab={start.tab} startRange={start.rangeId} onChangeClinic={(sp, book) => { setKind(sp); setToBook(!!book); pick(null); }}
           days={days && { ...days, day, pick: (d) => { setStart({ tab: 'book' }); setDay(d); } }} />
       </ClinicBackend>
     </MeContext.Provider>

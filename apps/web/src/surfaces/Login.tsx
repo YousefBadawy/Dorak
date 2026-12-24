@@ -61,6 +61,15 @@ export const Login = () => {
     setScreen('phone');
   };
 
+  // Development only: one tap opens the account with every role. Its consents are recorded for it, so no form comes up.
+  const devEveryRole = async () => {
+    await api.devLogin();
+    await api.consent(REQUIRED_CONSENTS.map((kind) => ({ kind, version: LEGAL_VERSION, granted: true })));
+    store.set('dorak-mode', null); // open on the list of apps
+    store.set(ROLE_KEY, null);
+    await reload();
+  };
+
   return (
     <AnimatePresence mode="wait" initial={false}>
       {screen === 'welcome' && <WelcomeScreen key="welcome" onPatient={patient} onStaff={() => setScreen('staff')} />}
@@ -68,7 +77,7 @@ export const Login = () => {
       {screen === 'staff' && <StaffScreen key="staff" onBack={() => setScreen('welcome')} onPick={(r) => { setRole(r); setScreen('phone'); }} />}
       {screen === 'phone' && (
         <motion.div key="phone" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <PhoneSignIn staff={role !== null && role !== 'patient'} onBack={() => setScreen(role === 'patient' || !role ? 'welcome' : 'staff')} onDone={reload} />
+          <PhoneSignIn staff={role !== null && role !== 'patient'} onBack={() => setScreen(role === 'patient' || !role ? 'welcome' : 'staff')} onDone={reload} onDev={import.meta.env.DEV ? devEveryRole : undefined} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -76,7 +85,7 @@ export const Login = () => {
 };
 
 /** Phone number, then the 6-digit code sent on WhatsApp (or SMS). */
-const PhoneSignIn = ({ staff, onBack, onDone }: { staff: boolean; onBack: () => void; onDone: () => Promise<void> }) => {
+const PhoneSignIn = ({ staff, onBack, onDone, onDev }: { staff: boolean; onBack: () => void; onDone: () => Promise<void>; /** Development only: sign in with no number. */ onDev?: () => Promise<void> }) => {
   const i = useT();
   const [step, setStep] = useState<'phone' | 'code'>('phone');
   const [phone, setPhone] = useState('');
@@ -150,6 +159,11 @@ const PhoneSignIn = ({ staff, onBack, onDone }: { staff: boolean; onBack: () => 
           <button className="btn btn-ink btn-lg btn-block bk-ink-btn" disabled={busy || phone.replace(/\D/g, '').length < 8}>
             {busy ? i.t('wl.sending') : i.t('wl.send')}
           </button>
+          {onDev && (
+            <button type="button" className="wl-devcode" onClick={() => void onDev().catch((err) => setError(`Dev sign-in failed: ${String(err)}`))}>
+              Dev sign-in: Dr. Mona, every role, no number
+            </button>
+          )}
           <p className="wl-signin-fine">
             {i.t('wl.agree1')} <a href="#terms">{i.t('wl.terms')}</a> {i.t('wl.and')} <a href="#privacy">{i.t('wl.privacy')}</a>.
           </p>

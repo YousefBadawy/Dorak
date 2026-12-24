@@ -1,8 +1,8 @@
 import { io, type Socket } from 'socket.io-client';
-import { apply, bookingPreview, classify, clinicPulse, createDemoStates, dayKey, demoEveningOver, type ClinicState, type Command } from '@dorak/core';
+import { apply, bookingPreview, classify, clinicPulse, createDemoStates, dayKey, demoEveningOver, type Button, type ClinicState, type Command } from '@dorak/core';
 import { api, ApiError, API_URL, type Booking, type PublicClinic } from './api';
 
-export type SendResult = { ok: boolean; error?: string; entryId?: string };
+export type SendResult = { ok: boolean; error?: string; entryId?: string; /** chat simulator only: replies from another day's evening */ far?: { text: string; buttons?: Button[]; mine?: boolean }[] };
 
 export interface Backend {
   kind: 'local' | 'remote';

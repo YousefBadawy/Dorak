@@ -7,6 +7,8 @@ export const DEV_STAFF = [
   { phone: '+201000000010', name: 'Salma (secretary)', role: 'secretary' },
   { phone: '+201000000020', name: 'Dr. Mona Hassan', role: 'doctor' },
 ] as const;
+/** Development only: POST /dev/login signs in as Dr. Mona with no number and no code, and also makes her admin and secretary. */
+export const DEV_EVERYONE = DEV_STAFF[1];
 
 /**
  * Development only: the demo clinics (Dr. Mona's and three more doctors), so `npm run dev` opens onto

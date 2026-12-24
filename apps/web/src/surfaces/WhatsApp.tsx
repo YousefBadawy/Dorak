@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fmtClock, type ClinicState } from '@dorak/core';
+import { fmtClock, type ClinicState, type Message } from '@dorak/core';
 import { useBackend, useClinic } from '../lib/hooks';
 import { Device, Icon } from '../lib/ui';
 
@@ -24,13 +24,21 @@ export const WhatsAppSim = ({ fullscreen = false }: { fullscreen?: boolean }) =>
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const msgs = s ? s.messages.filter((m) => m.phone === phone && m.channel === 'whatsapp') : [];
+  // a chat about a visit on another day is held by that day's evening; its messages are kept here to show them
+  const [far, setFar] = useState<Message[]>([]);
+  const msgs = s ? [...s.messages, ...far].filter((m) => m.phone === phone && m.channel === 'whatsapp') : [];
   useEffect(() => { const box = end.current?.parentElement; if (box) box.scrollTop = box.scrollHeight; }, [msgs.length, phone]);
   if (!s) return null;
   const contact = CONTACTS.find((c) => c.phone === phone)!;
   const say = (t: string, buttonId?: string) => {
     if (!t.trim() && !buttonId) return;
-    void backend.whatsapp(phone, t, buttonId);
+    void backend.whatsapp(phone, t, buttonId).then((r) => {
+      if (!r.far) return;
+      const at = Date.now();
+      setFar((f) => [...f, ...r.far!.map((m, i): Message => (
+        { id: `far-${at}-${i}`, at, phone, name: '', direction: m.mine ? 'in' : 'out', channel: 'whatsapp', text: m.text, buttons: m.buttons, by: m.mine ? 'patient' : 'assistant' }
+      ))]);
+    });
     setText('');
   };
   const lastOut = [...msgs].reverse().find((m) => m.direction === 'out');

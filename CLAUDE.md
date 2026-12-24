@@ -24,6 +24,8 @@ Owner: Joe. He wants the **real product** (real database, real login, store-read
 
 ## Product rules that must not be lost
 - Only the secretary checks patients in. A patient can only say "I'm here".
+- A new WhatsApp chat starts by asking the language (Arabic or English); every later message to that number uses it.
+- Booking on WhatsApp asks the day, then the time. A full day is not offered; the chat never says "come back tomorrow". Patients are told when to expect their turn, never how long the visit is.
 - The WhatsApp assistant books and checks people in. Rules come first; Claude (`claude-haiku-5-5`) is an optional fallback that only labels intent.
 - 30 minutes before a patient's turn, ask "will you make it?". If they're late, ask them. The late rule: a patient who misses their turn moves behind the person being called, and 3 misses counts as a no-show. A patient can push back at most 2 times.
 - The doctor can call the secretary. The secretary can call a late patient.

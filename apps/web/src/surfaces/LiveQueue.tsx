@@ -299,7 +299,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
         <div className="q-below">
           <WalletPass title={i.t('q.pass')} sub={`${clinicText(s.clinic.name, i)} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={spot?.token ?? entry.token}
             roomLabel={i.t('q.fRoom')} room={room} lineLabel={i.t('q.inLine')} position={spot?.place ?? 0} servingLabel={i.t('q.fServing')} serving={serving}
-            linkLabel={i.t('q.liveLink')} link={liveLinkFor(entry.liveCode)} />
+            link={liveLinkFor(entry.liveCode)} />
 
           {!inside && (
             <>
@@ -418,7 +418,7 @@ const AfterVisit = ({ s, entry, now, onBook, onHealth }: { s: ClinicState; entry
             <div className="q-face">
               <WalletPass title={i.t('q.pass')} sub={`${clinicText(s.clinic.name, i)} · ${s.clinic.area}`} ticketLabel={i.t('q.fTicket')} ticket={entry.token}
                 roomLabel={i.t('q.fRoom')} room={roomText(s.settings.room, i)} lineLabel={i.t('q.inLine')} position={0} servingLabel={i.t('q.fServing')} serving={entry.token}
-                linkLabel={i.t('q.liveLink')} link={liveLinkFor(entry.liveCode)} />
+                link={liveLinkFor(entry.liveCode)} />
             </div>
             <div className="q-face q-face-back" aria-label={i.t('q.used')}>
               <div className="q-pass q-pass-used">

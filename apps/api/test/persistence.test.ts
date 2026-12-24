@@ -129,6 +129,21 @@ describe('production configuration', () => {
     expect(texts[0]).toMatch(/\b\d{6}\b/);
     // and the development routes don't exist
     expect((await t.call('POST', '/dev/reset', {})).status).toBe(404);
+    expect((await t.call('POST', '/dev/login', {})).status).toBe(404);
+    // and the code-free session refuses even if something else called it
+    const user = await t.ctx.repos.users.upsertByPhone('+201007770002');
+    await expect(t.ctx.auth.devSession(user.id)).rejects.toMatchObject({ status: 404 });
+    await t.close();
+  });
+
+  it('development: /dev/login opens every role with no number and no code', async () => {
+    const t = await makeApp();
+    await t.createClinic((await t.login(ADMIN)).accessToken, 'c-zamalek');
+    const r = await t.call('POST', '/dev/login', {});
+    expect(r.status).toBe(200);
+    expect(r.body.user).toMatchObject({ name: 'Dr. Mona Hassan', isAdmin: true });
+    expect(r.body.roles.map((x: { role: string }) => x.role).sort()).toEqual(['doctor', 'secretary']);
+    expect((await t.call('GET', '/api/me', undefined, r.body.accessToken)).status).toBe(200);
     await t.close();
   });
 });

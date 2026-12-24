@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyBaseLogger } from 'fastify';
-import { understand } from '../ai';
 import { maskPhone } from '../auth/phone';
+import { chatInbound } from '../chat';
 import { HttpError, type AppCtx } from '../http';
 import { parseOpenWaWebhook } from '../messaging/openwa';
 import { parseWebhook, verifySignature, type InboundMessage } from '../messaging/whatsapp';
@@ -14,7 +14,7 @@ import { parseWebhook, verifySignature, type InboundMessage } from '../messaging
  *   /webhooks/openwa     the trial-only OpenWA gateway (X-OpenWA-Signature), when WA_PROVIDER=openwa
  */
 export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
-  const { config, repos, evenings } = ctx;
+  const { config, repos } = ctx;
 
   const handle = async (m: InboundMessage, log: FastifyBaseLogger) => {
     if (m.id && !(await repos.webhooks.firstSeen(m.id))) return; // a retried delivery
@@ -25,13 +25,7 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     }
     // Text-only channels send numbered menus; "1" picks the first option of the last one.
     const buttonId = m.buttonId ?? ctx.whatsapp.buttonFor?.(m.phone, m.text);
-    const intent = buttonId ? undefined : await understand(m.text, await ctx.rulebook.text('whatsapp'));
-    const day = evenings.currentDay(clinic, ctx.now());
-    await evenings.dispatch(
-      clinic.clinic.id, day,
-      { type: 'inbound', phone: m.phone, name: m.name, text: m.text.slice(0, 2000), buttonId, intent },
-      { kind: 'whatsapp' },
-    );
+    await chatInbound(ctx, clinic, { phone: m.phone, name: m.name, text: m.text.slice(0, 2000), buttonId });
   };
 
   app.get('/webhooks/whatsapp', async (req, reply) => {

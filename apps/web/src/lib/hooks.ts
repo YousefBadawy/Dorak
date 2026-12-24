@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ClinicState, Command, FamilyMember, Paper, Profile, Reason, SpecialtyId, VisitSize } from '@dorak/core';
 import type { Backend, Connection, SendResult } from './backend';
 import type { Lang } from './i18n';
@@ -90,8 +90,8 @@ export interface MeApi {
     remove: (id: string) => Promise<SendResult>;
   };
   /** Account screens (sign out, delete) exist only with a server. */
-  /** `switchRole`: back to the role chooser (staff and admins who also book as patients). */
-  account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult>; switchRole?: () => void };
+  /** `roleSwitch`: the buttons that open this account's other apps (staff and admins who also book as patients). */
+  account?: { logout: () => Promise<void>; deleteAccount: () => Promise<SendResult>; roleSwitch?: ReactNode };
 }
 export const MeContext = createContext<MeApi | null>(null);
 export const useMe = (): MeApi => {

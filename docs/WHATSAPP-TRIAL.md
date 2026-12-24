@@ -38,7 +38,10 @@ through [OpenWA](https://github.com/rmyndharis/OpenWA), a free gateway you host 
 
 ### 1. Run OpenWA
 
-Follow OpenWA's own quick start or production guide (Docker). Set these in its `.env`:
+On your own PC, `docker compose -f docker-compose.openwa.yml up -d` starts it with the settings below
+(dashboard on `http://localhost:2785`, data in the Docker volume `openwa-data`).
+
+On a server, follow OpenWA's own quick start or production guide (Docker). Set these in its `.env`:
 
 ```
 RESOLVE_LID_TO_PHONE=true

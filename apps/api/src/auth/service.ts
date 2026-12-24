@@ -145,6 +145,13 @@ export const authService = (deps: { db: Db; config: Config; whatsapp: WhatsApp; 
       return result.session;
     },
 
+    /** Development only: a session for an account without a code (POST /dev/login). Refuses in production, whoever calls it. */
+    devSession: async (userId: string, userAgent?: string): Promise<Session> => {
+      const user = config.isProd ? null : await repos.users.byId(userId);
+      if (!user) throw new AuthError('not_found', 404);
+      return issue(db, user, randomUUID(), userAgent);
+    },
+
     logout: async (refreshToken: string) => {
       await db.tx(async (q) => {
         const r = makeRepos(q);

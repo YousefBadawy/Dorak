@@ -85,13 +85,12 @@ export const waitFor = (state: ClinicState, entryId: string, now: number, travel
   if (idx < 0) return null;
   const before = state.order.slice(0, idx).map((id) => state.entries[id]).filter((x): x is Entry => Boolean(x));
   const ahead = queueSpot(state, entryId)!.ahead;
-  const raw =
-    startDelayMin(state, now) +
-    currentRemainingMin(state, now) +
-    before.reduce((sum, b) => sum + b.expectedMin, 0);
-  const minutes = raw * (1 + state.settings.bufferPct);
-  const low = round5(minutes * 0.85);
-  const high = Math.max(low + 5, round5(minutes * 1.15));
+  // the margin and the spread are for the visits ahead; the time until the doctor starts is known, not guessed
+  const start = startDelayMin(state, now);
+  const line = (currentRemainingMin(state, now) + before.reduce((sum, b) => sum + b.expectedMin, 0)) * (1 + state.settings.bufferPct);
+  const minutes = start + line;
+  const low = round5(start + line * 0.85);
+  const high = Math.max(low + 5, round5(start + line * 1.15));
   return {
     ahead,
     minutes: Math.round(minutes),

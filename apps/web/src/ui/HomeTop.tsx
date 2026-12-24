@@ -7,12 +7,12 @@ const Arrow = () => (
 );
 
 export const SeeDoctorCard = ({ open, nextFree, room, doctor, onBook, t, time = 'night' }: {
-  open: boolean; nextFree: string | null; room: string; doctor: string; onBook: () => void; time?: DayTime;
+  open: boolean; nextFree: string | null; /** Left out when the patient has not picked a doctor yet. */ room?: string; doctor?: string; onBook: () => void; time?: DayTime;
   t: { open: string; closed: string; title: string; nextFree: string; book: string; signOpen: string; signClosed: string };
 }) => {
   const reduce = useReducedMotion();
   // the sign over the door has room for the number only ("Room 2" → "2")
-  const short = room.replace(/^\D+/, '') || room;
+  const short = room?.replace(/^\D+/, '') || room;
   return (
     <section className="ht-card">
       <div className="ht-doc-art" style={{ background: SKY[time].top }}>
@@ -29,8 +29,8 @@ export const SeeDoctorCard = ({ open, nextFree, room, doctor, onBook, t, time = 
         </div>
       </div>
       <div className="ht-doc-foot">
-        <span className="ht-doc-who" dir="auto">{doctor} · {room}</span>
-        <motion.button whileTap={{ scale: 0.96 }} className="ht-book" disabled={!open} onClick={onBook}>{t.book} <Arrow /></motion.button>
+        {doctor && <span className="ht-doc-who" dir="auto">{doctor} · {room}</span>}
+        <motion.button whileTap={{ scale: 0.96 }} className="ht-book" style={{ marginInlineStart: 'auto' }} disabled={!open} onClick={onBook}>{t.book} <Arrow /></motion.button>
       </div>
     </section>
   );

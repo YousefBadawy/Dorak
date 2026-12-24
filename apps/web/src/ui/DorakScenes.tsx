@@ -55,11 +55,11 @@ export const dayTime = (now: number, timeZone: string): DayTime => {
   return h < 5 || h >= 19 ? 'night' : h < 7 || h >= 17 ? 'dusk' : 'day';
 };
 
-export const SceneClinic = ({ open, room, openLabel, closedLabel, time = 'night' }: { open: boolean; room: string; openLabel: string; closedLabel: string; time?: DayTime }) => {
+export const SceneClinic = ({ open, room, openLabel, closedLabel, time = 'night' }: { open: boolean; room?: string; openLabel: string; closedLabel: string; time?: DayTime }) => {
   const reduce = useReducedMotion();
   const id = 'clinic';
   const sky = SKY[time];
-  const sign = open ? `${openLabel} · ${room}` : closedLabel;
+  const sign = open ? (room ? `${openLabel} · ${room}` : openLabel) : closedLabel;
   const signW = Math.max(36, 10 + sign.length * 4.4);
   return (
     <Svg h={260}>

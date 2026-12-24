@@ -1,0 +1,25 @@
+# Trial only: OpenWA, the unofficial WhatsApp gateway (docs/WHATSAPP-TRIAL.md). It sends the sign-in
+# codes and runs the booking chat from a linked WhatsApp number.
+#   Start:  docker compose -f docker-compose.openwa.yml up -d      Dashboard: http://localhost:2785
+# Its data (the WhatsApp link, API keys, message history) lives in the Docker volume "openwa-data".
+name: dorak-openwa
+services:
+  openwa:
+    image: ghcr.io/rmyndharis/openwa:0.30.3
+    container_name: openwa-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2785:2785" # this PC only: the dashboard must never be public
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      NODE_ENV: development
+      TZ: Africa/Cairo
+      AUTO_START_SESSIONS: "true"
+      RESOLVE_LID_TO_PHONE: "true" # Dorak needs real phone numbers, not WhatsApp's hidden ids
+      SSRF_ALLOWED_HOSTS: host.docker.internal # lets the webhook reach Dorak on this PC (npm run dev)
+      PUPPETEER_ARGS: --no-sandbox,--disable-setuid-sandbox,--disable-dev-shm-usage,--disable-gpu
+    volumes:
+      - openwa-data:/app/data
+volumes:
+  openwa-data:
