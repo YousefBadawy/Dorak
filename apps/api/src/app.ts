@@ -13,7 +13,7 @@ import type { Db } from './db/client';
 import { makeRepos, type User } from './db/repos';
 import { authService } from './auth/service';
 import { eveningService } from './evenings';
-import { errorHandler, roleAt, userFromToken, type AppCtx } from './http';
+import { clientIp, errorHandler, roleAt, userFromToken, type AppCtx } from './http';
 import { notifier } from './messaging/notify';
 import type { Push } from './messaging/push';
 import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
@@ -65,7 +65,8 @@ export const buildApp = async (deps: AppDeps) => {
 
   const app: FastifyInstance = Fastify({
     logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.body.code', 'req.body.refreshToken'] },
-    trustProxy: config.isProd,
+    // client addresses come from clientIp(): trusting X-Forwarded-For would let a caller pick a new address per request
+    trustProxy: false,
     bodyLimit: 1024 * 1024,
   });
 
@@ -99,7 +100,7 @@ export const buildApp = async (deps: AppDeps) => {
     },
   });
   await app.register(cors, { origin: (origin, cb) => cb(null, allowOrigin(origin)), credentials: false });
-  await app.register(rateLimit, { global: true, max: config.rateLimit.global, timeWindow: '1 minute' });
+  await app.register(rateLimit, { global: true, max: config.rateLimit.global, timeWindow: '1 minute', keyGenerator: (req) => clientIp(req, config.isProd) });
   app.setErrorHandler(errorHandler);
 
   // ---- live updates: one Socket.IO room per clinic-day

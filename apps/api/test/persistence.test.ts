@@ -147,3 +147,21 @@ describe('production configuration', () => {
     await t.close();
   });
 });
+
+describe('client address behind the proxy', () => {
+  it('a made-up X-Forwarded-For does not get around the per-network code limit', async () => {
+    const t = await makeApp({ config: { isProd: true }, env: { OTP_PER_IP_HOUR: '2' }, sms: { name: 'test', send: async () => {} } });
+    const ask = (n: number, fake: string) => t.app.inject({
+      method: 'POST', url: '/api/auth/otp/request', payload: { phone: `+20100777010${n}` },
+      // the caller writes the first entry; the edge adds the real address last and in X-Real-IP
+      headers: { 'x-forwarded-for': `${fake}, 41.33.1.7`, 'x-real-ip': '41.33.1.7' },
+    });
+    expect((await ask(1, '1.1.1.1')).statusCode).toBe(200);
+    expect((await ask(2, '2.2.2.2')).statusCode).toBe(200);
+    expect((await ask(3, '3.3.3.3')).statusCode).toBe(429);
+    // another real caller is not affected
+    const other = await t.app.inject({ method: 'POST', url: '/api/auth/otp/request', payload: { phone: '+201007770109' }, headers: { 'x-real-ip': '41.33.9.9' } });
+    expect(other.statusCode).toBe(200);
+    await t.close();
+  });
+});

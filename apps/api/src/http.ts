@@ -1,4 +1,5 @@
 import type { LiveUpdates } from './messaging/live';
+import { isIP } from 'node:net';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Role } from '@dorak/core';
@@ -72,6 +73,20 @@ declare module 'fastify' {
     caller?: Caller | null;
   }
 }
+
+/**
+ * The caller's address, for rate limits. X-Forwarded-For can be written by the caller, so only what our own proxy adds
+ * counts: X-Real-IP (Railway's edge sets it), else the last X-Forwarded-For entry (added by the nearest proxy).
+ */
+export const clientIp = (req: FastifyRequest, behindProxy: boolean): string => {
+  if (behindProxy) {
+    const real = req.headers['x-real-ip'];
+    if (typeof real === 'string' && isIP(real.trim())) return real.trim();
+    const last = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim() ?? '';
+    if (isIP(last)) return last;
+  }
+  return req.ip;
+};
 
 export const bearer = (h?: string) => (h && /^Bearer\s+/i.test(h) ? h.replace(/^Bearer\s+/i, '').trim() : undefined);
 

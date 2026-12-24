@@ -11,3 +11,6 @@ apps/api/data
 *.jks
 *.keystore
 keystore.properties
+
+# Playwright MCP browser logs
+.playwright-mcp/

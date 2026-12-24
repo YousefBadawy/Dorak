@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { normalizePhone } from '../auth/phone';
-import { parse, type AppCtx } from '../http';
+import { clientIp, parse, type AppCtx } from '../http';
 
 const phoneField = z.string().max(32).transform((v, ctx) => {
   const p = normalizePhone(v);
@@ -18,7 +18,7 @@ export const authRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   /** Step 1 of login: send a 6-digit code to the phone. */
   app.post('/api/auth/otp/request', limited, async (req) => {
     const { phone } = parse(z.object({ phone: phoneField }), req.body);
-    const r = await ctx.auth.requestCode(phone, req.ip);
+    const r = await ctx.auth.requestCode(phone, clientIp(req, ctx.config.isProd));
     return { ok: true, phone, channel: r.channel, expiresIn: r.expiresIn, ...(r.devCode ? { devCode: r.devCode } : {}) };
   });
 
