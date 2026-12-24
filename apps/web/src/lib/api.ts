@@ -168,6 +168,7 @@ export const api = {
 
   /** Development only: the account that can open every app, with no number and no code. The API has this route only outside production. */
   devLogin: async () => {
+    if (!import.meta.env.DEV) return; // store builds drop the rest
     const r = (await raw('POST', '/dev/login', {})) as unknown as SessionResponse;
     save({ accessToken: r.accessToken, refreshToken: r.refreshToken, expiresAt: Date.now() + r.expiresIn * 1000 });
   },
