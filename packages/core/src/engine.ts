@@ -345,7 +345,7 @@ const urgent = (c: Ctx, cmd: Extract<Command, { type: 'urgent' }>) => {
   // everyone booked shifts by one visit: tell those within the check window
   for (const id of c.s.order.slice(1, 4)) {
     const o = c.s.entries[id];
-    if (o && (o.status === 'booked' || o.status === 'coming')) {
+    if (o && o.source === 'app' && (o.status === 'booked' || o.status === 'coming')) {
       tellEntry(c, o, wording(c, o.phone)(`An urgent case was added before you. ${waitLine(c, o)}`, `دخلت حالة طارئة قبلكم. ${waitLine(c, o)}`));
     }
   }
@@ -424,12 +424,13 @@ const pushBack = (c: Ctx, id: string, reasonText?: string) => {
   log(c, `#${e.token} ${e.name} pushed back behind #${behind.token}${reasonText ? ` (${reasonText})` : ''}`);
 };
 
+// WhatsApp patients get these changes on their live link and in the 30-minute check, not as a text each (fewer messages, lower cost).
 const doctorArrived = (c: Ctx) => {
   c.s.doctorStatus = { status: 'in', lateMin: 0, arrivedAt: c.now };
   log(c, `${c.s.doctor.name} arrived`);
   for (const id of c.s.order) {
     const e = c.s.entries[id];
-    if (e && (e.status === 'booked' || e.status === 'coming')) {
+    if (e && e.source === 'app' && (e.status === 'booked' || e.status === 'coming')) {
       tellEntry(c, e, wording(c, e.phone)(`${c.s.doctor.name} has arrived and the line is moving. ${waitLine(c, e)}`, `${c.s.doctor.name} في العيادة والدور بدأ يتحرك. ${waitLine(c, e)}`));
     }
   }
@@ -442,7 +443,7 @@ const doctorLate = (c: Ctx, minutes: number) => {
   log(c, `${c.s.doctor.name} running ${c.s.doctorStatus.lateMin} min late`);
   for (const id of c.s.order) {
     const e = c.s.entries[id];
-    if (e && (e.status === 'booked' || e.status === 'coming')) {
+    if (e && e.source === 'app' && (e.status === 'booked' || e.status === 'coming')) {
       tellEntry(c, e, wording(c, e.phone)(`${c.s.doctor.name} is running about ${c.s.doctorStatus.lateMin} min late. Stay comfortable: ${waitLine(c, e)}`, `${c.s.doctor.name} هيتأخر حوالي ${c.s.doctorStatus.lateMin} دقيقة. خليكم مرتاحين: ${waitLine(c, e)}`));
     }
   }
@@ -617,6 +618,19 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
     return reply(LANG_QUESTION, LANG_BUTTONS);
   }
   const L = wording(c, phone);
+
+  // ---- the patient asked for a person: the desk answers, the assistant waits
+  const HUMAN_MS = 2 * 60 * 60_000;
+  if (!b && (cmd.intent ?? classify(text)) === 'human') {
+    convo.humanUntil = c.now + HUMAN_MS;
+    convo.step = 'idle';
+    alertDesk(c, 'human', `${name} wants to talk to the secretary on WhatsApp.`, e?.id);
+    return reply(L('Sure. The secretary will reply to you here shortly.', 'حاضر. السكرتارية هترد عليكم هنا في أقرب وقت.'));
+  }
+  if (!b && convo.humanUntil && convo.humanUntil > c.now) {
+    alertDesk(c, 'human', `${name} wrote on WhatsApp and is waiting for the secretary.`, e?.id);
+    return;
+  }
 
   // ---- the last two booking questions: which day (when the server offers more than this evening), then which time
   const cal = cmd.calendar;
@@ -809,10 +823,15 @@ const run = (c: Ctx, cmd: Command) => {
       return;
     }
     case 'inbound': return inbound(c, cmd);
-    case 'deskReply':
+    case 'deskReply': {
       tell(c, { phone: cmd.phone, name: findPatientByPhone(c.s, cmd.phone)?.name ?? cmd.phone }, cmd.text, undefined, 'desk');
       for (const m of c.s.messages) if (m.phone === cmd.phone) m.read = true;
+      // the secretary is talking: keep the assistant quiet a while longer, and the waiting alert is answered
+      const convo = c.s.convos[cmd.phone];
+      if (convo) convo.humanUntil = c.now + 2 * 60 * 60_000;
+      for (const a of c.s.alerts) if (a.open && a.kind === 'human' && a.text.startsWith(findPatientByPhone(c.s, cmd.phone)?.name ?? cmd.phone)) a.open = false;
       return;
+    }
     case 'markRead':
       for (const m of c.s.messages) if (m.phone === cmd.phone) m.read = true;
       return;

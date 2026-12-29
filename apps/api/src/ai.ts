@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { classify, REASONS, type Intent, type Reason, type VisitSize } from '@dorak/core';
 
-const INTENTS: Intent[] = ['arrived', 'coming', 'late', 'pushBack', 'cancel', 'status', 'book', 'greeting', 'unknown'];
+const INTENTS: Intent[] = ['human', 'arrived', 'coming', 'late', 'pushBack', 'cancel', 'status', 'book', 'greeting', 'unknown'];
 
 let client: Anthropic | null | undefined;
 /** The Claude client, or null without ANTHROPIC_API_KEY (the app then runs on its rules alone). */
@@ -14,7 +14,7 @@ const SYSTEM =
   'You label WhatsApp messages sent to a doctor\'s clinic in Egypt (Egyptian Arabic or English). ' +
   `Answer with exactly one word from: ${INTENTS.join(', ')}. ` +
   'arrived = at the clinic now; coming = on the way; late = will be late; pushBack = wants a later turn; ' +
-  'cancel = will not come; status = asks about their turn or wait; book = wants an appointment.';
+  'cancel = will not come; status = asks about their turn or wait; book = wants an appointment; human = wants to talk to the secretary or a real person.';
 
 /** Groq's OpenAI-compatible chat API: the label from a fast model, or throws (the caller falls back). */
 const groqLabel = async (system: string, text: string): Promise<string> => {

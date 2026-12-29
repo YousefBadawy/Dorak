@@ -339,6 +339,7 @@ const ALERT_STYLE: Record<DeskAlert['kind'], [string, IconName]> = {
   next_absent: ['var(--amber)', 'alert'],
   urgent: ['var(--coral)', 'zap'],
   info: ['var(--blue-text)', 'chat'],
+  human: ['var(--coral)', 'chat'],
 };
 
 const Alerts = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; tx: Tx }) => {

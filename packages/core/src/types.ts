@@ -198,7 +198,7 @@ export interface Message {
   read?: boolean;
 }
 
-export type AlertKind = 'doctor_call' | 'arrival' | 'late' | 'next_absent' | 'urgent' | 'info';
+export type AlertKind = 'doctor_call' | 'arrival' | 'late' | 'next_absent' | 'urgent' | 'info' | 'human';
 
 export interface DeskAlert {
   id: string;
@@ -222,6 +222,8 @@ export interface Conversation {
   pending?: string;
   /** The booking chat went on with this day's evening; the server sends this number's messages there. */
   movedTo?: string;
+  /** The patient asked for the secretary: the assistant stays quiet in this chat until then (ms) and the desk answers. */
+  humanUntil?: number;
   name?: string;
   reason?: Reason;
   note?: string;
@@ -299,7 +301,7 @@ export type Command =
   | { type: 'updateSettings'; patch: Partial<Settings> }
   | { type: 'tick' };
 
-export type Intent = 'arrived' | 'coming' | 'late' | 'pushBack' | 'cancel' | 'status' | 'book' | 'greeting' | 'unknown';
+export type Intent = 'human' | 'arrived' | 'coming' | 'late' | 'pushBack' | 'cancel' | 'status' | 'book' | 'greeting' | 'unknown';
 
 export interface Result {
   state: ClinicState;

@@ -4,6 +4,7 @@ import type { ChatLang, Intent, Reason } from './types';
 // The API can override with an LLM when the rules return 'unknown' (see apps/api/src/ai.ts).
 
 const RULES: [Intent, RegExp][] = [
+  ['human', /(secretary|receptionist|real person|a human|talk to (someone|a person|the clinic)|سكرتير|السكرت|الاستقبال|اكلم حد|أكلم حد|عايز اكلم|عاوز اكلم|موظف|بني ?آدم)/i],
   ['cancel', /(cancel|الغ[يى]|إلغاء|الغاء|مش هاجي|مش جاي|مش هقدر)/i],
   ['arrived', /(i'?m here|i am here|arrived|at the clinic|here now|وصلت|انا هنا|أنا هنا|انا ف[يى] العياد|انا تحت|موجود)/i],
   ['pushBack', /(push( me)? back|later turn|أجل|اجل|أخر(ني| دوري)|اخر(ني| دوري)|بعد اللي بعدي)/i],

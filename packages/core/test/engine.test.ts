@@ -340,3 +340,19 @@ describe('demo clinics', () => {
     expect(demoEveningOver(booked, 'p-laila', end + 2 * 60 * 60_000)).toBe(true); // but not for ever
   });
 });
+
+describe('talking to the secretary on WhatsApp', () => {
+  it('pauses the assistant, alerts the desk, and the desk reply keeps it quiet', () => {
+    let s = createDemoState(T0);
+    const phone = '+201009998877';
+    const send = (text: string) => { const r = apply(s, { type: 'inbound', phone, text }, T0 + 1000); s = r.state; return r; };
+    send('عربي');
+    const asked = send('عايز اكلم السكرتيرة');
+    expect(asked.notices.at(-1)?.text).toContain('السكرتارية');
+    expect(s.alerts.some((a) => a.open && a.kind === 'human')).toBe(true);
+    expect(send('دوري امتى؟').notices).toHaveLength(0); // the assistant stays quiet
+    s = apply(s, { type: 'deskReply', phone, text: 'أهلًا، أقدر أساعدك إزاي؟' }, T0 + 2000).state;
+    expect(s.alerts.some((a) => a.open && a.kind === 'human')).toBe(false);
+    expect(s.convos[phone]?.humanUntil).toBeGreaterThan(T0 + 2000);
+  });
+});
