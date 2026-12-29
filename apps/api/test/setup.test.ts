@@ -89,7 +89,9 @@ describe('connecting a WhatsApp number', () => {
 
   it('still offers our own number when the token names no account, learns the account from a message, and refuses a phone number as an ID', async () => {
     const own = '1122334455667788';
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const submitted: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
+      if (init.method === 'POST' && input.endsWith('/90000/message_templates')) submitted.push(JSON.parse(String(init.body)).name);
       const path = input.replace(/^https:\/\/graph\.facebook\.com\/v23\.0\//, '');
       const number = { id: own, display_phone_number: '+1 555', verified_name: 'Test' };
       const body = path.startsWith('debug_token') ? { data: { granular_scopes: [{ scope: 'whatsapp_business_management' }] } }
@@ -112,6 +114,8 @@ describe('connecting a WhatsApp number', () => {
     await hook('80000', '999'); // not about our number
     expect(await t.ctx.repos.webhooks.accounts()).toEqual([]);
     await hook('90000', own);
+    await hook('90000', own); // only the first one submits
+    await vi.waitFor(() => expect(submitted).toEqual(['dorak_login', 'dorak_update']));
     const after = await side();
     expect(after.numbers.map((n: any) => n.id)).toEqual([own, '22222']);
     expect(after.templates).toHaveLength(2);

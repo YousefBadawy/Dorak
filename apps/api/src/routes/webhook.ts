@@ -45,7 +45,13 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       throw new HttpError('bad_signature', 401);
     }
     const account = accountOf(req.body, config.wa.phoneNumberId);
-    if (account) await repos.webhooks.addAccount(account);
+    if (account && (await repos.webhooks.addAccount(account))) {
+      // now that we know our account, submit the templates Meta doesn't have yet; Admin has a button to try again
+      void ctx.whatsapp.setup?.createTemplates().then(
+        (t) => req.log.info(`[whatsapp] templates: ${t.map((x) => `${x.name} ${x.status}`).join(', ')}`),
+        (err: Error) => req.log.warn(`[whatsapp] could not submit the templates: ${err.message}`),
+      );
+    }
     const messages = parseWebhook(req.body, () => req.log.warn('[webhook] a message without a phone number (WhatsApp username) was skipped'));
     for (const m of messages) await handle(m, req.log);
     return { ok: true };
