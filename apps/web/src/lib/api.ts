@@ -100,6 +100,7 @@ const raw = async (method: string, path: string, body?: unknown, token?: string 
   return data;
 };
 
+let crashes = 0;
 let refreshing: Promise<boolean> | null = null;
 /** Swap the refresh token for a new pair; one refresh at a time. False means signed out. */
 const refresh = (): Promise<boolean> => {
@@ -214,6 +215,15 @@ export const api = {
   assistantReport: (question: string, answer: string) => api.request('POST', '/api/me/assistant/report', { question, answer }),
   deleteAccount: () => api.request('DELETE', '/api/me', { confirm: 'DELETE' }),
   registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
+  /** Tell the server the app crashed (seen in the admin console). At most five per start; never throws. */
+  reportCrash: (err: unknown) => {
+    if (import.meta.env.DEV || err instanceof ApiError || crashes >= 5) return;
+    const e = err instanceof Error ? err : new Error(String(err));
+    if (/fetch|network|load failed/i.test(e.message)) return; // no connection is not a crash
+    crashes += 1;
+    // the screen's name only: a live link's code stays out of it
+    void raw('POST', '/api/errors', { message: (e.message || e.name).slice(0, 500), stack: (e.stack ?? '').slice(0, 4000), place: location.hash.split(/[/-]/)[0] }).catch(() => {});
+  },
   clinics: () => raw('GET', '/api/clinics') as Promise<{ clinics: PublicClinic[] }>,
   clinic: (id: string) => raw('GET', `/api/clinics/${id}`) as Promise<{ clinic: PublicClinic }>,
 };

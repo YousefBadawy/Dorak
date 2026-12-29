@@ -23,9 +23,9 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 | Apple data type | Collected | Use | Linked | Tracking |
 |---|---|---|---|---|
 | Location → Coarse Location | Yes, declared to be safe: only while the live-turn map is open and the patient allowed it. The exact position never leaves the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen, which reveals a rough area | App Functionality | No | No |
+| Diagnostics → Crash Data | Yes (the error and the screen's name, no name, number or account; kept on our own server) | App Functionality | No | No |
 
-Not collected: precise location, contacts, browsing, search, purchases, financial info, usage data, diagnostics (add
-Diagnostics → Crash Data here if you add a crash reporter), sensitive info beyond health, emails or messages from other apps.
+Not collected: precise location, contacts, browsing, search, purchases, financial info, usage data, sensitive info beyond health, emails or messages from other apps.
 
 ## Other App Store Connect settings
 

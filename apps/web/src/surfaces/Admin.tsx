@@ -1,4 +1,4 @@
-import { SPECIALTIES } from '@dorak/core';
+import { REASONS, SPECIALTIES, type Reason } from '@dorak/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { Clinic, Doctor, Session, Settings } from '@dorak/core';
 import { api, ApiError } from '../lib/api';
@@ -23,7 +23,11 @@ interface StaffRow {
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const msg = (err: unknown) => errorText(err instanceof ApiError ? err.code : 'network');
+const msg = (err: unknown) => {
+  // Meta's own words say what to fix
+  const detail = err instanceof ApiError ? (err.body as { detail?: string } | undefined)?.detail : undefined;
+  return detail ? `Meta: ${detail}` : errorText(err instanceof ApiError ? err.code : 'network');
+};
 
 /**
  * Admin console: create clinics and doctors, set opening hours, add staff by phone number.
@@ -70,6 +74,7 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
           <h1 className="display" style={{ margin: 0, fontSize: 24 }}>Clinics</h1>
           {isAdmin && <button className="btn btn-primary btn-sm" onClick={() => { setCreating(true); setSelected(null); }}><Icon name="plus" size={15} />New clinic</button>}
         </div>
+        {isAdmin && <JoinRequests onApproved={load} />}
         {creating && <NewClinic onDone={async (id) => { setCreating(false); await load(); if (id) setSelected(id); }} />}
         <div className="col" style={{ gap: 10 }}>
           {clinics.map((c) => (
@@ -87,6 +92,8 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
           ))}
           {!clinics.length && !creating && <p className="muted">No clinics yet.</p>}
         </div>
+        {isAdmin && <Health />}
+        {isAdmin && <Templates />}
         {isAdmin && <RulebookEditor />}
         {isAdmin && (
           <section className="col" style={{ gap: 10 }}>
@@ -104,6 +111,166 @@ export const AdminApp = ({ clinicIds, onExit }: { clinicIds?: string[]; onExit?:
         )}
       </main>
     </div>
+  );
+};
+
+// ---------------------------------------------------------------- running Dorak
+
+interface JoinRequest { id: string; phone: string | null; createdAt: string; details: { doctor: string; specialty: string; syndicateId: string; fee: number; clinic: string; area: string; address: string; deskPhone: string } }
+
+/** Doctors who asked to list their clinic. Approving makes the clinic and gives them its Doctor and Admin screens. */
+const JoinRequests = ({ onApproved }: { onApproved: () => Promise<void> }) => {
+  const [list, setList] = useState<JoinRequest[]>([]);
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => setList((await api.request<{ requests: JoinRequest[] }>('GET', '/api/admin/join-requests')).requests), []);
+  useEffect(() => void load().catch((err) => setNote(msg(err))), [load]);
+  const decide = async (id: string, decision: 'approve' | 'reject') => {
+    setNote('');
+    try {
+      await api.request('POST', `/api/admin/join-requests/${id}/${decision}`, {});
+      setNote(decision === 'approve' ? 'Approved. Tell the doctor to sign in and set their opening hours; patients can book after that.' : 'Rejected.');
+      await Promise.all([load(), onApproved()]);
+    } catch (err) {
+      setNote(msg(err));
+    }
+  };
+  if (!list.length && !note) return null;
+  return (
+    <section className="col" style={{ gap: 10 }}>
+      <h2 className="display" style={{ margin: 0, fontSize: 20 }}>Doctors asking to join</h2>
+      {list.map(({ id, phone, details: d }) => (
+        <article key={id} className="card col" style={{ padding: 14, gap: 6, fontSize: 14 }}>
+          <strong dir="auto">{d.doctor} · {d.specialty}</strong>
+          <span dir="auto">{d.clinic}, {d.address}, {d.area} · {d.fee} EGP</span>
+          <span className="num">Syndicate no. {d.syndicateId} · {phone} · clinic {d.deskPhone}</span>
+          <span className="muted" style={{ fontSize: 12.5 }}>Check the syndicate number before approving. Patients see this doctor right after.</span>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn btn-primary btn-sm" onClick={() => void decide(id, 'approve')}>Approve</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => void decide(id, 'reject')}>Reject</button>
+          </div>
+        </article>
+      ))}
+      {note && <p role="status" className="muted" style={{ margin: 0 }}>{note}</p>}
+    </section>
+  );
+};
+
+interface AppError { key: string; source: string; message: string; stack: string; place: string; count: number; lastAt: string }
+interface Week { users: number; newUsers: number; bookings: number; seen: number; clinics: number }
+
+/** The week in numbers, and what broke lately. */
+const Health = () => {
+  const [d, setD] = useState<{ errors: AppError[]; week: Week } | null>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => { api.request<{ errors: AppError[]; week: Week }>('GET', '/api/admin/health').then(setD, (err) => setNote(msg(err))); }, []);
+  if (!d) return note ? <p className="muted">{note}</p> : null;
+  const tiles: [string, number][] = [['People', d.week.users], ['New this week', d.week.newUsers], ['Bookings this week', d.week.bookings], ['Visits done', d.week.seen], ['Active clinics', d.week.clinics]];
+  return (
+    <section className="col" style={{ gap: 10 }}>
+      <h2 className="display" style={{ margin: '12px 0 0', fontSize: 20 }}>This week</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
+        {tiles.map(([label, n]) => <div key={label} className="card col" style={{ padding: 14, gap: 2 }}><strong className="num" style={{ fontSize: 24 }}>{n}</strong><span className="muted" style={{ fontSize: 13 }}>{label}</span></div>)}
+      </div>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 className="display" style={{ margin: 0, fontSize: 20 }}>Errors</h2>
+        {d.errors.length > 0 && (
+          <button className="btn btn-ghost btn-sm" onClick={() => void api.request('DELETE', '/api/admin/errors').then(() => setD({ ...d, errors: [] }), (err) => setNote(msg(err)))}>Clear</button>
+        )}
+      </div>
+      {d.errors.map((e) => (
+        <details key={e.key} className="card" style={{ padding: 14, fontSize: 14 }}>
+          <summary style={{ overflowWrap: 'anywhere' }}><strong>{e.message}</strong> <span className="muted">{e.source} {e.place} · {e.count}× · {new Date(e.lastAt).toLocaleString()}</span></summary>
+          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, margin: '8px 0 0' }}>{e.stack || 'No more details.'}</pre>
+        </details>
+      ))}
+      {!d.errors.length && <p className="muted" style={{ margin: 0 }}>Nothing broke.</p>}
+      {note && <p className="muted" style={{ margin: 0 }}>{note}</p>}
+    </section>
+  );
+};
+
+interface MetaSide { numbers: { id: string; phone: string; name: string; connected: boolean }[]; templates: { name: string; status: string }[] }
+const TEMPLATE_USE: Record<number, string> = { 0: 'Login codes', 1: 'Updates when the patient hasn’t written for a day' };
+
+/** The message templates Meta has to approve before Dorak can write first. */
+const Templates = () => {
+  const [list, setList] = useState<MetaSide['templates']>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => setList(r.templates), (err) => setNote(msg(err))); }, []);
+  const create = async () => {
+    setBusy(true);
+    setNote('');
+    try {
+      setList((await api.request<Pick<MetaSide, 'templates'>>('POST', '/api/admin/whatsapp/templates', {})).templates);
+      setNote('Sent to Meta. Approval usually takes minutes, at most a day.');
+    } catch (err) {
+      setNote(msg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="col" style={{ gap: 10 }}>
+      <h2 className="display" style={{ margin: '12px 0 0', fontSize: 20 }}>WhatsApp templates</h2>
+      {list.map((t, n) => (
+        <div key={t.name} className="row" style={{ justifyContent: 'space-between' }}>
+          <span>{TEMPLATE_USE[n]} <code className="muted">{t.name}</code></span>
+          <span className={`pill ${t.status === 'APPROVED' ? 'pill-mint' : 'pill-grey'}`}>{t.status.toLowerCase()}</span>
+        </div>
+      ))}
+      {list.some((t) => t.status === 'MISSING') && <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void create()}>Send missing ones to Meta</button>}
+      {note && <p role="status" className="muted" style={{ margin: 0 }}>{note}</p>}
+    </section>
+  );
+};
+
+/** Pick one of our Meta numbers: Dorak registers it and links it. The ID box next to it stays for trials and when Meta can't be asked. */
+const NumberPicker = ({ clinicId, current, run, onLinked }: { clinicId: string; current: string | null; run: (f: () => Promise<unknown>, ok: string) => Promise<void>; onLinked: (id: string) => void }) => {
+  const [numbers, setNumbers] = useState<MetaSide['numbers']>([]);
+  const [pick, setPick] = useState(current ?? '');
+  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => setNumbers(r.numbers), () => {}); }, []);
+  if (!numbers.length) return null;
+  return (
+    <>
+      <select className="select" style={{ width: 280, minHeight: 38 }} aria-label="WhatsApp number" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Choose a number…</option>
+        {numbers.map((n) => <option key={n.id} value={n.id}>{n.phone} · {n.name}{n.connected ? '' : ' (not registered yet)'}</option>)}
+      </select>
+      <button className="btn btn-primary btn-sm" disabled={!pick} onClick={() => void run(async () => {
+        await api.request('POST', `/api/admin/clinics/${clinicId}/whatsapp`, { phoneNumberId: pick });
+        onLinked(pick);
+      }, 'Connected. Patients can write to this number now.')}>Connect</button>
+    </>
+  );
+};
+
+interface ClinicInsights { reasons: { reason: Reason; n: number; median: number; p80: number; close: number }[]; hours: { hour: number; n: number }[]; recentMin: number | null; earlierMin: number | null }
+
+/** What the clinic's real visits say: how long they take and how close the estimates were. */
+const Insights = ({ id }: { id: string }) => {
+  const [d, setD] = useState<ClinicInsights | null>(null);
+  useEffect(() => { api.request<ClinicInsights>('GET', `/api/admin/clinics/${id}/insights`).then(setD, () => {}); }, [id]);
+  if (!d) return null;
+  const change = d.recentMin !== null && d.earlierMin !== null ? Math.round(d.recentMin - d.earlierMin) : null;
+  return (
+    <section className="col" style={{ gap: 8 }}>
+      <div className="label">Real visit times</div>
+      {!d.reasons.length ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>No finished visits yet. After 10 of one kind, Dorak plans that kind from this doctor’s real times.</p> : (
+        <>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', fontSize: 14, textAlign: 'left', borderSpacing: '0 6px' }}>
+              <thead className="muted" style={{ fontSize: 12.5 }}><tr><th>Visit</th><th>Count</th><th>Usual</th><th>4 in 5 end by</th><th>Estimate within 5 min</th></tr></thead>
+              <tbody>{d.reasons.map((r) => <tr key={r.reason} className="num"><td>{REASONS[r.reason].label}</td><td>{r.n}</td><td>{Math.round(r.median)} min</td><td>{Math.round(r.p80)} min</td><td>{Math.round(r.close * 100)}%</td></tr>)}</tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+            Busiest hours: {d.hours.map((h) => `${h.hour}:00`).join(', ')}.
+            {change !== null && ` Last 30 days: ${change === 0 ? 'same pace as the 30 before' : `${Math.abs(change)} min ${change < 0 ? 'faster' : 'slower'} per visit than the 30 before`}.`}
+          </p>
+        </>
+      )}
+    </section>
   );
 };
 
@@ -380,6 +547,7 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
         <section className="col" style={{ gap: 8 }}>
           <div className="label">WhatsApp and visibility</div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <NumberPicker clinicId={id} current={record.waPhoneNumberId} run={run} onLinked={setWa} />
             <input className="input num" style={{ width: 240, minHeight: 38 }} placeholder="WhatsApp phone number ID" value={wa} onChange={(e) => setWa(e.target.value)} />
             <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { waPhoneNumberId: wa.trim() || null }), 'WhatsApp number saved.')}>Save</button>
             <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { active: !record.active }), record.active ? 'Hidden from patients.' : 'Live for patients.')}>
@@ -388,6 +556,7 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
           </div>
         </section>
       )}
+      <Insights id={id} />
       {isAdmin && <DeleteClinic record={record} onDeleted={onSaved} />}
       {note && <p className="muted" style={{ margin: 0 }}>{note}</p>}
     </div>

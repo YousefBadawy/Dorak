@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type {
   ClinicConfig, ClinicState, Entry, FamilyMember, MedReminder, Paper, Profile, Reason, Session, VisitRecord,
 } from '@dorak/core';
@@ -70,6 +70,7 @@ const users = (db: Db) => ({
     await db.query('DELETE FROM live_activity_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM staff WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM join_requests WHERE user_id = $1', [id]);
     await db.query('UPDATE bookings SET user_id = NULL, name = $2 WHERE user_id = $1', [id, 'Deleted']);
     await db.query(`UPDATE users SET phone = NULL, name = '', is_admin = false, deleted_at = now() WHERE id = $1`, [id]);
   },
@@ -650,6 +651,110 @@ const rulebook = (db: Db) => ({
   clear: () => db.query('DELETE FROM rulebook'),
 });
 
+// ---------------------------------------------------------------- finished visits (timing only)
+
+/** Real visit lengths only: under 2 minutes is a mis-tap, over 90 a visit nobody closed. The engine learns by the same limits. */
+const REAL = 'actual_min BETWEEN 2 AND 90';
+const pct = (p: number) => `percentile_cont(${p}) WITHIN GROUP (ORDER BY actual_min)`;
+
+const cases = (db: Db) => ({
+  record: (clinicId: string, day: string, e: Entry & { times: { called: number; finished: number } }) =>
+    db.query(
+      `INSERT INTO case_log (clinic_id, day, entry_id, reason, source, urgent, late_moves, estimated_min, actual_min, waited_min, called_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING`,
+      [clinicId, day, e.id, e.reason, e.source, e.urgent, e.lateMoves, e.expectedMin, (e.times.finished - e.times.called) / 60_000,
+        e.times.checkedIn ? (e.times.called - e.times.checkedIn) / 60_000 : null, new Date(e.times.called).toISOString()],
+    ),
+  /** The typical (median) and long (80th percentile) visit over the clinic's last 60 real cases of this reason. */
+  lengths: async (clinicId: string, reason: Reason) =>
+    (await db.one<{ n: number; median: number | null; p80: number | null }>(
+      `SELECT count(*)::int AS n, ${pct(0.5)} AS median, ${pct(0.8)} AS p80
+       FROM (SELECT actual_min FROM case_log WHERE clinic_id = $1 AND reason = $2 AND ${REAL} ORDER BY called_at DESC LIMIT 60) t`,
+      [clinicId, reason],
+    ))!,
+  insights: async (clinicId: string, timeZone: string) => {
+    const [reasons, hours, trend] = await Promise.all([
+      db.query<{ reason: Reason; n: number; median: number; p80: number; close: number }>(
+        `SELECT reason, count(*)::int AS n, ${pct(0.5)} AS median, ${pct(0.8)} AS p80,
+           avg(CASE WHEN abs(actual_min - estimated_min) <= 5 THEN 1.0 ELSE 0 END)::float8 AS close
+         FROM case_log WHERE clinic_id = $1 AND ${REAL} GROUP BY reason ORDER BY n DESC`, [clinicId]),
+      db.query<{ hour: number; n: number }>(
+        'SELECT extract(hour FROM called_at AT TIME ZONE $2)::int AS hour, count(*)::int AS n FROM case_log WHERE clinic_id = $1 GROUP BY 1 ORDER BY n DESC, hour LIMIT 3',
+        [clinicId, timeZone]),
+      db.one<{ recent: number | null; earlier: number | null }>(
+        `SELECT ${pct(0.5)} FILTER (WHERE called_at > now() - interval '30 days') AS recent,
+           ${pct(0.5)} FILTER (WHERE called_at <= now() - interval '30 days') AS earlier
+         FROM case_log WHERE clinic_id = $1 AND ${REAL} AND called_at > now() - interval '60 days'`, [clinicId]),
+    ]);
+    return { reasons, hours, recentMin: trend?.recent ?? null, earlierMin: trend?.earlier ?? null };
+  },
+});
+
+// ---------------------------------------------------------------- doctors asking to join
+
+export interface JoinDetails {
+  doctor: string; specialty: string; syndicateId: string; fee: number;
+  clinic: string; area: string; address: string; deskPhone: string;
+}
+export interface JoinRequest { id: string; userId: string; details: JoinDetails; status: 'pending' | 'approved' | 'rejected'; createdAt: string }
+type JoinRow = { id: string; user_id: string; details: JoinDetails; status: JoinRequest['status']; created_at: Date };
+const toJoin = (r: JoinRow): JoinRequest => ({ id: r.id, userId: r.user_id, details: r.details, status: r.status, createdAt: iso(r.created_at) });
+
+const joins = (db: Db) => ({
+  /** False when this person already has a request waiting. */
+  add: async (userId: string, d: JoinDetails) =>
+    (await db.query('INSERT INTO join_requests (user_id, details) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id', [userId, json(d)])).length === 1,
+  latest: async (userId: string) => {
+    const r = await db.one<JoinRow>('SELECT * FROM join_requests WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1', [userId]);
+    return r && toJoin(r);
+  },
+  pending: async () =>
+    (await db.query<JoinRow & { phone: string | null }>(
+      `SELECT j.*, u.phone FROM join_requests j JOIN users u ON u.id = j.user_id WHERE j.status = 'pending' ORDER BY j.created_at`,
+    )).map((r) => ({ ...toJoin(r), phone: r.phone })),
+  /** Settle a waiting request; undefined when it was already settled, so two taps never make two clinics. */
+  decide: async (id: string, status: 'approved' | 'rejected') => {
+    const r = await db.one<JoinRow>(`UPDATE join_requests SET status = $2, decided_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [id, status]);
+    return r && toJoin(r);
+  },
+  setClinic: (id: string, clinicId: string) => db.query('UPDATE join_requests SET clinic_id = $2 WHERE id = $1', [id, clinicId]),
+});
+
+// ---------------------------------------------------------------- errors and usage
+
+const KEPT_ERRORS = 200;
+/** Long digit runs (phone numbers, ids) are blanked: no personal data here, and repeats of one problem share a row. */
+const blank = (s: string, max: number) => s.replace(/\d{6,}/g, '#').slice(0, max);
+
+const errors = (db: Db) => ({
+  record: async (e: { source: 'server' | 'app'; message: string; stack?: string; place?: string }) => {
+    const message = blank(e.message, 300), place = blank(e.place ?? '', 120);
+    const key = createHash('sha256').update(`${e.source}|${place}|${message}`).digest('hex');
+    await db.query(
+      `INSERT INTO app_errors (key, source, message, stack, place) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (key) DO UPDATE SET count = app_errors.count + 1, last_at = now(), stack = EXCLUDED.stack`,
+      [key, e.source, message, blank(e.stack ?? '', 2000), place],
+    );
+    await db.query('DELETE FROM app_errors WHERE key IN (SELECT key FROM app_errors ORDER BY last_at DESC OFFSET $1)', [KEPT_ERRORS]);
+  },
+  recent: async () =>
+    (await db.query<{ key: string; source: string; message: string; stack: string; place: string; count: number; last_at: Date }>(
+      'SELECT key, source, message, stack, place, count, last_at FROM app_errors ORDER BY last_at DESC LIMIT 50',
+    )).map(({ last_at, ...r }) => ({ ...r, lastAt: iso(last_at) })),
+  clear: () => db.query('DELETE FROM app_errors'),
+});
+
+const stats = (db: Db) => ({
+  /** Dorak's own counts, from tables it already keeps (no tracking in the app). */
+  week: async () =>
+    (await db.one<{ users: number; newUsers: number; bookings: number; seen: number; clinics: number }>(
+      `SELECT (SELECT count(*)::int FROM users WHERE deleted_at IS NULL) AS users,
+         (SELECT count(*)::int FROM users WHERE deleted_at IS NULL AND created_at > now() - interval '7 days') AS "newUsers",
+         count(*)::int AS bookings, (count(*) FILTER (WHERE status = 'done'))::int AS seen, count(DISTINCT clinic_id)::int AS clinics
+       FROM bookings WHERE day > current_date - 7 AND day <= current_date`,
+    ))!,
+});
+
 const logs = (db: Db) => ({
   command: (l: { clinicId: string; day: string; actor: string; userId?: string; command: unknown; ok: boolean; error?: string }) =>
     db.query('INSERT INTO command_log (clinic_id, day, actor, user_id, command, ok, error) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
@@ -706,6 +811,10 @@ export const makeRepos = (db: Db) => ({
   consents: consents(db),
   assistantReports: assistantReports(db),
   rulebook: rulebook(db),
+  cases: cases(db),
+  joins: joins(db),
+  errors: errors(db),
+  stats: stats(db),
   logs: logs(db),
   webhooks: webhooks(db),
 });

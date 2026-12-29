@@ -5,6 +5,7 @@ import { normalizePhone } from '../auth/phone';
 import { makeRepos } from '../db/repos';
 import { HttpError, parse, requireAdmin, requireClinicManager, type AppCtx } from '../http';
 import { RULEBOOK_LIMITS } from '../rulebook';
+import { WhatsAppSetupError } from '../messaging/whatsapp';
 
 const str = (max: number) => z.string().trim().max(max);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -98,6 +99,89 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     await requireAdmin(ctx, req);
     await ctx.rulebook.reset();
     return { ok: true, ...(await ctx.rulebook.detail()) };
+  });
+
+  /** What broke lately, and the week in numbers. */
+  app.get('/api/admin/health', async (req) => {
+    await requireAdmin(ctx, req);
+    const [errors, week] = await Promise.all([repos.errors.recent(), repos.stats.week()]);
+    return { ok: true, errors, week };
+  });
+  app.delete('/api/admin/errors', async (req) => {
+    await requireAdmin(ctx, req);
+    await repos.errors.clear();
+    return { ok: true };
+  });
+
+  // ---- Meta's side of WhatsApp
+  const meta = async <T>(fn: (s: NonNullable<typeof ctx.whatsapp.setup>) => Promise<T>): Promise<T> => {
+    if (!ctx.whatsapp.setup) throw new HttpError('whatsapp_not_connected', 409);
+    try {
+      return await fn(ctx.whatsapp.setup);
+    } catch (err) {
+      if (err instanceof WhatsAppSetupError) throw new HttpError('whatsapp_setup', 502, { detail: err.message });
+      throw err;
+    }
+  };
+  app.get('/api/admin/whatsapp', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, ...(await meta(async (s) => ({ numbers: await s.numbers(), templates: await s.templates() }))) };
+  });
+  app.post('/api/admin/whatsapp/templates', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, templates: await meta((s) => s.createTemplates()) };
+  });
+  /** One tap: register the number with Meta, subscribe Dorak to its messages, and give it to this clinic. */
+  app.post('/api/admin/clinics/:id/whatsapp', async (req) => {
+    await requireAdmin(ctx, req);
+    const { id } = parse(idParams, req.params);
+    const { phoneNumberId } = parse(z.object({ phoneNumberId: z.string().regex(/^\d{5,32}$/) }), req.body);
+    const all = await repos.clinics.list({ includeInactive: true });
+    if (!all.some((c) => c.clinic.id === id)) throw new HttpError('clinic_not_found', 404);
+    if (all.some((c) => c.waPhoneNumberId === phoneNumberId && c.clinic.id !== id)) throw new HttpError('number_in_use', 409);
+    if (!(await meta((s) => s.connect(phoneNumberId)))) throw new HttpError('not_found', 404);
+    await repos.clinics.update(id, { waPhoneNumberId: phoneNumberId });
+    return { ok: true };
+  });
+
+  // ---- doctors asking to join
+  app.get('/api/admin/join-requests', async (req) => {
+    await requireAdmin(ctx, req);
+    return { ok: true, requests: await repos.joins.pending() };
+  });
+  /**
+   * Approve: makes the clinic and signs the doctor up as its owner and doctor. It starts with no opening hours, so
+   * patients can't book until the doctor sets them.
+   */
+  app.post('/api/admin/join-requests/:id/:decision', async (req) => {
+    await requireAdmin(ctx, req);
+    const p = parse(z.object({ id: z.string().uuid(), decision: z.enum(['approve', 'reject']) }), req.params);
+    await ctx.db.tx(async (q) => {
+      const r = makeRepos(q);
+      const j = await r.joins.decide(p.id, p.decision === 'approve' ? 'approved' : 'rejected');
+      if (!j) throw new HttpError('already_decided', 409);
+      if (p.decision === 'reject') return;
+      const d = j.details;
+      const clinicId = await r.clinics.create({
+        clinic: { name: d.clinic, area: d.area, address: d.address, deskPhone: d.deskPhone },
+        doctor: { name: d.doctor, specialty: d.specialty, fee: d.fee, phone: '', rating: 0, reviews: 0, years: 0, credentials: '' },
+        settings: defaultSettings(), sessions: [], rangeMinutes: 60,
+      });
+      await r.clinics.addStaff(clinicId, j.userId, 'owner');
+      await r.clinics.addStaff(clinicId, j.userId, 'doctor');
+      await q.query('UPDATE doctors SET user_id = $2 WHERE clinic_id = $1', [clinicId, j.userId]);
+      await r.joins.setClinic(j.id, clinicId);
+    });
+    return { ok: true };
+  });
+
+  /** Real visit lengths at one clinic: per reason, how close the estimates were, busiest hours, faster or slower. */
+  app.get('/api/admin/clinics/:id/insights', async (req) => {
+    const { id } = parse(idParams, req.params);
+    await requireClinicManager(ctx, req, id);
+    const c = await repos.clinics.byId(id);
+    if (!c) throw new HttpError('clinic_not_found', 404);
+    return { ok: true, ...(await repos.cases.insights(id, c.settings.timeZone)) };
   });
 
   app.get('/api/admin/clinics', async (req) => {

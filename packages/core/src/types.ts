@@ -149,6 +149,8 @@ export interface Settings {
   checkInBy: 'secretary' | 'secretary_or_patient';
   learnDurations: boolean;
   avgByReason: Record<Reason, number>;
+  /** 80th-percentile visit per reason, once the clinic has enough real cases: widens the late end of the estimates. */
+  highByReason?: Partial<Record<Reason, number>>;
   timeZone: string;
   room: string;
   floor?: string; // e.g. "Floor 2"; shown with the room

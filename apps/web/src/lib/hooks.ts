@@ -129,6 +129,10 @@ const ERRORS: Record<string, string> = {
   too_many_codes: 'Too many codes requested. Please wait a few minutes.',
   rate_limited: 'Too many requests. Please wait a moment.',
   otp_unavailable: 'We can’t send codes right now. Please try again later.',
+  already_requested: 'Your request is already with us.',
+  already_decided: 'This request was already handled.',
+  number_in_use: 'Another clinic already uses this number.',
+  whatsapp_not_connected: 'WhatsApp isn’t connected on the server.',
 };
 const ERRORS_AR: Record<string, string> = {
   range_full: 'الفترة دي لسه اتملت. اختار فترة تانية.',
@@ -159,6 +163,7 @@ const ERRORS_AR: Record<string, string> = {
   too_many_codes: 'طلبت أكواد كتير. استنى كام دقيقة.',
   rate_limited: 'طلبات كتير. استنى شوية.',
   otp_unavailable: 'مش قادرين نبعت أكواد دلوقتي. حاول بعدين.',
+  already_requested: 'طلبك وصلنا بالفعل.',
 };
 /** A friendly message for an API error code, in the screen's language. */
 export const errorText = (code?: string, lang: Lang = 'en') =>

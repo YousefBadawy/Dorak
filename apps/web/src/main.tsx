@@ -6,6 +6,7 @@ import { LangProvider } from './lib/i18n';
 import { DEMO_PATIENT, isLocalMode, localBackend, type Backend } from './lib/backend';
 import { BackendContext, MeContext, useBackend, useClinic, useMe, type MeApi } from './lib/hooks';
 import { triageChat, type SpecialtyId } from '@dorak/core';
+import { api } from './lib/api';
 import { needsConsent, SessionProvider, useSession } from './lib/session';
 // Staff, admin and demo screens load only when opened: patients don't download or parse them at start.
 const DeskApp = lazy(() => import('./surfaces/Desk').then((m) => ({ default: m.DeskApp })));
@@ -27,6 +28,11 @@ document.addEventListener('click', (e) => {
   const b = (e.target as Element | null)?.closest?.('button.btn-lg, button.md-save, button.q-btn-black, button.dk-tab-plus, button.mo-skip');
   if (b && !(b as HTMLButtonElement).disabled) tap();
 });
+
+if (!isLocalMode) {
+  addEventListener('error', (e) => { if (e.error) api.reportCrash(e.error); });
+  addEventListener('unhandledrejection', (e) => api.reportCrash(e.reason));
+}
 
 const useHash = () => {
   const [hash, setHash] = useState(location.hash);

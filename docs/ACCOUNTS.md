@@ -37,7 +37,9 @@ PowerShell, for a random secret:
 [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
 ```
 
-## WhatsApp templates to submit (Meta Business Manager → WhatsApp Manager → Message templates)
+## WhatsApp templates to submit
+
+Easiest: Dorak **Admin → WhatsApp templates → Send missing ones to Meta** (English). By hand: Meta Business Manager → WhatsApp Manager → Message templates.
 
 | Name | Category | Language | Body |
 |---|---|---|---|

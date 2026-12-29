@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { rangesFor, defaultSettings, type SpecialtyId } from '@dorak/core';
+import { lazy, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { rangesFor, defaultSettings, SPECIALTIES, type SpecialtyId } from '@dorak/core';
 import { scheduleReminders } from '../lib/reminders';
 import { api, ApiError, type Me, type PublicClinic } from '../lib/api';
 import { remoteBackend } from '../lib/backend';
@@ -9,12 +9,13 @@ import { plip } from '../lib/feel';
 import { LEGAL_VERSION, useSession } from '../lib/session';
 import { useT } from '../lib/i18n';
 import { Icon, Logo } from '../lib/ui';
-import { AdminApp } from './Admin';
-import { DeskApp } from './Desk';
-import { DoctorApp } from './Doctor';
 import { PatientApp, type DayPick } from './Patient';
 import { PatientLanding } from './PatientLanding';
-import { WhatsAppSim } from './WhatsApp';
+// A signed-in patient never downloads the staff screens (main.tsx shows nothing while one loads).
+const AdminApp = lazy(() => import('./Admin').then((m) => ({ default: m.AdminApp })));
+const DeskApp = lazy(() => import('./Desk').then((m) => ({ default: m.DeskApp })));
+const DoctorApp = lazy(() => import('./Doctor').then((m) => ({ default: m.DoctorApp })));
+const WhatsAppSim = lazy(() => import('./WhatsApp').then((m) => ({ default: m.WhatsAppSim })));
 
 type Mode =
   | { kind: 'patient' }
@@ -126,8 +127,9 @@ const ModeChooser = ({ me, modes, choose, missing }: { me: Me; modes: Mode[]; ch
         <Logo />
         <div className="ap-title" style={{ fontSize: 28 }}>Hi {me.user.name.replace(/^Dr\.?\s+/i, '').split(' ')[0]}, open…</div>
         {missing && (
-          <p className="role-missing">This number isn’t registered as a {missing === 'doctor' ? 'doctor' : 'secretary'} at any clinic yet. Ask the clinic owner to add you in Admin → Staff, then sign in again.</p>
+          <p className="role-missing">This number isn’t registered as a {missing === 'doctor' ? 'doctor' : 'secretary'} at any clinic yet. Ask the clinic owner to add you in Admin → Staff, then sign in again.{missing === 'doctor' && ' Have your own clinic? Ask to join below.'}</p>
         )}
+        {missing === 'doctor' && <JoinAsDoctor name={me.user.name} />}
         {modes.map((m) => (
           <button key={modeKey(m)} className="btn btn-ghost btn-lg btn-block ap-pick" style={{ justifyContent: 'space-between' }} onClick={() => choose(m)}>
             <span>{MODE_LABEL[m.kind]}{'clinicId' in m ? ` · ${m.clinicId}` : ''}</span><Icon name="right" size={18} />
@@ -136,6 +138,59 @@ const ModeChooser = ({ me, modes, choose, missing }: { me: Me; modes: Mode[]; ch
         <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => void logout()}>Sign out</button>
       </div>
     </div>
+  );
+};
+
+/** A doctor nobody has added yet asks to list their clinic; Dorak checks the syndicate number, then approves. */
+const JoinAsDoctor = ({ name }: { name: string }) => {
+  const i = useT();
+  const [f, setF] = useState({ doctor: name, specialty: '', syndicateId: '', fee: '', clinic: '', area: '', address: '', deskPhone: '' });
+  const [status, setStatus] = useState<'loading' | 'pending' | 'approved' | 'rejected' | null>('loading');
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.request<{ status: 'pending' | 'approved' | 'rejected' | null }>('GET', '/api/me/join-request').then((r) => setStatus(r.status), () => setStatus(null));
+  }, []);
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.request('POST', '/api/me/join-request', { ...f, fee: Number(f.fee) });
+      setStatus('pending');
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : 'network', i.lang));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (k: keyof typeof f, extra: { type?: string; inputMode?: 'numeric'; list?: string; min?: number } = {}) => (
+    <label className="field"><span>{i.t(`join.${k}`)}</span><input className="input" dir="auto" required value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></label>
+  );
+  if (status === 'loading') return null;
+  if (status === 'pending') return <p role="status" className="card" style={{ margin: 0, padding: 14 }} dir={i.dir}>{i.t('join.pending')}</p>;
+  if (!open) return (
+    <div className="col" style={{ gap: 8 }} dir={i.dir}>
+      {status === 'rejected' && <p style={{ margin: 0 }}>{i.t('join.rejected')}</p>}
+      <button className="btn btn-primary btn-lg btn-block" onClick={() => setOpen(true)}>{i.t('join.open')}</button>
+    </div>
+  );
+  return (
+    <form className="card col" style={{ padding: 16, gap: 10 }} dir={i.dir} lang={i.lang} onSubmit={(e) => void send(e)}>
+      <strong>{i.t('join.open')}</strong>
+      {field('doctor')}
+      {field('specialty', { list: 'join-specialties' })}
+      <datalist id="join-specialties">{SPECIALTIES.map((s) => <option key={s.id} value={i.lang === 'ar' ? s.ar : s.en} />)}</datalist>
+      {field('syndicateId')}
+      {field('clinic')}
+      {field('area')}
+      {field('address')}
+      {field('deskPhone', { type: 'tel' })}
+      {field('fee', { type: 'number', inputMode: 'numeric', min: 0 })}
+      {error && <p role="alert" style={{ margin: 0, color: 'var(--coral-ink)' }}>{error}</p>}
+      <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{i.t('join.send')}</button>
+    </form>
   );
 };
 

@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { Server as IOServer } from 'socket.io';
 import { existsSync } from 'node:fs';
+import { z } from 'zod';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { viewFor, type ClinicState, type Role } from '@dorak/core';
@@ -13,7 +14,7 @@ import type { Db } from './db/client';
 import { makeRepos, type User } from './db/repos';
 import { authService } from './auth/service';
 import { eveningService } from './evenings';
-import { clientIp, errorHandler, roleAt, userFromToken, type AppCtx } from './http';
+import { clientIp, errorHandler, parse, roleAt, userFromToken, type AppCtx } from './http';
 import { notifier } from './messaging/notify';
 import type { Push } from './messaging/push';
 import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
@@ -61,7 +62,13 @@ interface SocketData {
 export const buildApp = async (deps: AppDeps) => {
   const { config, db } = deps;
   const now = deps.now ?? Date.now;
-  const log = (msg: string) => app.log.warn(msg);
+  const errors = makeRepos(db).errors;
+  // Kept for the admin console. Never in the way: if it can't be saved, the log line still has it.
+  const report = (e: Parameters<typeof errors.record>[0]) => void errors.record(e).catch(() => {});
+  const log = (msg: string) => {
+    app.log.warn(msg);
+    report({ source: 'server', message: msg });
+  };
 
   const app: FastifyInstance = Fastify({
     logger: { level: config.logLevel, redact: ['req.headers.authorization', 'req.body.code', 'req.body.refreshToken'] },
@@ -99,9 +106,10 @@ export const buildApp = async (deps: AppDeps) => {
       },
     },
   });
-  await app.register(cors, { origin: (origin, cb) => cb(null, allowOrigin(origin)), credentials: false });
+  // maxAge: the phone app is another origin, and without it asks permission before every single request
+  await app.register(cors, { origin: (origin, cb) => cb(null, allowOrigin(origin)), credentials: false, maxAge: 86_400 });
   await app.register(rateLimit, { global: true, max: config.rateLimit.global, timeWindow: '1 minute', keyGenerator: (req) => clientIp(req, config.isProd) });
-  app.setErrorHandler(errorHandler);
+  app.setErrorHandler(errorHandler((err, place) => report({ source: 'server', message: err.message, stack: err.stack, place })));
 
   // ---- live updates: one Socket.IO room per clinic-day
   const io = new IOServer(app.server, {
@@ -174,6 +182,12 @@ export const buildApp = async (deps: AppDeps) => {
   app.get('/api/health', async () => {
     await db.query('SELECT 1');
     return { ok: true, db: db.kind, whatsapp: deps.whatsapp.name, push: deps.push?.name ?? 'off', sms: deps.sms?.name ?? 'off' };
+  });
+  /** A crash in the app or web page. Open to all (it can happen before sign-in), so it is small and rate limited. */
+  const crash = z.object({ message: z.string().min(1).max(500), stack: z.string().max(4000).default(''), place: z.string().max(120).default('') });
+  app.post('/api/errors', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
+    report({ source: 'app', ...parse(crash, req.body) });
+    return { ok: true };
   });
   await app.register(async (a) => authRoutes(a, ctx));
   await app.register(async (a) => meRoutes(a, ctx));

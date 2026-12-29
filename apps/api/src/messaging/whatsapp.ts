@@ -14,7 +14,24 @@ export interface WhatsApp {
   sendAuthCode: (phone: string, code: string) => Promise<boolean>;
   /** Text-only channels: map a typed reply ("1", "١") to the button it picks from the last menu. */
   buttonFor?: (phone: string, text: string) => string | undefined;
+  /** Setting up Meta's side from the admin console (cloud only). */
+  setup?: WhatsAppSetup;
 }
+
+export interface WaNumber { id: string; phone: string; name: string; connected: boolean }
+export interface WaTemplate { name: string; status: string }
+export interface WhatsAppSetup {
+  /** Every number in our WhatsApp Business account(s). */
+  numbers: () => Promise<WaNumber[]>;
+  /** Register the number for the Cloud API and send its messages to our webhook. False: not one of our numbers. */
+  connect: (id: string) => Promise<boolean>;
+  /** The two templates Dorak sends, with Meta's review status ("MISSING" when never submitted). */
+  templates: () => Promise<WaTemplate[]>;
+  /** Submit the missing ones for review. */
+  createTemplates: () => Promise<WaTemplate[]>;
+}
+/** Meta refused or could not be asked; the message is Meta's own, for the admin. */
+export class WhatsAppSetupError extends Error {}
 
 /** Development: messages only appear in the server log and the in-app simulator. */
 export const mockWhatsApp = (log: (line: string) => void = console.log): WhatsApp => ({
@@ -37,6 +54,10 @@ const digits = (phone: string) => phone.replace(/[^\d]/g, '');
 export const cloudWhatsApp = (env: {
   token: string; phoneNumberId?: string; template?: string; templateLang?: string;
   authTemplate?: string; authTemplateLang?: string; graphVersion?: string;
+  /** Our WhatsApp Business account id; without it, the accounts the token was given are used. */
+  businessAccountId?: string;
+  /** Makes each number's two-step PIN, so it never has to be stored or typed. */
+  pinSecret?: string;
   /** Only these phones get messages (see config: always set outside production). */
   allowTo?: Set<string>; log?: (line: string) => void;
 }): WhatsApp => {
@@ -53,6 +74,7 @@ export const cloudWhatsApp = (env: {
   };
   return {
     name: 'cloud',
+    setup: cloudSetup(env),
     send: async (n, { lastInboundAt, from }) => {
       if (!allowed(n.phone)) {
         log(`[whatsapp:cloud] not an allowed test number (OPENWA_ALLOW_TO, ADMIN_PHONES), not sent → ${n.phone}`);
@@ -69,7 +91,8 @@ export const cloudWhatsApp = (env: {
           template: {
             name: env.template,
             language: { code: env.templateLang ?? 'en' },
-            components: [{ type: 'body', parameters: [{ type: 'text', text: clip(n.text, 1000) }] }],
+            // Meta refuses line breaks, tabs and runs of spaces inside a template's parameter
+            components: [{ type: 'body', parameters: [{ type: 'text', text: clip(n.text.replace(/\s+/g, ' '), 1000) }] }],
           },
         });
         return;
@@ -115,6 +138,87 @@ export const cloudWhatsApp = (env: {
         },
       });
       return true;
+    },
+  };
+};
+
+// ---------------------------------------------------------------- setup
+
+const cloudSetup = (env: Parameters<typeof cloudWhatsApp>[0]): WhatsAppSetup => {
+  const graph = async <T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`https://graph.facebook.com/${env.graphVersion ?? 'v23.0'}/${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${env.token}`, 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => { throw new WhatsAppSetupError('Meta could not be reached. Try again.'); });
+    const data = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; error_user_msg?: string } };
+    if (!res.ok) throw new WhatsAppSetupError(data.error?.error_user_msg ?? data.error?.message ?? `Meta answered ${res.status}`);
+    return data;
+  };
+
+  const accounts = async (): Promise<string[]> => {
+    if (env.businessAccountId) return [env.businessAccountId];
+    const { data } = await graph<{ data: { granular_scopes?: { scope: string; target_ids?: string[] }[] } }>('GET', `debug_token?input_token=${encodeURIComponent(env.token)}`);
+    const ids = data.granular_scopes?.find((s) => s.scope === 'whatsapp_business_management')?.target_ids;
+    if (!ids?.length) throw new WhatsAppSetupError('The token does not say which WhatsApp account it is for. Set WA_BUSINESS_ACCOUNT_ID on the server.');
+    return ids;
+  };
+
+  const numbersIn = async (account: string) =>
+    (await graph<{ data: { id: string; display_phone_number: string; verified_name?: string; status?: string }[] }>(
+      'GET', `${account}/phone_numbers?fields=id,display_phone_number,verified_name,status&limit=100`,
+    )).data.map((n) => ({ account, id: n.id, phone: n.display_phone_number, name: n.verified_name ?? '', connected: n.status === 'CONNECTED' }));
+  const allNumbers = async () => (await Promise.all((await accounts()).map(numbersIn))).flat();
+
+  const pinFor = (id: string) =>
+    String(createHmac('sha256', env.pinSecret ?? env.token).update(`wa-pin:${id}`).digest().readUInt32BE(0) % 1_000_000).padStart(6, '0');
+
+  const login = env.authTemplate ?? 'dorak_login', update = env.template ?? 'dorak_update';
+  const wanted = [
+    {
+      name: login, language: env.authTemplateLang ?? 'en', category: 'AUTHENTICATION',
+      components: [
+        { type: 'BODY', add_security_recommendation: true },
+        { type: 'FOOTER', code_expiration_minutes: 5 },
+        { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy code' }] },
+      ],
+    },
+    {
+      name: update, language: env.templateLang ?? 'en', category: 'UTILITY',
+      components: [{
+        type: 'BODY', text: 'Update about your clinic visit: {{1}} Reply here if you need help.',
+        example: { body_text: [['Your turn is in about 30 minutes. Will you make it?']] },
+      }],
+    },
+  ];
+  const statuses = async (account: string) => {
+    const { data } = await graph<{ data: { name: string; status: string; language: string }[] }>('GET', `${account}/message_templates?fields=name,status,language&limit=200`);
+    return wanted.map((w) => ({ name: w.name, status: data.find((t) => t.name === w.name && t.language === w.language)?.status ?? 'MISSING' }));
+  };
+  // Login codes go out from Dorak's own number, so its account is the one whose templates count.
+  const mainAccount = async () => {
+    const ids = await accounts();
+    if (ids.length === 1) return ids[0]!;
+    return (await allNumbers()).find((n) => n.id === env.phoneNumberId)?.account ?? ids[0]!;
+  };
+
+  return {
+    numbers: async () => (await allNumbers()).map(({ account: _a, ...n }) => n),
+    connect: async (id) => {
+      const n = (await allNumbers()).find((x) => x.id === id);
+      if (!n) return false;
+      if (!n.connected) await graph('POST', `${id}/register`, { messaging_product: 'whatsapp', pin: pinFor(id) });
+      await graph('POST', `${n.account}/subscribed_apps`);
+      return true;
+    },
+    templates: async () => statuses(await mainAccount()),
+    createTemplates: async () => {
+      const account = await mainAccount();
+      for (const t of await statuses(account)) {
+        if (t.status === 'MISSING') await graph('POST', `${account}/message_templates`, wanted.find((w) => w.name === t.name));
+      }
+      return statuses(account);
     },
   };
 };
