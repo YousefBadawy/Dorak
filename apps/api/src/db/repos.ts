@@ -775,6 +775,8 @@ const webhooks = (db: Db) => ({
   /** True the first time an event id is seen (Meta retries deliveries). */
   firstSeen: async (id: string) =>
     (await db.query('INSERT INTO webhook_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [id])).length === 1,
+  addAccount: (id: string) => db.query('INSERT INTO wa_accounts (id) VALUES ($1) ON CONFLICT DO NOTHING', [id]),
+  accounts: async () => (await db.query<{ id: string }>('SELECT id FROM wa_accounts')).map((r) => r.id),
 });
 
 export interface LiveToken { token: string; userId: string; entryId: string; platform: 'ios' | 'android' }

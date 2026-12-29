@@ -26,7 +26,7 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const msg = (err: unknown) => {
   // Meta's own words say what to fix
   const detail = err instanceof ApiError ? (err.body as { detail?: string } | undefined)?.detail : undefined;
-  return detail ? `Meta: ${detail}` : errorText(err instanceof ApiError ? err.code : 'network');
+  return detail ?? errorText(err instanceof ApiError ? err.code : 'network');
 };
 
 /**
@@ -189,7 +189,7 @@ const Health = () => {
   );
 };
 
-interface MetaSide { numbers: { id: string; phone: string; name: string; connected: boolean }[]; templates: { name: string; status: string }[] }
+interface MetaSide { numbers: { id: string; phone: string; name: string; connected: boolean }[]; templates: { name: string; status: string }[]; problem?: string }
 const TEMPLATE_USE: Record<number, string> = { 0: 'Login codes', 1: 'Updates when the patient hasn’t written for a day' };
 
 /** The message templates Meta has to approve before Dorak can write first. */
@@ -197,7 +197,7 @@ const Templates = () => {
   const [list, setList] = useState<MetaSide['templates']>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => setList(r.templates), (err) => setNote(msg(err))); }, []);
+  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => { setList(r.templates); setNote(r.problem ?? ''); }, (err) => setNote(msg(err))); }, []);
   const create = async () => {
     setBusy(true);
     setNote('');
@@ -229,15 +229,16 @@ const Templates = () => {
 const NumberPicker = ({ clinicId, current, run, onLinked }: { clinicId: string; current: string | null; run: (f: () => Promise<unknown>, ok: string) => Promise<void>; onLinked: (id: string) => void }) => {
   const [numbers, setNumbers] = useState<MetaSide['numbers']>([]);
   const [pick, setPick] = useState(current ?? '');
-  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => setNumbers(r.numbers), () => {}); }, []);
-  if (!numbers.length) return null;
+  const [note, setNote] = useState('');
+  useEffect(() => { api.request<MetaSide>('GET', '/api/admin/whatsapp').then((r) => setNumbers(r.numbers), (err) => setNote(msg(err))); }, []);
+  if (!numbers.length) return note ? <p className="muted" style={{ margin: 0, fontSize: 13, flexBasis: '100%' }}>{note}</p> : null;
   return (
     <>
-      <select className="select" style={{ width: 280, minHeight: 38 }} aria-label="WhatsApp number" value={pick} onChange={(e) => setPick(e.target.value)}>
+      <select className="select" style={{ width: 280, minHeight: 38 }} aria-label="WhatsApp number" value={numbers.some((n) => n.id === pick) ? pick : ''} onChange={(e) => setPick(e.target.value)}>
         <option value="">Choose a number…</option>
         {numbers.map((n) => <option key={n.id} value={n.id}>{n.phone} · {n.name}{n.connected ? '' : ' (not registered yet)'}</option>)}
       </select>
-      <button className="btn btn-primary btn-sm" disabled={!pick} onClick={() => void run(async () => {
+      <button className="btn btn-primary btn-sm" disabled={!numbers.some((n) => n.id === pick)} onClick={() => void run(async () => {
         await api.request('POST', `/api/admin/clinics/${clinicId}/whatsapp`, { phoneNumberId: pick });
         onLinked(pick);
       }, 'Connected. Patients can write to this number now.')}>Connect</button>
@@ -548,12 +549,17 @@ const ClinicEditor = ({ record, isAdmin, onSaved }: { record: ClinicRecord; isAd
           <div className="label">WhatsApp and visibility</div>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
             <NumberPicker clinicId={id} current={record.waPhoneNumberId} run={run} onLinked={setWa} />
-            <input className="input num" style={{ width: 240, minHeight: 38 }} placeholder="WhatsApp phone number ID" value={wa} onChange={(e) => setWa(e.target.value)} />
-            <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { waPhoneNumberId: wa.trim() || null }), 'WhatsApp number saved.')}>Save</button>
             <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { active: !record.active }), record.active ? 'Hidden from patients.' : 'Live for patients.')}>
               {record.active ? 'Hide from patients' : 'Make live'}
             </button>
           </div>
+          <details>
+            <summary className="muted" style={{ fontSize: 13 }}>Paste an ID instead (Meta’s ID, not the phone number)</summary>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <input className="input num" style={{ width: 240, minHeight: 38 }} placeholder="WhatsApp phone number ID" value={wa} onChange={(e) => setWa(e.target.value)} />
+              <button className="btn btn-ghost btn-sm" onClick={() => void run(() => api.request('PATCH', `/api/admin/clinics/${id}`, { waPhoneNumberId: wa.trim() || null }), 'WhatsApp number saved.')}>Save</button>
+            </div>
+          </details>
         </section>
       )}
       <Insights id={id} />

@@ -3,7 +3,7 @@ import { maskPhone } from '../auth/phone';
 import { chatInbound } from '../chat';
 import { HttpError, type AppCtx } from '../http';
 import { parseOpenWaWebhook } from '../messaging/openwa';
-import { parseWebhook, verifySignature, type InboundMessage } from '../messaging/whatsapp';
+import { accountOf, parseWebhook, verifySignature, type InboundMessage } from '../messaging/whatsapp';
 
 /**
  * WhatsApp webhooks. Every delivery must be signed (HMAC-SHA256 of the raw body); unsigned or
@@ -44,6 +44,8 @@ export const webhookRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     } else if (!verifySignature(req.rawBody, req.headers['x-hub-signature-256'] as string | undefined, secret)) {
       throw new HttpError('bad_signature', 401);
     }
+    const account = accountOf(req.body, config.wa.phoneNumberId);
+    if (account) await repos.webhooks.addAccount(account);
     const messages = parseWebhook(req.body, () => req.log.warn('[webhook] a message without a phone number (WhatsApp username) was skipped'));
     for (const m of messages) await handle(m, req.log);
     return { ok: true };

@@ -70,6 +70,11 @@ const rulebookBody = z.object({ shared: ruleList, health: ruleList, whatsapp: ru
   .refine((b) => [...b.shared, ...b.health, ...b.whatsapp].join('').length <= RULEBOOK_LIMITS.totalChars, 'rulebook_too_long');
 const staffBody = z.object({ phone, name: str(80).default(''), role: z.enum(['owner', 'secretary', 'doctor']) });
 
+/** Meta's ID for a number is 14+ digits; a phone number pasted there would silently cut the clinic off WhatsApp. */
+const notAPhone = (id?: string | null) => {
+  if (id && /^\+?\d{8,13}$/.test(id.replace(/[\s()-]/g, ''))) throw new HttpError('phone_not_id');
+};
+
 /**
  * Setting up clinics. Admins (ADMIN_PHONES) create clinics and doctors; an admin or the clinic's
  * owner manages its schedule and staff. Staff are added by phone number: they sign in with the
@@ -125,7 +130,13 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   };
   app.get('/api/admin/whatsapp', async (req) => {
     await requireAdmin(ctx, req);
-    return { ok: true, ...(await meta(async (s) => ({ numbers: await s.numbers(), templates: await s.templates() }))) };
+    return { ok: true, ...(await meta(async (s) => ({ numbers: await s.numbers(),
+      // the numbers are useful even when Meta won't show the templates
+      ...(await s.templates().then((templates) => ({ templates }), (err) => {
+        if (!(err instanceof WhatsAppSetupError)) throw err;
+        return { templates: [], problem: err.message };
+      })),
+    }))) };
   });
   app.post('/api/admin/whatsapp/templates', async (req) => {
     await requireAdmin(ctx, req);
@@ -239,6 +250,7 @@ export const adminRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       }),
       req.body,
     );
+    notAPhone(b.waPhoneNumberId);
     const cur = await repos.clinics.byId(id);
     if (!cur) throw new HttpError('clinic_not_found', 404);
     const settings = b.settings

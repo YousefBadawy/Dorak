@@ -86,4 +86,35 @@ describe('connecting a WhatsApp number', () => {
     expect(posts.map((p) => p.body.name)).toEqual(['dorak_update']);
     await t.close();
   });
+
+  it('still offers our own number when the token names no account, learns the account from a message, and refuses a phone number as an ID', async () => {
+    const own = '1122334455667788';
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const path = input.replace(/^https:\/\/graph\.facebook\.com\/v23\.0\//, '');
+      const number = { id: own, display_phone_number: '+1 555', verified_name: 'Test' };
+      const body = path.startsWith('debug_token') ? { data: { granular_scopes: [{ scope: 'whatsapp_business_management' }] } }
+        : path.startsWith(own) ? number
+          : path.startsWith('90000/phone_numbers') ? { data: [number, { id: '22222', display_phone_number: '+20 101', status: 'PENDING' }] } : { data: [] };
+      return new Response(JSON.stringify(body), { status: 200 });
+    }));
+    let known: () => Promise<string[]> = async () => [];
+    const t = await makeApp({ whatsapp: cloudWhatsApp({ token: 'tok', phoneNumberId: own, knownAccounts: () => known(), log: () => {} }), config: { wa: { phoneNumberId: own } as any } });
+    known = () => t.ctx.repos.webhooks.accounts();
+    const admin = (await t.login(ADMIN, 'Admin')).accessToken;
+    await t.createClinic(admin);
+    const side = async () => (await t.call('GET', '/api/admin/whatsapp', undefined, admin)).body;
+
+    expect(await side()).toMatchObject({ numbers: [{ id: own, connected: true }], templates: [], problem: expect.stringContaining('Send any WhatsApp message') });
+    expect((await t.call('PATCH', '/api/admin/clinics/c-test', { waPhoneNumberId: '01012345678' }, admin)).body.error).toBe('phone_not_id');
+    expect((await t.call('POST', '/api/admin/clinics/c-test/whatsapp', { phoneNumberId: own }, admin)).status).toBe(200);
+
+    const hook = (id: string, phone_number_id: string) => t.call('POST', '/webhooks/whatsapp', { entry: [{ id, changes: [{ value: { metadata: { phone_number_id } } }] }] });
+    await hook('80000', '999'); // not about our number
+    expect(await t.ctx.repos.webhooks.accounts()).toEqual([]);
+    await hook('90000', own);
+    const after = await side();
+    expect(after.numbers.map((n: any) => n.id)).toEqual([own, '22222']);
+    expect(after.templates).toHaveLength(2);
+    await t.close();
+  });
 });

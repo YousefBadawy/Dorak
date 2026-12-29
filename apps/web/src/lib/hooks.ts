@@ -131,6 +131,7 @@ const ERRORS: Record<string, string> = {
   otp_unavailable: 'We can’t send codes right now. Please try again later.',
   already_requested: 'Your request is already with us.',
   already_decided: 'This request was already handled.',
+  phone_not_id: 'That is a phone number. Pick the number from the list instead.',
   number_in_use: 'Another clinic already uses this number.',
   whatsapp_not_connected: 'WhatsApp isn’t connected on the server.',
 };

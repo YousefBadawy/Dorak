@@ -56,6 +56,8 @@ export const cloudWhatsApp = (env: {
   authTemplate?: string; authTemplateLang?: string; graphVersion?: string;
   /** Our WhatsApp Business account id; without it, the accounts the token was given are used. */
   businessAccountId?: string;
+  /** Accounts learned from Meta's webhooks, for a token that doesn't name any. */
+  knownAccounts?: () => Promise<string[]>;
   /** Makes each number's two-step PIN, so it never has to be stored or typed. */
   pinSecret?: string;
   /** Only these phones get messages (see config: always set outside production). */
@@ -161,14 +163,19 @@ const cloudSetup = (env: Parameters<typeof cloudWhatsApp>[0]): WhatsAppSetup => 
     if (env.businessAccountId) return [env.businessAccountId];
     const { data } = await graph<{ data: { granular_scopes?: { scope: string; target_ids?: string[] }[] } }>('GET', `debug_token?input_token=${encodeURIComponent(env.token)}`);
     const ids = data.granular_scopes?.find((s) => s.scope === 'whatsapp_business_management')?.target_ids;
-    if (!ids?.length) throw new WhatsAppSetupError('The token does not say which WhatsApp account it is for. Set WA_BUSINESS_ACCOUNT_ID on the server.');
-    return ids;
+    if (ids?.length) return ids;
+    const known = (await env.knownAccounts?.()) ?? [];
+    if (!known.length) throw new WhatsAppSetupError('Dorak does not know your WhatsApp account yet. Send any WhatsApp message to Dorak’s number, then refresh this page.');
+    return known;
   };
 
+  type MetaNumber = { id: string; display_phone_number: string; verified_name?: string; status?: string };
+  const toNumber = (n: MetaNumber): WaNumber => ({
+    id: n.id, phone: n.display_phone_number, name: n.verified_name ?? '', connected: n.status === 'CONNECTED' || n.id === env.phoneNumberId,
+  });
   const numbersIn = async (account: string) =>
-    (await graph<{ data: { id: string; display_phone_number: string; verified_name?: string; status?: string }[] }>(
-      'GET', `${account}/phone_numbers?fields=id,display_phone_number,verified_name,status&limit=100`,
-    )).data.map((n) => ({ account, id: n.id, phone: n.display_phone_number, name: n.verified_name ?? '', connected: n.status === 'CONNECTED' }));
+    (await graph<{ data: MetaNumber[] }>('GET', `${account}/phone_numbers?fields=id,display_phone_number,verified_name,status&limit=100`))
+      .data.map((n) => ({ account, ...toNumber(n) }));
   const allNumbers = async () => (await Promise.all((await accounts()).map(numbersIn))).flat();
 
   const pinFor = (id: string) =>
@@ -204,8 +211,17 @@ const cloudSetup = (env: Parameters<typeof cloudWhatsApp>[0]): WhatsAppSetup => 
   };
 
   return {
-    numbers: async () => (await allNumbers()).map(({ account: _a, ...n }) => n),
+    numbers: async () => {
+      try {
+        return (await allNumbers()).map(({ account: _a, ...n }) => n);
+      } catch (err) {
+        if (!env.phoneNumberId) throw err;
+        const n = await graph<MetaNumber>('GET', `${env.phoneNumberId}?fields=id,display_phone_number,verified_name,status`);
+        return [toNumber(n)];
+      }
+    },
     connect: async (id) => {
+      if (id === env.phoneNumberId) return true; // Dorak's own number is already registered and subscribed
       const n = (await allNumbers()).find((x) => x.id === id);
       if (!n) return false;
       if (!n.connected) await graph('POST', `${id}/register`, { messaging_product: 'whatsapp', pin: pinFor(id) });
@@ -232,6 +248,12 @@ export const verifySignature = (raw: Buffer | undefined, header: string | undefi
   const expected = createHmac('sha256', appSecret).update(raw).digest();
   return given.length === expected.length && timingSafeEqual(given, expected);
 };
+
+/** The WhatsApp Business account that owns our own number, when this delivery is about that number. */
+export const accountOf = (body: any, phoneNumberId?: string): string | undefined =>
+  phoneNumberId
+    ? (body?.entry ?? []).find((e: any) => /^\d{5,32}$/.test(String(e?.id)) && e.changes?.some((c: any) => String(c?.value?.metadata?.phone_number_id) === phoneNumberId))?.id
+    : undefined;
 
 export type InboundMessage = { id: string; phoneNumberId: string; phone: string; name?: string; text: string; buttonId?: string };
 

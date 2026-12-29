@@ -436,4 +436,15 @@ CREATE TABLE app_errors (
 );
 `,
   },
+  {
+    id: 14,
+    name: 'wa_accounts',
+    // Our WhatsApp Business account, learned from Meta's webhooks: a token does not always say which it is for.
+    sql: `
+CREATE TABLE wa_accounts (
+  id TEXT PRIMARY KEY,
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
