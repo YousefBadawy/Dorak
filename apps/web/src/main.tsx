@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
@@ -7,17 +7,18 @@ import { DEMO_PATIENT, isLocalMode, localBackend, type Backend } from './lib/bac
 import { BackendContext, MeContext, useBackend, useClinic, useMe, type MeApi } from './lib/hooks';
 import { triageChat, type SpecialtyId } from '@dorak/core';
 import { needsConsent, SessionProvider, useSession } from './lib/session';
-import { DeskApp } from './surfaces/Desk';
-import { DoctorApp } from './surfaces/Doctor';
+// Staff, admin and demo screens load only when opened: patients don't download or parse them at start.
+const DeskApp = lazy(() => import('./surfaces/Desk').then((m) => ({ default: m.DeskApp })));
+const DoctorApp = lazy(() => import('./surfaces/Doctor').then((m) => ({ default: m.DoctorApp })));
 import { DeleteAccountPage, PrivacyPage, TermsPage } from './surfaces/Legal';
 import { LivePage } from './surfaces/Live';
 import { Login, Onboarding } from './surfaces/Login';
 import { PatientApp } from './surfaces/Patient';
 import { PatientLanding } from './surfaces/PatientLanding';
-import { Preview } from './surfaces/Preview';
-import { Studio } from './surfaces/Studio';
-import { WhatsAppSim } from './surfaces/WhatsApp';
-import { Workspace } from './surfaces/Workspace';
+const Preview = lazy(() => import('./surfaces/Preview').then((m) => ({ default: m.Preview })));
+const Studio = lazy(() => import('./surfaces/Studio').then((m) => ({ default: m.Studio })));
+const WhatsAppSim = lazy(() => import('./surfaces/WhatsApp').then((m) => ({ default: m.WhatsAppSim })));
+const Workspace = lazy(() => import('./surfaces/Workspace').then((m) => ({ default: m.Workspace })));
 import { LaunchSplash } from './ui/Welcome';
 import { plip, tap } from './lib/feel';
 
@@ -205,6 +206,7 @@ const DemoApp = () => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LangProvider>
+      <Suspense fallback={null}>
       {isLocalMode ? (
         <DemoApp />
       ) : (
@@ -212,6 +214,7 @@ createRoot(document.getElementById('root')!).render(
           <RealApp />
         </SessionProvider>
       )}
+      </Suspense>
     </LangProvider>
   </StrictMode>,
 );

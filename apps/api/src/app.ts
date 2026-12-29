@@ -188,6 +188,8 @@ export const buildApp = async (deps: AppDeps) => {
   if (config.serveWeb && existsSync(webDist)) {
     await app.register(fastifyStatic, {
       root: webDist,
+      // dist/ holds .br and .gz copies (scripts/precompress.mjs): sent to browsers that accept them
+      preCompressed: true,
       // the build puts a content hash in every name under /assets, so those never change: keep them for a year
       setHeaders: (reply, path) => {
         if (/[\\/]assets[\\/]/.test(path)) void reply.header('cache-control', 'public, max-age=31536000, immutable');

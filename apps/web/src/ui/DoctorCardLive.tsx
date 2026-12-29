@@ -46,8 +46,9 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
   onOpen: () => void;
 }) => {
   const i = useT();
+  // every card on the doctor list re-renders on this clock: 15 s keeps the bars current without lag
   const [tick, setTick] = useState(() => Date.now());
-  useEffect(() => { const id = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(id); }, []);
+  useEffect(() => { const id = setInterval(() => setTick(Date.now()), 15_000); return () => clearInterval(id); }, []);
 
   const open = (preview?.slots ?? []).filter((s) => !s.full && s.seenAt !== null);
   const first = [...open].sort((a, b) => (a.seenAt ?? 0) - (b.seenAt ?? 0))[0];
