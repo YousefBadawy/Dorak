@@ -18,6 +18,7 @@ import { notifier } from './messaging/notify';
 import type { Push } from './messaging/push';
 import { liveSender, liveUpdates, type LiveSender } from './messaging/live';
 import { doseAlerts } from './messaging/doseAlerts';
+import { followUps } from './messaging/followUps';
 import { nightReports } from './messaging/nightReports';
 import type { Sms } from './messaging/sms';
 import type { WhatsApp } from './messaging/whatsapp';
@@ -206,6 +207,7 @@ export const buildApp = async (deps: AppDeps) => {
   /** Timed rules (30-minute check, "you're next") for every clinic's current evening. */
   const alerts = doseAlerts({ repos: ctx.repos, whatsapp: deps.whatsapp, now, log });
   const reports = nightReports({ repos, notify, now });
+  const reminders = followUps({ repos, notify, now });
   const tick = async () => {
     for (const c of await ctx.repos.clinics.list()) {
       const day = evenings.currentDay(c, now());
@@ -216,6 +218,7 @@ export const buildApp = async (deps: AppDeps) => {
       const days = await ctx.repos.evenings.daysWithOffers(c.clinic.id, day);
       if (await ctx.repos.evenings.get(c.clinic.id, day)) days.push(day);
       for (const d of days) await evenings.dispatch(c.clinic.id, d, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
+      await reminders(c).catch((err: Error) => log(`[follow-up] ${c.clinic.id}: ${err.message}`));
       await reports(c, day).catch((err: Error) => log(`[report] ${c.clinic.id}: ${err.message}`));
     }
     // medicine time: one WhatsApp alert per due dose

@@ -36,14 +36,14 @@ export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; 
     return delivered;
   };
 
-  const one = async (clinic: ClinicRecord, n: Notice, state: ClinicState) => {
+  const one = async (clinic: ClinicRecord, n: Notice, state?: ClinicState) => {
     const base = { clinicId: clinic.clinic.id, phone: n.phone, text: n.text };
     if (n.channel === 'app' && (await viaPush(clinic, n))) {
       await repos.logs.delivery({ ...base, channel: 'push', status: 'sent' });
       return;
     }
     try {
-      await deps.whatsapp.send(n, { lastInboundAt: lastInbound(state, n.phone), from: clinic.waPhoneNumberId });
+      await deps.whatsapp.send(n, { lastInboundAt: state && lastInbound(state, n.phone), from: clinic.waPhoneNumberId });
       await repos.logs.delivery({ ...base, channel: 'whatsapp', status: 'sent' });
     } catch (err) {
       deps.log(`[whatsapp] send failed: ${(err as Error).message}`);
@@ -59,6 +59,8 @@ export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; 
       if (sent) await repos.logs.delivery({ clinicId: clinic.clinic.id, phone, text, channel: 'push', status: 'sent' });
       return sent;
     },
+    /** One notice outside any evening: the app if they have it, otherwise WhatsApp. */
+    send: (clinic: ClinicRecord, n: Notice) => one(clinic, n),
     /** Fire and forget: delivery never blocks or fails the command that caused it. */
     deliver: (clinic: ClinicRecord, _day: string, notices: Notice[], state: ClinicState) => {
       const p = (async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { REASONS, startDelayMin, type ClinicState, type Entry, type Profile, type VitalKind, type VitalReading } from '@dorak/core';
+import { REASONS, addDays, dayKey, startDelayMin, type ClinicState, type Entry, type Profile, type VitalKind, type VitalReading } from '@dorak/core';
 import { api, ApiError } from '../lib/api';
 import { isLocalMode } from '../lib/backend';
 import { errorText } from '../lib/hooks';
@@ -31,6 +31,8 @@ const TEXT = {
     plan: 'Home plan', planSub: 'Daily reminders on {name}’s phone. They tick each dose and log each reading.', track: 'Track every day', meds: 'Medicines',
     medName: 'Medicine', dosePh: 'Dose', add: 'Add', at: 'At', forDays: 'For', days: '{n} days', sendPlan: 'Send to {name}’s phone', sending: 'Sending…',
     planSent: 'Plan sent to {name}', notOnApp: '{name} isn’t on the Dorak app yet, so a home plan can’t be sent.',
+    again: 'See again in', againW1: '1 week', againW2: '2 weeks', againM1: '1 month', againM3: '3 months', againSaved: '{date}. We’ll remind {name} 3 days before.', againNone: 'We’ll remind {name} to book.', noPhone: '{name} has no phone number here, so we can’t remind them.',
+    dueTitle: 'Due back', dueBooked: 'Booked', dueReminded: 'Reminded', dueLate: 'Not booked',
     follow: 'Follow-up', followSub: 'Patients on a home plan from you: their readings and the doses they took this week.',
     followNone: 'No one is on a home plan yet. Send one from the Room tab while a patient is with you.', dosesWeek: '{a} of {b} doses this week', ended: 'Plan ended',
     noReadings: 'No readings yet', loadErr: 'Couldn’t load follow-ups.', retry: 'Try again',
@@ -49,6 +51,8 @@ const TEXT = {
     plan: 'خطة البيت', planSub: 'تذكير يومي على موبايل {name}. بيعلّم كل جرعة ويسجّل كل قياس.', track: 'يقيس كل يوم', meds: 'أدوية',
     medName: 'الدوا', dosePh: 'الجرعة', add: 'ضيف', at: 'الساعة', forDays: 'لمدة', days: '{n} يوم', sendPlan: 'ابعت لموبايل {name}', sending: 'بيتبعت…',
     planSent: 'الخطة اتبعتت لـ {name}', notOnApp: '{name} مش على أبلكيشن دورك لسه، فمينفعش نبعت خطة البيت.',
+    again: 'أشوفه تاني بعد', againW1: 'أسبوع', againW2: 'أسبوعين', againM1: 'شهر', againM3: '3 شهور', againSaved: '{date}. هنفكّر {name} قبلها بـ 3 أيام.', againNone: 'هنفكّر {name} يحجز.', noPhone: 'مفيش رقم موبايل لـ {name} هنا، فمش هنقدر نفكّره.',
+    dueTitle: 'المفروض يرجعوا', dueBooked: 'حجز', dueReminded: 'اتفكّر', dueLate: 'محجزش',
     follow: 'المتابعة', followSub: 'المرضى اللي معاهم خطة منك: قياساتهم والجرعات اللي خدوها الأسبوع ده.',
     followNone: 'مفيش حد على خطة بيت لسه. ابعت خطة من تاب الأوضة والمريض معاك.', dosesWeek: '{a} من {b} جرعة الأسبوع ده', ended: 'الخطة خلصت',
     noReadings: 'مفيش قياسات لسه', loadErr: 'مقدرناش نحمّل المتابعة.', retry: 'جرّب تاني',
@@ -257,6 +261,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}
       </button>
 
+          {cur && <SeeAgain key={cur.id} s={s} e={cur} tx={tx} />}
           {cur && <HomePlan s={s} e={cur} tx={tx} />}
         </>
       )}
@@ -328,6 +333,55 @@ const DocTabs = ({ tab, go, waiting, tx }: { tab: DocTab; go: (t: DocTab) => voi
     ))}
   </nav>
 );
+
+// ---------------------------------------------------------------- see again (Room tab)
+
+type Due = { patientId: string; name: string; due: string; reminded: boolean; booked: boolean };
+const dayText = (d: string, lang: string) =>
+  new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(d));
+
+/** One tap: when to come back. The patient is reminded near the day; tapping the same choice again takes it back. */
+const SeeAgain = ({ s, e, tx }: { s: ClinicState; e: Entry; tx: Tx }) => {
+  const i = useT();
+  const [due, setDue] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const known = UUID.test(e.patientId);
+  useEffect(() => {
+    if (isLocalMode || !known) return;
+    api.request<{ due: Due[] }>('GET', `/api/clinics/${s.clinic.id}/followups`)
+      .then((r) => setDue(r.due.find((d) => d.patientId === e.patientId && d.name === e.name && !d.booked)?.due ?? null), () => {});
+  }, [s.clinic.id, e.patientId, e.name, known]);
+  if (isLocalMode) return null;
+  const first = e.name.split(' ')[0] ?? '';
+  const today = dayKey(Date.now(), s.settings.timeZone);
+  const pick = async (inDays: number) => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.request<{ due: string | null }>('POST', `/api/clinics/${s.clinic.id}/followup`, { entryId: e.id, inDays });
+      setDue(r.due);
+    } catch (err) {
+      setError(errorText(err instanceof ApiError ? err.code : 'network', i.lang));
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="ap-card col" style={{ gap: 12 }} aria-label={tx('again')}>
+      <strong style={{ fontSize: 17 }}>{tx('again')}</strong>
+      {known && (
+        <div className="ap-chips">
+          {([['againW1', 7], ['againW2', 14], ['againM1', 30], ['againM3', 90]] as const).map(([k, n]) => {
+            const on = due === addDays(today, n);
+            return <button key={k} className="ap-chipbtn" aria-pressed={on} disabled={busy} onClick={() => void pick(on ? 0 : n)}>{tx(k)}</button>;
+          })}
+        </div>
+      )}
+      <span role="status" style={{ fontSize: 13, color: 'var(--muted)' }}>{!known ? tx('noPhone', { name: first }) : due ? tx('againSaved', { date: dayText(due, i.lang), name: first }) : tx('againNone', { name: first })}</span>
+      {error && <p role="alert" style={{ margin: 0, color: 'var(--coral-text)', fontSize: 13.5 }}>{error}</p>}
+    </section>
+  );
+};
 
 // ---------------------------------------------------------------- home plan (Room tab)
 
@@ -452,14 +506,15 @@ const FollowUps = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
   const i = useT();
   const hx = useHx();
   const [list, setList] = useState<FollowUp[] | null>(null);
+  const [due, setDue] = useState<Due[]>([]);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (isLocalMode) { setList([]); return; }
     let live = true;
     setError(false);
-    api.request<{ patients: FollowUp[] }>('GET', `/api/clinics/${s.clinic.id}/followups`)
-      .then((r) => { if (live) setList(r.patients); }, () => { if (live) setError(true); });
+    api.request<{ patients: FollowUp[]; due: Due[] }>('GET', `/api/clinics/${s.clinic.id}/followups`)
+      .then((r) => { if (live) { setList(r.patients); setDue(r.due); } }, () => { if (live) setError(true); });
     return () => { live = false; };
   }, [s.clinic.id, attempt]);
 
@@ -477,7 +532,22 @@ const FollowUps = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
         </div>
       )}
       {!error && list === null && [0, 1].map((n) => <div key={n} className="skel" style={{ height: 150, borderRadius: 22 }} />)}
-      {list && list.length === 0 && (
+      {!error && due.length > 0 && (
+        <article className="ap-card col" style={{ gap: 12 }} aria-label={tx('dueTitle')}>
+          <strong style={{ fontSize: 17 }}>{tx('dueTitle')}</strong>
+          {due.map((d) => (
+            <div key={d.patientId + d.name} className="row" style={{ gap: 12 }}>
+              <Avatar name={d.name} size={36} tone="mint" />
+              <div className="grow" style={{ minWidth: 0 }}>
+                <strong className="ellipsis" style={{ display: 'block', fontSize: 15 }} dir="auto">{d.name}</strong>
+                <span className="ap-k">{dayText(d.due, i.lang)}</span>
+              </div>
+              {(d.booked || d.reminded) && <span className={`pill ${d.booked ? 'pill-mint' : 'pill-grey'}`}>{tx(d.booked ? 'dueBooked' : d.due < dayKey(Date.now(), s.settings.timeZone) ? 'dueLate' : 'dueReminded')}</span>}
+            </div>
+          ))}
+        </article>
+      )}
+      {list && list.length === 0 && due.length === 0 && (
         <div className="state" style={{ padding: '24px 12px' }}>
           <span className="state-icon"><Icon name="chart" size={30} /></span>
           <p>{tx('followNone')}</p>

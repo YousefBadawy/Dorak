@@ -65,6 +65,7 @@ const users = (db: Db) => ({
     await db.query('DELETE FROM family_members WHERE user_id = $1', [id]);
     await db.query('DELETE FROM papers WHERE user_id = $1', [id]);
     await db.query('DELETE FROM visits WHERE user_id = $1', [id]);
+    await db.query('DELETE FROM followups WHERE user_id = $1', [id]);
     await db.query('DELETE FROM push_tokens WHERE user_id = $1', [id]);
     await db.query('DELETE FROM medicines WHERE user_id = $1', [id]);
     await db.query('DELETE FROM assistant_reports WHERE user_id = $1', [id]);
@@ -712,6 +713,35 @@ const webhooks = (db: Db) => ({
     (await db.query('INSERT INTO webhook_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id', [id])).length === 1,
 });
 
+export interface FollowUp { userId: string; name: string; phone: string | null; due: string; reminded: boolean; booked: boolean }
+
+/** `booked`: they have a visit from a week before that day on, so there is nothing to remind them of. */
+const followups = (db: Db) => ({
+  set: (f: { clinicId: string; userId: string; name: string; setDay: string; due: string }) =>
+    db.query(
+      `INSERT INTO followups (clinic_id, user_id, for_name, set_day, due) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (clinic_id, user_id, for_name) DO UPDATE SET set_day = EXCLUDED.set_day, due = EXCLUDED.due, reminded_at = NULL`,
+      [f.clinicId, f.userId, f.name, f.setDay, f.due],
+    ),
+  remove: (clinicId: string, userId: string, name: string) =>
+    db.query('DELETE FROM followups WHERE clinic_id = $1 AND user_id = $2 AND for_name = $3', [clinicId, userId, name]),
+  list: async (clinicId: string, from: string, to: string): Promise<FollowUp[]> =>
+    (await db.query<{ user_id: string; for_name: string; phone: string | null; due: string; reminded: boolean; booked: boolean }>(
+      `SELECT f.user_id, f.for_name, u.phone, f.due, f.reminded_at IS NOT NULL AS reminded, EXISTS (
+         SELECT 1 FROM bookings b WHERE b.user_id = f.user_id AND b.clinic_id = f.clinic_id AND b.name = f.for_name
+           AND b.day > f.set_day AND b.day >= f.due - 7 AND b.status NOT IN ('cancelled', 'no_show')) AS booked
+       FROM followups f JOIN users u ON u.id = f.user_id
+       WHERE f.clinic_id = $1 AND f.due BETWEEN $2 AND $3 AND u.deleted_at IS NULL ORDER BY f.due, f.for_name`,
+      [clinicId, from, to],
+    )).map((r) => ({ userId: r.user_id, name: r.for_name, phone: r.phone, due: r.due, reminded: r.reminded, booked: r.booked })),
+  /** True for the one caller that gets to send this reminder. */
+  claim: async (clinicId: string, f: FollowUp) =>
+    (await db.query(
+      `UPDATE followups SET reminded_at = now() WHERE clinic_id = $1 AND user_id = $2 AND for_name = $3 AND due = $4 AND reminded_at IS NULL RETURNING due`,
+      [clinicId, f.userId, f.name, f.due],
+    )).length === 1,
+});
+
 export interface LiveToken { token: string; userId: string; entryId: string; platform: 'ios' | 'android' }
 
 const live = (db: Db) => ({
@@ -743,6 +773,7 @@ export const makeRepos = (db: Db) => ({
   push: push(db),
   live: live(db),
   medicines: medicines(db),
+  followups: followups(db),
   consents: consents(db),
   assistantReports: assistantReports(db),
   rulebook: rulebook(db),

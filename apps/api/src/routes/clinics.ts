@@ -171,6 +171,22 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: true, added: body.items.length };
   });
 
+  /** The doctor asks a patient to come back in so many days (0 takes it back). They get one reminder near the day. */
+  app.post('/api/clinics/:id/followup', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    await requireClinician(req, id);
+    const { entryId, inDays } = parse(z.object({ entryId: z.string().min(1).max(64), inDays: z.number().int().min(0).max(365) }).strict(), req.body);
+    const day = await resolveDay(id, 'current');
+    const state = await evenings.get(id, day);
+    const e = state.entries[entryId];
+    if (!e) throw new HttpError('entry_not_found', 404);
+    if (!isUuid(e.patientId)) throw new HttpError('patient_not_on_app', 400);
+    const due = inDays ? addDays(day, inDays) : null;
+    if (due) await repos.followups.set({ clinicId: id, userId: e.patientId, name: e.name, setDay: day, due });
+    else await repos.followups.remove(id, e.patientId, e.name);
+    return { ok: true, due };
+  });
+
   /** Patients on a home plan from this clinic: what they track, their latest readings, and doses taken this week. */
   app.get('/api/clinics/:id/followups', async (req) => {
     const { id } = parse(clinicParams, req.params);
@@ -215,7 +231,9 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
         };
       });
     });
-    return { ok: true, patients };
+    const due = (await repos.followups.list(id, addDays(today, -30), addDays(today, 365)))
+      .map((f) => ({ patientId: f.userId, name: f.name, due: f.due, reminded: f.reminded, booked: f.booked }));
+    return { ok: true, patients, due };
   });
 
   /** Comparing needs this many other clinics, each with this many visits, so an average never gives one clinic away. */

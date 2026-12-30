@@ -376,4 +376,20 @@ CREATE TABLE rulebook (
     // When the doctor was told their report for this evening is ready (told once).
     sql: `ALTER TABLE evenings ADD COLUMN reported_at TIMESTAMPTZ;`,
   },
+  {
+    id: 12,
+    name: 'followups',
+    // The day a doctor asked a patient to come back. One open date per person and clinic; a new one replaces it.
+    sql: `
+CREATE TABLE followups (
+  clinic_id TEXT NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  for_name TEXT NOT NULL,
+  set_day DATE NOT NULL,
+  due DATE NOT NULL,
+  reminded_at TIMESTAMPTZ,
+  PRIMARY KEY (clinic_id, user_id, for_name)
+);
+`,
+  },
 ];

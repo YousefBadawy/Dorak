@@ -69,7 +69,8 @@ export const cloudWhatsApp = (env: {
           template: {
             name: env.template,
             language: { code: env.templateLang ?? 'en' },
-            components: [{ type: 'body', parameters: [{ type: 'text', text: clip(n.text, 1000) }] }],
+            // Meta refuses a line break inside a template parameter
+            components: [{ type: 'body', parameters: [{ type: 'text', text: clip(n.text.replace(/\s+/g, ' '), 1000) }] }],
           },
         });
         return;
