@@ -7,7 +7,7 @@ import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { SceneCard, SceneDoctorRoom } from '../ui/DorakScenes';
 import { SceneRoom } from '../ui/TurnArt';
-import { Avatar, Device, Icon, Logo, Toast, Render } from '../lib/ui';
+import { Avatar, Device, Icon, Logo, Toast } from '../lib/ui';
 import { DoctorNumbers } from './DoctorNumbers';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
@@ -101,11 +101,11 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   const shell = (body: ReactNode, footer?: ReactNode) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device dark>
-        {/* My numbers wears the patient app's look (.fx .pt-app); the other tabs still have the older blue one */}
-        <div className={`dk lt ap dk-screen${tab === 'numbers' ? ' fx pt-app' : ''}`} dir={i.dir} lang={i.lang}>
+        {/* the patient app's look: .fx (black and white) and .pt-app (its tab bar) */}
+        <div className="dk lt ap fx dk-screen pt-app doc-app" dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
-          <div className="screen-scroll" key={tab}>{tab === 'numbers' && <header className="pt-brand"><Logo size={22} /></header>}{body}</div>
+          <div className="screen-scroll" key={tab}><header className="pt-brand"><Logo size={22} /></header>{body}</div>
           {footer}
           {s && <DocTabs tab={tab} go={setTab} waiting={s.order.length} tx={tx} />}
         </div>
@@ -150,7 +150,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   if (tab === 'numbers') return shell(<DoctorNumbers s={s} />);
 
   return shell(
-    <div className="col" style={{ padding: '52px 16px 24px', gap: 14 }}>
+    <div className="col" style={{ padding: '12px 16px 24px', gap: 14 }}>
       <header className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <Avatar name={s.doctor.name} size={44} tone="mint" photo={s.doctor.photo} />
         <div className="grow" style={{ minWidth: 0 }}>
@@ -174,7 +174,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           </div>
           <div className="col" style={{ padding: 16, gap: 14 }}>
             <div className="row" style={{ alignItems: 'flex-end', gap: 12 }}>
-              <span className="display num" style={{ fontSize: 80, fontWeight: 800, lineHeight: 0.85, color: 'var(--mint)' }}>{s.order.length}</span>
+              <span className="display num" style={{ fontSize: 80, fontWeight: 700, lineHeight: 0.85 }}>{s.order.length}</span>
               <span className="display" style={{ fontSize: 20, fontWeight: 700, paddingBottom: 6 }}>{tx('booked')}</span>
             </div>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{tx('atHome')}</p>
@@ -197,7 +197,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
               <div className="row" style={{ alignItems: 'center', gap: 14 }}>
-                <span className="doc-token-wrap"><Render name="cell" dark className="doc-cell" /><span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span></span>
+                <span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span>
                 <div style={{ minWidth: 0 }}>
                   <div className="display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.15 }} dir="auto">{cur.name}</div>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>
@@ -253,7 +253,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           <Icon name="video" size={20} weight="fill" />{i.lang === 'ar' ? `ابدأ مكالمة الفيديو مع ${cur.name.split(' ')[0]}` : `Start video call with ${cur.name.split(' ')[0]}`}
         </a>
       )}
-      <button className={`btn btn-lg btn-block ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
+      <button className={`btn doc-callsec btn-lg btn-block ${deskAsked ? 'btn-danger' : 'btn-ghost'}`} onClick={() => send({ type: 'callDesk' }, tx('secCalled'))} disabled={!!deskAsked} style={{ fontSize: 14.5 }}>
         <Icon name="bell" size={19} />{deskAsked ? tx('secComing') : tx('callSec')}
       </button>
 
@@ -466,7 +466,7 @@ const FollowUps = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
   return (
     <section className="col" style={{ gap: 12 }}>
       <div>
-        <h2 className="kicker" style={{ margin: 0 }}>{tx('follow')}</h2>
+        <h1 className="ap-title" style={{ margin: 0 }}>{tx('follow')}</h1>
         <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--muted)' }}>{tx('followSub')}</p>
       </div>
       {error && (
@@ -485,7 +485,7 @@ const FollowUps = ({ s, tx }: { s: ClinicState; tx: Tx }) => {
       )}
       {list?.map((f) => {
         const pct = f.adherence.expected ? Math.round((f.adherence.taken / f.adherence.expected) * 100) : null;
-        const tone = pct === null ? 'var(--muted)' : pct >= 80 ? '#15803d' : pct >= 50 ? '#8a5300' : '#b4232a';
+        const tone = pct === null ? 'var(--muted)' : pct >= 80 ? '#248A3D' : pct >= 50 ? 'var(--amber-text)' : 'var(--coral-text)';
         return (
           <article key={f.patientId + f.name} className="ap-card col" style={{ gap: 12 }}>
             <div className="row" style={{ gap: 12 }}>
