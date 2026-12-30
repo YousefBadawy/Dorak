@@ -8,6 +8,7 @@ import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { SceneCard, SceneDoctorRoom } from '../ui/DorakScenes';
 import { SceneRoom } from '../ui/TurnArt';
 import { Avatar, Device, Icon, Toast, Render } from '../lib/ui';
+import { DoctorNumbers } from './DoctorNumbers';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
 /**
@@ -26,7 +27,7 @@ const TEXT = {
     finishNext: 'Finish · call next', callNext: 'Call next patient', finishLast: 'Finish visit',
     callSec: 'Call the secretary', secComing: 'Secretary is on the way…', secCalled: 'The secretary has been called',
     seen: 'Seen', waiting: 'Waiting', doneBy: 'Done by', upNext: 'Up next', allergyShort: 'allergy',
-    tabRoom: 'Room', tabLine: 'Line', tabFollow: 'Follow-up',
+    tabRoom: 'Room', tabLine: 'Line', tabFollow: 'Follow-up', tabNumbers: 'My numbers',
     plan: 'Home plan', planSub: 'Daily reminders on {name}’s phone. They tick each dose and log each reading.', track: 'Track every day', meds: 'Medicines',
     medName: 'Medicine', dosePh: 'Dose', add: 'Add', at: 'At', forDays: 'For', days: '{n} days', sendPlan: 'Send to {name}’s phone', sending: 'Sending…',
     planSent: 'Plan sent to {name}', notOnApp: '{name} isn’t on the Dorak app yet, so a home plan can’t be sent.',
@@ -44,7 +45,7 @@ const TEXT = {
     finishNext: 'خلّص · نادي اللي بعده', callNext: 'نادي المريض اللي بعده', finishLast: 'خلّص الكشف',
     callSec: 'نادي السكرتيرة', secComing: 'السكرتيرة جاية…', secCalled: 'السكرتيرة اتنادت',
     seen: 'اتكشف', waiting: 'مستني', doneBy: 'تخلص حوالي', upNext: 'اللي بعده', allergyShort: 'حساسية',
-    tabRoom: 'الأوضة', tabLine: 'الدور', tabFollow: 'المتابعة',
+    tabRoom: 'الأوضة', tabLine: 'الدور', tabFollow: 'المتابعة', tabNumbers: 'أرقامي',
     plan: 'خطة البيت', planSub: 'تذكير يومي على موبايل {name}. بيعلّم كل جرعة ويسجّل كل قياس.', track: 'يقيس كل يوم', meds: 'أدوية',
     medName: 'الدوا', dosePh: 'الجرعة', add: 'ضيف', at: 'الساعة', forDays: 'لمدة', days: '{n} يوم', sendPlan: 'ابعت لموبايل {name}', sending: 'بيتبعت…',
     planSent: 'الخطة اتبعتت لـ {name}', notOnApp: '{name} مش على أبلكيشن دورك لسه، فمينفعش نبعت خطة البيت.',
@@ -301,17 +302,18 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         </>
       )}
       {tab === 'follow' && <FollowUps s={s} tx={tx} />}
+      {tab === 'numbers' && <DoctorNumbers s={s} />}
     </div>,
-    tab === 'follow' ? undefined : footer,
+    tab === 'follow' || tab === 'numbers' ? undefined : footer,
   );
 };
 
 // ---------------------------------------------------------------- tabs
 
-type DocTab = 'room' | 'line' | 'follow';
+type DocTab = 'room' | 'line' | 'follow' | 'numbers';
 const DocTabs = ({ tab, go, waiting, tx }: { tab: DocTab; go: (t: DocTab) => void; waiting: number; tx: Tx }) => (
   <nav className="dk-tabbar" aria-label="Doctor">
-    {([['room', tx('tabRoom'), 'door'], ['line', tx('tabLine'), 'family'], ['follow', tx('tabFollow'), 'chart']] as const).map(([id, label, icon]) => (
+    {([['room', tx('tabRoom'), 'door'], ['line', tx('tabLine'), 'family'], ['follow', tx('tabFollow'), 'heartbeat'], ['numbers', tx('tabNumbers'), 'chart']] as const).map(([id, label, icon]) => (
       <button key={id} className="dk-tab" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
         <span style={{ position: 'relative', display: 'flex' }}>
           <Icon name={icon} size={24} weight={tab === id ? 'fill' : 'regular'} />

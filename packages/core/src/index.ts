@@ -12,3 +12,4 @@ export * from './live';
 export * from './preview';
 export * from './meds';
 export * from './triage';
+export * from './analytics';

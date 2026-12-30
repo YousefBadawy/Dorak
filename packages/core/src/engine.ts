@@ -6,6 +6,7 @@ import { REASONS } from './types';
 import { availability, expectedFor, fmtClock, fmtRange, isActive, sizeByRules, sizedMin, waitFor, type Wait } from './estimate';
 import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER } from './assistant';
 import { addDays, dayKey } from './evening';
+import { isPayable } from './analytics';
 
 const MIN = 60_000;
 const MAX_MESSAGES = 400;
@@ -802,6 +803,13 @@ const run = (c: Ctx, cmd: Command) => {
     case 'nudge': return nudge(c, cmd.entryId);
     case 'markNoShow': return markNoShow(c, cmd.entryId);
     case 'closeDay': return closeDay(c);
+    case 'setPaid': {
+      const e = entry(c, cmd.entryId);
+      if (!e) return;
+      if (!isPayable(e)) return fail(c, 'not_here');
+      e.paid = cmd.amount;
+      return;
+    }
     case 'setReason': {
       const e = entry(c, cmd.entryId);
       if (!e) return;

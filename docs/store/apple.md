@@ -16,6 +16,7 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 | Health & Fitness → Health | Yes (allergies, conditions, medications, medicine reminders, home vitals such as blood pressure and sugar, visit reason, symptoms written to the health assistant; optional) | App Functionality | Yes | No |
 | User Content → Photos or Videos | Yes (photos of papers the user adds: prescriptions, lab results, scans; optional, only the user can open them) | App Functionality | Yes | No |
 | User Content → Other User Content | Yes (family members, paper titles and PDF files the user adds, messages to the clinic, health-assistant messages: sent to our AI provider to answer and not stored by us, except an answer the user reports) | App Functionality | Yes | No |
+| Purchases → Purchase History | Yes, declared to be safe (the amount paid at the clinic, typed in by the secretary; the app takes no payments and never sees a card) | App Functionality | Yes | No |
 | Identifiers → Device ID | Yes (push token, when notifications are allowed) | App Functionality | Yes | No |
 
 ## Data not linked to you
@@ -24,7 +25,7 @@ None. dorak does not track users across apps or websites (no ads, no analytics S
 |---|---|---|---|---|
 | Location → Coarse Location | Yes, declared to be safe: only while the live-turn map is open and the patient allowed it. The exact position never leaves the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen, which reveals a rough area | App Functionality | No | No |
 
-Not collected: precise location, contacts, browsing, search, purchases, financial info, usage data, diagnostics (add
+Not collected: precise location, contacts, browsing, search, payment or credit info, usage data, diagnostics (add
 Diagnostics → Crash Data here if you add a crash reporter), sensitive info beyond health, emails or messages from other apps.
 
 ## Other App Store Connect settings

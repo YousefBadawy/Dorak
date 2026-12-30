@@ -130,6 +130,8 @@ export interface Entry {
   asked: { check?: boolean; next?: boolean };
   liveCode: string;
   mode?: VisitMode;
+  /** EGP the desk recorded for this visit (0 = free); unset means nothing was recorded. */
+  paid?: number;
   times: { booked: number; checkedIn?: number; called?: number; finished?: number };
 }
 
@@ -284,6 +286,7 @@ export type Command =
   | { type: 'resolveAlert'; alertId: string }
   | { type: 'nudge'; entryId: string }
   | { type: 'markNoShow'; entryId: string }
+  | { type: 'setPaid'; entryId: string; amount: number }
   /** The server, the day after: nothing stays open on a finished evening. */
   | { type: 'closeDay' }
   | { type: 'setReason'; entryId: string; reason: Reason; expectedMin?: number; note?: string }

@@ -18,6 +18,7 @@ Answers that match what the code does today. Re-check them whenever a feature ch
 | App activity → Other user-generated content | Yes (family members, paper titles) | No | Optional | App functionality |
 | Photos and videos → Photos | Yes (photos of papers the user adds: prescriptions, lab results, scans) | No | Optional | App functionality |
 | Files and docs | Yes (PDF papers the user adds) | No | Optional | App functionality |
+| Financial info → Purchase history | Yes, declared to be safe (the amount paid at the clinic, typed in by the secretary; the app takes no payments) | No | Required | App functionality |
 | Device or other IDs | Yes (push token) | No | Optional (only if notifications allowed) | App functionality |
 | Location → Approximate location | Yes, processed ephemerally: the exact position stays on the phone and is never stored on our server; the map provider (OpenFreeMap) serves map tiles for the area on screen | No | Optional (only while the live-turn map is open, and only if allowed) | App functionality |
 
@@ -26,7 +27,7 @@ third party. Sending the profile to the clinic the user books is a user-initiate
 not “sharing”. Service providers (hosting, Meta WhatsApp, SMS provider, Firebase, Anthropic or Groq for message intent, the
 health assistant's answers and, with the same consent, visit-length estimates from the booking note) process data on our behalf.
 
-Not collected: precise location on our servers, contacts, other photos or files (only the papers the user picks), calendar, financial info, web browsing, app interactions/analytics,
+Not collected: precise location on our servers, contacts, other photos or files (only the papers the user picks), calendar, payment info or other financial info, web browsing, app interactions/analytics,
 crash logs (no crash SDK yet; if you add one, update this form), advertising ID.
 
 Ephemeral processing: only for approximate location (above). Everything else is processed and stored.

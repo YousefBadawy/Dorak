@@ -56,6 +56,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('resolveAlert'), alertId: id }),
   z.object({ type: z.literal('nudge'), entryId: id }),
   z.object({ type: z.literal('markNoShow'), entryId: id }),
+  z.object({ type: z.literal('setPaid'), entryId: id, amount: z.number().int().min(0).max(100_000) }),
   z.object({ type: z.literal('setReason'), entryId: id, reason, expectedMin: z.number().int().min(1).max(180).optional(), note: text(280).optional() }),
   z.object({ type: z.literal('deskReply'), phone: z.string().min(1).max(32), text: text(1000).min(1) }),
   z.object({ type: z.literal('markRead'), phone: z.string().min(1).max(32) }),

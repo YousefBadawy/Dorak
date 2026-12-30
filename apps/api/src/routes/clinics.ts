@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, sizedMin, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { addDays, analyse, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, sizedMin, specialtyOf, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
 import { aiAgreed } from './assistant';
 import { randomBytes } from 'node:crypto';
 import { isUuid } from '../db/repos';
 import type { ClinicRecord } from '../db/repos';
 import { authorize, commandSchema } from '../commands';
-import { HttpError, optionalUser, parse, requireUser, roleAt, type AppCtx } from '../http';
+import { HttpError, optionalUser, parse, requireUser, roleAt, staffRoles, type AppCtx } from '../http';
 
 const clinicParams = z.object({ id: z.string().min(1).max(64) });
 const eveningParams = z.object({ id: z.string().min(1).max(64), day: z.union([z.literal('current'), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]) });
@@ -216,6 +216,41 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
       });
     });
     return { ok: true, patients };
+  });
+
+  /** Comparing needs this many other clinics, each with this many visits, so an average never gives one clinic away. */
+  const SIMILAR = { clinics: 5, visits: 20 };
+  const MIN_RATINGS = 3; // fewer would tell the doctor who gave them
+
+  /** The doctor's own numbers. Income is theirs alone: not the desk's, and not an admin's. */
+  app.get('/api/clinics/:id/analytics', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    const { days } = parse(z.object({ days: z.enum(['7', '30', '90']).default('30') }), req.query);
+    const user = await requireUser(ctx, req);
+    if (!(await staffRoles(repos, user.id, id)).includes('doctor')) throw new HttpError('forbidden', 403);
+    const c = await repos.clinics.byId(id);
+    if (!c) throw new HttpError('clinic_not_found', 404);
+    const now = ctx.now();
+    const to = evenings.currentDay(c, now);
+    const from = addDays(to, 1 - Number(days));
+    const kind = specialtyOf(c.doctor.specialty).id;
+    const peers = (await repos.clinics.list()).filter((x) => specialtyOf(x.doctor.specialty).id === kind).map((x) => x.clinic.id);
+    const [facts, stars, rows] = await Promise.all([
+      repos.evenings.facts(id, from, to), repos.evenings.stars(id, from, to), repos.evenings.compare([...new Set([...peers, id])], from, to),
+    ]);
+    const rated = stars.reduce((n, s) => n + s.n, 0);
+    const ratings = rated >= MIN_RATINGS
+      ? { count: rated, avg: Math.round((stars.reduce((n, s) => n + s.rating * s.n, 0) / rated) * 10) / 10, stars: [5, 4, 3, 2, 1].map((r) => stars.find((s) => s.rating === r)?.n ?? 0) }
+      : null;
+    const side = (list: typeof rows, min: number) => {
+      const waits = list.flatMap((r) => (r.wait === null ? [] : [r.wait]));
+      const missed = list.flatMap((r) => (r.seen + r.missed ? [(r.missed / (r.seen + r.missed)) * 100] : []));
+      const mean = (xs: number[]) => (xs.length < min ? null : Math.round(xs.reduce((a, b) => a + b, 0) / xs.length));
+      return { waitMin: mean(waits), noShowPct: mean(missed) };
+    };
+    const others = rows.filter((r) => r.clinic_id !== id && r.seen >= SIMILAR.visits);
+    const similar = others.length >= SIMILAR.clinics ? { you: side(rows.filter((r) => r.clinic_id === id), 1), others: side(others, SIMILAR.clinics) } : null;
+    return { ok: true, ...analyse(facts, { now, timeZone: c.settings.timeZone, rating: ratings?.avg ?? null }), ratings, similar };
   });
 
   /** Public live link from the WhatsApp message: one booking's place in line, no names of others. */

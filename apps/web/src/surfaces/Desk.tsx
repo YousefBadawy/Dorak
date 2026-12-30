@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  capacityMin, usedMin, waitFor,
+  capacityMin, isPayable, usedMin, waitFor,
   type ClinicState, type DeskAlert, type Entry, type Message, type Reason,
 } from '@dorak/core';
 import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
@@ -33,6 +33,7 @@ const TEXT = {
     nudgeWa: 'Nudge on WhatsApp', pushOne: 'Push back one place', visitType: 'Visit type', noShow: 'Mark no-show', cancelBooking: 'Cancel booking',
     confirmNoShow: 'Mark {name} as no-show?', confirmCancel: 'Cancel {name}’s booking?', yes: 'Yes', no: 'No',
     seen: 'Seen', waiting: 'Waiting', avgWait: 'Avg wait', ranges: 'Today’s ranges', bufferNote: '{n} min/hour kept free for late & urgent',
+    payments: 'Payments', paid: 'Paid', paidFor: 'EGP paid by {name}', paidSaved: 'Payment saved', payNone: 'Patients show here once they check in.',
     lengths: 'Visit lengths (learned)', activity: 'Activity', today: 'Today', line: 'Line',
     urgentTitle: 'Urgent case', walkInTitle: 'Walk-in patient', urgentHint: 'Goes to the front of the line. Everyone after gets an updated estimate.',
     name: 'Patient name', phone: 'Phone', phoneHint: '(for WhatsApp updates)', problem: 'Problem', problemPh: 'Short description',
@@ -62,6 +63,7 @@ const TEXT = {
     nudgeWa: 'تذكير على واتساب', pushOne: 'أجّليه دور واحد', visitType: 'نوع الكشف', noShow: 'مجاش', cancelBooking: 'إلغاء الحجز',
     confirmNoShow: 'تسجّلي {name} إنه مجاش؟', confirmCancel: 'تلغي حجز {name}؟', yes: 'أيوه', no: 'لأ',
     seen: 'اتكشف', waiting: 'مستني', avgWait: 'متوسط الانتظار', ranges: 'فترات النهارده', bufferNote: '{n} د/ساعة فاضية للمتأخرين والطوارئ',
+    payments: 'المدفوعات', paid: 'دفع', paidFor: 'المبلغ اللي دفعه {name}', paidSaved: 'الدفع اتسجّل', payNone: 'المرضى هيظهروا هنا أول ما يتسجّل حضورهم.',
     lengths: 'مدة الكشف (متعلّمة)', activity: 'النشاط', today: 'النهارده', line: 'الدور',
     urgentTitle: 'حالة طارئة', walkInTitle: 'مريض بدون حجز', urgentHint: 'بيدخل أول الدور، والباقيين بيوصلهم ميعاد جديد.',
     name: 'اسم المريض', phone: 'الموبايل', phoneHint: '(لرسايل الواتساب)', problem: 'المشكلة', problemPh: 'وصف قصير',
@@ -127,7 +129,7 @@ export const DeskApp = ({ fullscreen = false, account, roleSwitch }: { fullscree
       <Alerts s={s} now={now} send={send} tx={tx} />
       <NowCard s={s} now={now} send={send} tx={tx} onWalkIn={() => setForm('walkin')} onUrgent={() => setForm('urgent')} />
       <Line s={s} now={now} send={send} tx={tx} />
-      {tablet && !wide && <Side s={s} now={now} tx={tx} />}
+      {tablet && !wide && <Side s={s} now={now} send={send} tx={tx} />}
       <span style={{ height: 56, flexShrink: 0 }} />
     </main>
   );
@@ -170,12 +172,12 @@ export const DeskApp = ({ fullscreen = false, account, roleSwitch }: { fullscree
         <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: wide ? '320px minmax(0,1fr) 300px' : '300px minmax(0,1fr)' }}>
           <Inbox s={s} now={now} send={send} tx={tx} />
           {lineCol}
-          {wide && <Side s={s} now={now} tx={tx} aside />}
+          {wide && <Side s={s} now={now} send={send} tx={tx} aside />}
         </div>
       ) : (
         <>
           <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-            {pane === 'line' ? lineCol : pane === 'inbox' ? <Inbox s={s} now={now} send={send} tx={tx} /> : <div style={{ overflowY: 'auto', padding: 16 }}><Side s={s} now={now} tx={tx} /></div>}
+            {pane === 'line' ? lineCol : pane === 'inbox' ? <Inbox s={s} now={now} send={send} tx={tx} /> : <div style={{ overflowY: 'auto', padding: 16 }}><Side s={s} now={now} send={send} tx={tx} /></div>}
           </div>
           <nav className="dk-tabbar" aria-label={tx('desk')}>
             {([['line', tx('line'), 'pulse', s.order.length], ['inbox', tx('inbox'), 'chat', unread], ['today', tx('today'), 'clock', 0]] as const).map(([id, label, icon, badge]) => (
@@ -508,12 +510,29 @@ const MenuItem = ({ icon, text, onClick, danger }: { icon: IconName; text: strin
 
 // ---------------------------------------------------------------- side: ranges, buffer, stats, log
 
-const Side = ({ s, now, tx, aside = false }: { s: ClinicState; now: number; tx: Tx; aside?: boolean }) => {
+/** What one patient paid: starts at the doctor's fee, and can be corrected until the day closes. */
+const PayRow = ({ e, fee, send, tx }: { e: Entry; fee: number; send: Send; tx: Tx }) => {
+  const i = useT();
+  const [amount, setAmount] = useState(String(e.paid ?? fee));
+  useEffect(() => setAmount(String(e.paid ?? fee)), [e.paid, fee]);
+  const saved = e.paid !== undefined && amount === String(e.paid);
+  return (
+    <form className="row" style={{ gap: 8, padding: '5px 0' }} onSubmit={(ev) => { ev.preventDefault(); if (amount && !saved) void send({ type: 'setPaid', entryId: e.id, amount: Number(amount) }, tx('paidSaved')); }}>
+      <span className="grow ellipsis" style={{ minWidth: 0, fontSize: 13.5 }}><strong className="num">#{e.token}</strong> <span dir="auto">{e.name}</span></span>
+      <input className="input num" style={{ width: 84 }} inputMode="numeric" maxLength={6} value={amount} onChange={(ev) => setAmount(ev.target.value.replace(/\D/g, ''))} aria-label={`${tx('paidFor', { name: e.name })} (${i.t('common.egp')})`} />
+      <button className={`btn btn-sm ${saved ? 'btn-ghost' : 'btn-primary'}`} disabled={!amount || saved}><Icon name={saved ? 'check' : 'coins'} size={15} />{tx('paid')}</button>
+    </form>
+  );
+};
+
+const Side = ({ s, now, send, tx, aside = false }: { s: ClinicState; now: number; send: Send; tx: Tx; aside?: boolean }) => {
   const i = useT();
   const tz = s.settings.timeZone;
   const done = Object.values(s.entries).filter((e) => e.status === 'done');
   const waits = done.map((e) => (e.times.called && e.times.checkedIn ? (e.times.called - e.times.checkedIn) / 60_000 : null)).filter((x): x is number => x !== null);
   const avgWait = waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null;
+  // still to pay first; no total here: what the clinic makes is the doctor's to see
+  const payable = Object.values(s.entries).filter(isPayable).sort((a, b) => Number(a.paid !== undefined) - Number(b.paid !== undefined) || a.token - b.token);
   const Wrap = aside ? 'aside' : 'section';
   return (
     <Wrap style={{ ...(aside ? { borderInlineStart: '1px solid var(--border)', background: 'var(--surface)', overflowY: 'auto', padding: 14 } : {}), display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -525,6 +544,11 @@ const Side = ({ s, now, tx, aside = false }: { s: ClinicState; now: number; tx: 
           </div>
         ))}
       </div>
+      <section>
+        <div className="label" style={{ marginBottom: 6 }}>{tx('payments')}</div>
+        {payable.length === 0 && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>{tx('payNone')}</p>}
+        {payable.map((e) => <PayRow key={e.id} e={e} fee={s.doctor.fee} send={send} tx={tx} />)}
+      </section>
       <section>
         <div className="label" style={{ marginBottom: 10 }}>{tx('ranges')}</div>
         {s.ranges.map((r) => {

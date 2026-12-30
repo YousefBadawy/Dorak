@@ -14,7 +14,7 @@ export const viewFor = (state: ClinicState, role: Role, patientId?: string): Cli
   const entries = Object.fromEntries(
     Object.entries(state.entries).map(([id, e]) => [
       id,
-      own(e) ? e : { ...e, name: `Patient #${e.token}`, phone: '', note: '', patientId: '', liveCode: '' },
+      own(e) ? e : { ...e, name: `Patient #${e.token}`, phone: '', note: '', patientId: '', liveCode: '', paid: undefined },
     ]),
   );
   const me = patientId ? state.patients[patientId] : undefined;

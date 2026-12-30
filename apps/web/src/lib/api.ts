@@ -1,4 +1,4 @@
-import type { BookingPreview, ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, SpecialtyId, VisitRecord, VisitSize } from '@dorak/core';
+import type { Analytics, BookingPreview, ClinicPulse, FamilyMember, Paper, Profile, Session as ClinicSession, SpecialtyId, VisitRecord, VisitSize } from '@dorak/core';
 
 /**
  * The API client: base URL, tokens and automatic refresh.
@@ -46,6 +46,11 @@ export interface PublicClinic {
   /** The doctor card's strip for the first open day with room: lengths only. */
   preview?: (BookingPreview & { day: string }) | null;
 }
+/** The doctor's numbers; ratings and the comparison are null until there are enough to share. */
+export type ClinicAnalytics = Analytics & {
+  ratings: { count: number; avg: number; /** how many gave 5, 4, 3, 2, 1 */ stars: number[] } | null;
+  similar: Record<'you' | 'others', { waitMin: number | null; noShowPct: number | null }> | null;
+};
 export interface Booking {
   clinicId: string;
   day: string;
@@ -214,6 +219,7 @@ export const api = {
   assistantReport: (question: string, answer: string) => api.request('POST', '/api/me/assistant/report', { question, answer }),
   deleteAccount: () => api.request('DELETE', '/api/me', { confirm: 'DELETE' }),
   registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
+  analytics: (clinicId: string, days: string) => api.request<ClinicAnalytics>('GET', `/api/clinics/${clinicId}/analytics?days=${days}`),
   clinics: () => raw('GET', '/api/clinics') as Promise<{ clinics: PublicClinic[] }>,
   clinic: (id: string) => raw('GET', `/api/clinics/${id}`) as Promise<{ clinic: PublicClinic }>,
 };

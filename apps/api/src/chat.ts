@@ -18,6 +18,8 @@ export const chatInbound = async (
   const { evenings, repos } = ctx;
   const id = clinic.clinic.id;
   const today = evenings.currentDay(clinic, ctx.now());
+  const stars = /^rate:([1-5])$/.exec(m.buttonId ?? '')?.[1];
+  if (stars) await repos.profiles.rateLatestVisit(m.phone, id, Number(stars));
   const open: string[] = [];
   for (let i = 0; i <= ctx.config.bookingDaysAhead; i++) {
     const d = addDays(today, i);

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { EveningFacts } from '@dorak/core';
 import type {
   ClinicConfig, ClinicState, Entry, FamilyMember, MedReminder, Paper, Profile, Reason, Session, VisitRecord,
 } from '@dorak/core';
@@ -325,6 +326,14 @@ const profiles = (db: Db) => ({
       'UPDATE visits SET rating = $5 WHERE user_id = $1 AND clinic_id = $2 AND day = $3 AND entry_id = $4 RETURNING id',
       [userId, clinicId, day, entryId, stars],
     )).length > 0,
+  /** Stars given on WhatsApp name no visit: they are for this phone's latest one at the clinic. */
+  rateLatestVisit: (phone: string, clinicId: string, stars: number) =>
+    db.query(
+      `UPDATE visits SET rating = $3 WHERE id = (
+         SELECT v.id FROM visits v JOIN users u ON u.id = v.user_id
+         WHERE u.phone = $1 AND v.clinic_id = $2 AND v.created_at > now() - interval '3 days' ORDER BY v.created_at DESC LIMIT 1)`,
+      [phone, clinicId, stars],
+    ),
   visits: async (userId: string, limit = 100) =>
     (await db.query<VisitRow>(
       'SELECT id, date, doctor, for_name, reason, note, waited_min, duration_min FROM visits WHERE user_id = $1 ORDER BY date DESC, created_at DESC LIMIT $2',
@@ -480,6 +489,28 @@ const evenings = (db: Db) => ({
   /** After a schedule change: forget future evenings nobody has booked, so they are rebuilt. */
   dropEmptyAfter: (clinicId: string, day: string) =>
     db.query(`DELETE FROM evenings WHERE clinic_id = $1 AND day > $2 AND state->'entries' = '{}'::jsonb`, [clinicId, day]),
+  /** What the doctor's numbers need from each evening, without its messages and profiles. */
+  facts: async (clinicId: string, from: string, to: string): Promise<EveningFacts[]> =>
+    (await db.query<{ day: string; entries: ClinicState['entries']; ranges: ClinicState['ranges']; doctor: ClinicState['doctorStatus'] }>(
+      `SELECT day, state->'entries' AS entries, state->'ranges' AS ranges, state->'doctorStatus' AS doctor
+       FROM evenings WHERE clinic_id = $1 AND day BETWEEN $2 AND $3 ORDER BY day`,
+      [clinicId, from, to],
+    )).map((r) => ({ day: r.day, entries: Object.values(r.entries), ranges: r.ranges, arrivedAt: r.doctor.arrivedAt })),
+  /** Patients' stars at a clinic: how many gave each. */
+  stars: async (clinicId: string, from: string, to: string) =>
+    (await db.query<{ rating: number; n: number }>(
+      'SELECT rating, count(*)::int AS n FROM visits WHERE clinic_id = $1 AND day BETWEEN $2 AND $3 AND rating IS NOT NULL GROUP BY rating',
+      [clinicId, from, to],
+    )),
+  /** Waiting and no-shows per clinic, for comparing similar ones. */
+  compare: (clinicIds: string[], from: string, to: string) =>
+    db.query<{ clinic_id: string; seen: number; missed: number; wait: number | null }>(
+      `SELECT b.clinic_id, (count(*) FILTER (WHERE b.status = 'done'))::int AS seen, (count(*) FILTER (WHERE b.status = 'no_show'))::int AS missed,
+         avg(v.waited_min)::float8 AS wait
+       FROM bookings b LEFT JOIN visits v ON v.clinic_id = b.clinic_id AND v.day = b.day AND v.entry_id = b.entry_id
+       WHERE b.clinic_id = ANY($1) AND b.day BETWEEN $2 AND $3 GROUP BY b.clinic_id`,
+      [clinicIds, from, to],
+    ),
   daysWithEvenings: (day: string) =>
     db.query<{ clinic_id: string; day: string }>('SELECT clinic_id, day FROM evenings WHERE day = $1', [day]),
 });
