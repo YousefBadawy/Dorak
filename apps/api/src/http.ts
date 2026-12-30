@@ -51,13 +51,14 @@ export const parse = <S extends z.ZodType>(schema: S, data: unknown): z.infer<S>
 };
 
 /** One error shape for every failure: { ok: false, error: code }. */
-export const errorHandler = (err: unknown, req: FastifyRequest, reply: FastifyReply) => {
+export const errorHandler = (onUnexpected: (err: Error, route: string) => void) => (err: unknown, req: FastifyRequest, reply: FastifyReply) => {
   if (err instanceof HttpError) return reply.code(err.status).send({ ok: false, error: err.code, ...err.extra });
   if (err instanceof AuthError || err instanceof EveningError) return reply.code(err.status).send({ ok: false, error: err.code });
   const e = err as { statusCode?: number; code?: string; message?: string };
   if (e.statusCode === 429) return reply.code(429).send({ ok: false, error: 'rate_limited' });
   if (e.statusCode && e.statusCode < 500) return reply.code(e.statusCode).send({ ok: false, error: e.code ?? 'bad_request' });
   req.log.error(err);
+  onUnexpected(err instanceof Error ? err : new Error(String(err)), `${req.method} ${req.routeOptions.url ?? ''}`);
   return reply.code(500).send({ ok: false, error: 'server_error' });
 };
 

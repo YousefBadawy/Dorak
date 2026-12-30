@@ -372,12 +372,89 @@ CREATE TABLE rulebook (
   },
   {
     id: 11,
+    name: 'case_log',
+    // One row per finished visit from every channel, for the wait estimates. Timing only: no names, phones or notes.
+    // Starts with every finished visit still held in the saved evenings.
+    sql: `
+CREATE TABLE case_log (
+  clinic_id TEXT NOT NULL REFERENCES clinics(id) ON DELETE CASCADE,
+  day DATE NOT NULL,
+  entry_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  source TEXT NOT NULL,
+  urgent BOOLEAN NOT NULL,
+  late_moves INT NOT NULL,
+  estimated_min REAL NOT NULL,
+  actual_min REAL NOT NULL,
+  waited_min REAL,
+  called_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (clinic_id, day, entry_id)
+);
+CREATE INDEX case_log_recent ON case_log (clinic_id, reason, called_at DESC);
+INSERT INTO case_log (clinic_id, day, entry_id, reason, source, urgent, late_moves, estimated_min, actual_min, waited_min, called_at)
+  SELECT e.clinic_id, e.day, v->>'id', v->>'reason', v->>'source', coalesce((v->>'urgent')::boolean, false), coalesce((v->>'lateMoves')::int, 0),
+    (v->>'expectedMin')::real,
+    ((v->'times'->>'finished')::float8 - (v->'times'->>'called')::float8) / 60000,
+    ((v->'times'->>'called')::float8 - (v->'times'->>'checkedIn')::float8) / 60000,
+    to_timestamp((v->'times'->>'called')::float8 / 1000)
+  FROM evenings e, jsonb_each(e.state->'entries') AS x(k, v)
+  WHERE v->>'status' = 'done' AND v->'times'->>'called' IS NOT NULL AND v->'times'->>'finished' IS NOT NULL
+  ON CONFLICT DO NOTHING;
+`,
+  },
+  {
+    id: 12,
+    name: 'join_requests',
+    // A doctor asking to list their clinic. An admin checks the syndicate number, then approves or rejects.
+    sql: `
+CREATE TABLE join_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  details JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  clinic_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX join_requests_one_pending ON join_requests (user_id) WHERE status = 'pending';
+`,
+  },
+  {
+    id: 13,
+    name: 'app_errors',
+    // Crashes and failures of the server and the app, one row per distinct problem with a count.
+    sql: `
+CREATE TABLE app_errors (
+  key TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  message TEXT NOT NULL,
+  stack TEXT NOT NULL DEFAULT '',
+  place TEXT NOT NULL DEFAULT '',
+  count INT NOT NULL DEFAULT 1,
+  first_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
+  {
+    id: 14,
+    name: 'wa_accounts',
+    // Our WhatsApp Business account, learned from Meta's webhooks: a token does not always say which it is for.
+    sql: `
+CREATE TABLE wa_accounts (
+  id TEXT PRIMARY KEY,
+  seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`,
+  },
+  {
+    id: 15,
     name: 'evening_report',
     // When the doctor was told their report for this evening is ready (told once).
     sql: `ALTER TABLE evenings ADD COLUMN reported_at TIMESTAMPTZ;`,
   },
   {
-    id: 12,
+    id: 16,
     name: 'followups',
     // The day a doctor asked a patient to come back. One open date per person and clinic; a new one replaces it.
     sql: `
@@ -393,12 +470,12 @@ CREATE TABLE followups (
 `,
   },
   {
-    id: 13,
+    id: 17,
     name: 'google_review_link',
     sql: `ALTER TABLE doctors ADD COLUMN review_url TEXT;`,
   },
   {
-    id: 14,
+    id: 18,
     name: 'deposits',
     // {amount, payTo}; null is off, which is how every clinic starts
     sql: `ALTER TABLE doctors ADD COLUMN deposit JSONB;`,

@@ -90,7 +90,13 @@ export const waitFor = (state: ClinicState, entryId: string, now: number, travel
   const line = (currentRemainingMin(state, now) + before.reduce((sum, b) => sum + b.expectedMin, 0)) * (1 + state.settings.bufferPct);
   const minutes = start + line;
   const low = round5(start + line * 0.85);
-  const high = Math.max(low + 5, round5(start + line * 1.15));
+  // Long visits rarely all come together, so their extra minutes add up as a root of squares, not a plain sum.
+  const now_ = state.nowId ? state.entries[state.nowId] : undefined;
+  const extra = [...(now_ ? [now_] : []), ...before].reduce((sum, b) => {
+    const p80 = state.settings.highByReason?.[b.reason];
+    return p80 ? sum + (Math.max(0, p80 / state.settings.avgByReason[b.reason] - 1) * b.expectedMin) ** 2 : sum;
+  }, 0);
+  const high = Math.max(low + 5, round5(start + Math.max(line * 1.15, line + Math.sqrt(extra))));
   return {
     ahead,
     minutes: Math.round(minutes),

@@ -284,6 +284,21 @@ export const meRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return { ok: true };
   });
 
+  // ---- a doctor asking to list their clinic (an admin approves it, see admin.ts)
+  app.get('/api/me/join-request', async (req) => {
+    const user = await requireUser(ctx, req);
+    return { ok: true, status: (await repos.joins.latest(user.id))?.status ?? null };
+  });
+  app.post('/api/me/join-request', async (req) => {
+    const user = await requireUser(ctx, req);
+    const b = parse(z.object({
+      doctor: str(120).min(2), specialty: str(80).min(2), syndicateId: str(40).min(2), fee: z.number().int().min(0).max(100_000),
+      clinic: str(120).min(2), area: str(80).min(2), address: str(200).min(3), deskPhone: str(32).min(5),
+    }).strict(), req.body);
+    if (!(await repos.joins.add(user.id, b))) throw new HttpError('already_requested', 409);
+    return { ok: true, status: 'pending' };
+  });
+
   // ---- consents
   app.get('/api/me/consents', async (req) => {
     const user = await requireUser(ctx, req);

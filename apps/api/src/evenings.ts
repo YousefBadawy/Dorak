@@ -7,6 +7,8 @@ import { isUuid, makeRepos, type ClinicRecord, type Repos } from './db/repos';
 import { normalizePhone } from './auth/phone';
 
 const MIN = 60_000;
+/** Real cases of one reason before its median replaces the engine's running average. */
+const ENOUGH_CASES = 10;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class EveningError extends Error {
@@ -96,8 +98,16 @@ export const eveningService = (deps: {
       row = await r.evenings.get(cfg.clinic.id, day);
     }
     if (!row) return row;
-    // the clinic's and doctor's details follow the admin record, so an edit (or a location) shows tonight
-    return { ...row, state: { ...row.state, clinic: { ...row.state.clinic, ...cfg.clinic }, doctor: { ...row.state.doctor, ...cfg.doctor } } };
+    // The clinic's and doctor's details follow the admin record, so an edit (or a location) shows tonight. Visit lengths
+    // too: an evening made days ago by an early booking would otherwise start from (and save back) old ones.
+    const { avgByReason, highByReason } = cfg.settings;
+    return {
+      ...row,
+      state: {
+        ...row.state, clinic: { ...row.state.clinic, ...cfg.clinic }, doctor: { ...row.state.doctor, ...cfg.doctor },
+        settings: { ...row.state.settings, avgByReason, highByReason },
+      },
+    };
   };
 
   /**
@@ -150,6 +160,20 @@ export const eveningService = (deps: {
       return !old || old.status !== e.status || old.reason !== e.reason || old.name !== e.name || old.rangeId !== e.rangeId || old.patientId !== e.patientId || !!old.offer !== !!e.offer;
     });
 
+  /** Log each visit that just finished, then plan from the clinic's real cases once there are enough of them. */
+  const learnFromCases = async (r: Repos, clinicId: string, day: string, before: ClinicState, after: ClinicState) => {
+    for (const e of Object.values(after.entries)) {
+      const { called, finished } = e.times;
+      if (e.status !== 'done' || before.entries[e.id]?.status === 'done' || !called || !finished) continue;
+      await r.cases.record(clinicId, day, { ...e, times: { ...e.times, called, finished } });
+      if (!after.settings.learnDurations) continue;
+      const { n, median, p80 } = await r.cases.lengths(clinicId, e.reason);
+      if (n < ENOUGH_CASES || !median || !p80) continue;
+      const s = after.settings;
+      after.settings = { ...s, avgByReason: { ...s.avgByReason, [e.reason]: median }, highByReason: { ...s.highByReason, [e.reason]: p80 } };
+    }
+  };
+
   const project = async (r: Repos, cfg: ClinicRecord, day: string, before: ClinicState, after: ClinicState) => {
     const changed = changedEntries(before, after);
     if (changed.length) await r.bookings.project(cfg.clinic.id, day, after, changed);
@@ -166,8 +190,9 @@ export const eveningService = (deps: {
       });
     }
     // Learned visit lengths belong to the clinic, so tomorrow's evening starts from them.
-    if (JSON.stringify(before.settings.avgByReason) !== JSON.stringify(after.settings.avgByReason)) {
-      await r.clinics.update(cfg.clinic.id, { settings: { ...cfg.settings, avgByReason: after.settings.avgByReason } });
+    const { avgByReason, highByReason } = after.settings;
+    if (JSON.stringify([before.settings.avgByReason, before.settings.highByReason]) !== JSON.stringify([avgByReason, highByReason])) {
+      await r.clinics.update(cfg.clinic.id, { settings: { ...cfg.settings, avgByReason, highByReason } });
     }
   };
 
@@ -186,6 +211,7 @@ export const eveningService = (deps: {
       const changed = result.state !== working && !quietTick;
       if (changed) {
         await adoptNewPatients(r, result.state);
+        await learnFromCases(r, clinicId, day, before, result.state);
         if (!(await r.evenings.save(clinicId, day, result.state, row.version))) throw new Conflict();
         await project(r, cfg, day, before, result.state);
       }

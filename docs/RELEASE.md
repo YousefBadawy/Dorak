@@ -186,7 +186,11 @@ number: anyone who reads the review notes can sign in as it.
   nightly backup. Move them to object storage once they reach a few GB.
 - **Arabic interface (RTL)**: messages already understand Egyptian Arabic; the screens are English.
 - **Several API servers**: add the Socket.IO Redis adapter first (see step 2).
-- **Monitoring**: logs go to stdout (`docker compose logs`). Add error tracking, and declare it in both stores' privacy forms.
+- **Live server**: Railway, Amsterdam (`europe-west4-drams3a`) for both the app and Postgres; keep them in the same region.
+  A push does not deploy until the owner's GitHub account is linked in Railway (Dorak → Settings → Source → Enable);
+  until then use **Deploy Latest Commit**. No database backups: Railway's need the Pro plan.
+- **Monitoring**: logs go to stdout (`docker compose logs`). Crashes on the server and in the app are saved in the database and listed under
+  Admin → Errors (built in, no outside account). Nobody is alerted: look there, or add Sentry when there is a team.
 - **Sign-in on the live server**: while `/api/health` shows `whatsapp: mock` and `sms: off`, production refuses to send
   codes (`otp_unavailable`) and only the store review number can sign in. Connect WhatsApp Cloud API or SMS before
   inviting patients.

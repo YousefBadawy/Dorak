@@ -38,6 +38,7 @@ export const makeApp = async (
     },
     sendAuthCode: async (phone, code) => (inner ? inner.sendAuthCode(phone, code) : false),
     buttonFor: inner?.buttonFor,
+    setup: inner?.setup,
   };
   const pushVia = (via: 'fcm' | 'apns'): Push => ({
     name: `test-${via}`,

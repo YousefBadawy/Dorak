@@ -33,6 +33,7 @@ export interface Config {
     provider: 'mock' | 'cloud' | 'openwa';
     token?: string;
     phoneNumberId?: string;
+    businessAccountId?: string;
     appSecret?: string;
     verifyToken?: string;
     template?: string;
@@ -102,6 +103,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
       provider: 'mock',
       token: str(env.WA_TOKEN),
       phoneNumberId: str(env.WA_PHONE_NUMBER_ID),
+      businessAccountId: str(env.WA_BUSINESS_ACCOUNT_ID),
       appSecret: str(env.WA_APP_SECRET),
       verifyToken: str(env.WA_VERIFY_TOKEN),
       template: str(env.WA_TEMPLATE),
