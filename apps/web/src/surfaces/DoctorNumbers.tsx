@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ENOUGH, addDays, weekdayOf, type ClinicState, type PointId, type Slot } from '@dorak/core';
+import { ENOUGH, addDays, weekdayOf, type ClinicState, type NightReport, type PointId, type Slot } from '@dorak/core';
 import { api, type ClinicAnalytics } from '../lib/api';
 import { isLocalMode } from '../lib/backend';
 import { useT } from '../lib/i18n';
@@ -15,8 +15,9 @@ import { Rehearsal } from './Rehearsal';
 const TEXT = {
   en: {
     title: 'My numbers', onlyYou: 'Only you see this',
+    report: 'Last evening', missed: 'Didn’t come', tip: 'One tip', tipNone: 'A good evening. Nothing to fix.', t_start: 'You started {n} min late', t_wait: 'Patients waited {n} min', t_noshow: '{n}% didn’t come',
     period: 'Period', d7: '7 days', d30: '30 days', d90: '90 days',
-    chart: 'Chart', money: 'Money', collected: 'Collected', patients: 'Patients', seen: 'Patients seen', missing: '{n} visits with no payment recorded', week: 'Week of {d}',
+    chart: 'Chart', money: 'Money', collected: 'Collected', patients: 'Patients', seen: 'Patients seen', missing: 'Visits with no payment recorded: {n}', week: 'Week of {d}',
     wait: 'Wait', lateStart: 'Late start', noShow: 'No-shows', none: '–',
     busy: 'Busy hours', perHour: 'patients', less: 'Quiet', moreBusy: 'Busy', quietTip: 'Move follow-ups to {quiet}',
     strong: 'Going well', weak: 'Do better', noWeak: 'No weak points in this period', more: 'Strong and weak points show after {e} evenings and {v} visits.',
@@ -32,8 +33,9 @@ const TEXT = {
   },
   ar: {
     title: 'أرقامي', onlyYou: 'إنت بس اللي شايف ده',
+    report: 'آخر يوم شغل', missed: 'مجوش', tip: 'نصيحة واحدة', tipNone: 'يوم كويس. مفيش حاجة تتصلّح.', t_start: 'بدأت متأخر {n} دقيقة', t_wait: 'المرضى استنوا {n} دقيقة', t_noshow: '{n}% مجوش',
     period: 'الفترة', d7: '7 أيام', d30: '30 يوم', d90: '90 يوم',
-    chart: 'الرسم', money: 'الفلوس', collected: 'الدخل المتسجّل', patients: 'المرضى', seen: 'مرضى اتكشف عليهم', missing: '{n} كشف من غير دفع متسجّل', week: 'أسبوع {d}',
+    chart: 'الرسم', money: 'الفلوس', collected: 'الدخل المتسجّل', patients: 'المرضى', seen: 'مرضى اتكشف عليهم', missing: 'كشوفات من غير دفع متسجّل: {n}', week: 'أسبوع {d}',
     wait: 'الانتظار', lateStart: 'تأخير البداية', noShow: 'مجوش', none: '–',
     busy: 'ساعات الزحمة', perHour: 'مريض', less: 'هادي', moreBusy: 'زحمة', quietTip: 'انقل المتابعات لـ {quiet}',
     strong: 'ماشي كويس', weak: 'تعمل إيه أحسن', noWeak: 'مفيش نقط ضعف في الفترة دي', more: 'نقط القوة والضعف هتظهر بعد {e} أيام شغل و{v} كشوفات.',
@@ -76,6 +78,7 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
   const [data, setData] = useState<ClinicAnalytics | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [report, setReport] = useState<NightReport | null>(null);
   const [show, setShow] = useState<'collected' | 'seen'>('collected');
   const [bar, setBar] = useState<string | null>(null); // the picked day or week
   const [cell, setCell] = useState<string | null>(null); // the picked hour
@@ -90,6 +93,9 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
     return () => { live = false; };
   }, [s.clinic.id, days, attempt]);
 
+  // an extra, like the rehearsal: when it can't load, the numbers below still show
+  useEffect(() => { if (!isLocalMode) api.report(s.clinic.id).then((r) => setReport(r.report), () => {}); }, [s.clinic.id]);
+
   const egp = i.t('common.egp');
   const min = i.t('common.min');
   const page = (body: ReactNode) => (
@@ -98,6 +104,22 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
         <p className="dn-only"><Icon name="shield" size={14} />{tx('onlyYou')}</p>
         <h1 className="ap-title">{tx('title')}</h1>
       </div>
+      {report && (
+        <section className="dcl dn-card" aria-label={tx('report')}>
+          <div className="dn-head"><h2>{tx('report')}</h2><span className="dn-side">{weekday(weekdayOf(report.day), 'long')}, {date(report.day)}</span></div>
+          <div>
+            <p className="dn-cap">{tx('collected')}</p>
+            <Big value={report.collected} unit={egp} />
+          </div>
+          <p className="rh-facts"><span>{tx('seen')} <b>{report.seen}</b></span><span>{tx('missed')} <b>{report.missed}</b></span></p>
+          {report.missing > 0 && <p className="dn-note"><i className="dn-dot weak" />{tx('missing', { n: report.missing })}</p>}
+          <div className="rh-do">
+            <p className="rh-k">{tx('tip')}</p>
+            <b className="rh-t">{report.tip ? tx(`${report.tip.id}_do`) : tx('tipNone')}</b>
+            {report.tip && <p className="rh-s">{tx(`t_${report.tip.id}`, { n: report.tip.value })}</p>}
+          </div>
+        </section>
+      )}
       <Rehearsal s={s} />
       <Pills white options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />
       {body}

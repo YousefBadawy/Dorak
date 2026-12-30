@@ -15,7 +15,7 @@ export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; 
   const lastInbound = (state: ClinicState, phone: string) =>
     [...state.messages].reverse().find((m) => m.phone === phone && m.direction === 'in' && m.channel === 'whatsapp')?.at;
 
-  const viaPush = async (clinic: ClinicRecord, n: Notice): Promise<boolean> => {
+  const viaPush = async (clinic: ClinicRecord, n: Pick<Notice, 'phone' | 'text' | 'entryId'>): Promise<boolean> => {
     let delivered = false;
     for (const { token, platform } of await repos.push.forPhone(n.phone)) {
       // Android tokens are FCM's; iPhone tokens are Apple's own (sent with the .p8 key)
@@ -53,6 +53,12 @@ export const notifier = (deps: { db: Db; whatsapp: WhatsApp; push: Push | null; 
 
   const pending = new Set<Promise<void>>();
   return {
+    /** An app notification and nothing else: false when this phone has no app to get it. */
+    pushOnly: async (clinic: ClinicRecord, phone: string, text: string) => {
+      const sent = await viaPush(clinic, { phone, text });
+      if (sent) await repos.logs.delivery({ clinicId: clinic.clinic.id, phone, text, channel: 'push', status: 'sent' });
+      return sent;
+    },
     /** Fire and forget: delivery never blocks or fails the command that caused it. */
     deliver: (clinic: ClinicRecord, _day: string, notices: Notice[], state: ClinicState) => {
       const p = (async () => {

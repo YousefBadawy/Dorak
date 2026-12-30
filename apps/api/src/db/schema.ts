@@ -370,4 +370,10 @@ CREATE TABLE rulebook (
 );
 `,
   },
+  {
+    id: 11,
+    name: 'evening_report',
+    // When the doctor was told their report for this evening is ready (told once).
+    sql: `ALTER TABLE evenings ADD COLUMN reported_at TIMESTAMPTZ;`,
+  },
 ];

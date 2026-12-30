@@ -1,4 +1,4 @@
-import type { Analytics, BookingPreview, ClinicPulse, Command, FamilyMember, Paper, Profile, Rehearsal, Session as ClinicSession, SpecialtyId, VisitRecord, VisitSize } from '@dorak/core';
+import type { Analytics, BookingPreview, ClinicPulse, Command, FamilyMember, NightReport, Paper, Profile, Rehearsal, Session as ClinicSession, SpecialtyId, VisitRecord, VisitSize } from '@dorak/core';
 
 /**
  * The API client: base URL, tokens and automatic refresh.
@@ -220,6 +220,7 @@ export const api = {
   deleteAccount: () => api.request('DELETE', '/api/me', { confirm: 'DELETE' }),
   registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
   analytics: (clinicId: string, days: string) => api.request<ClinicAnalytics>('GET', `/api/clinics/${clinicId}/analytics?days=${days}`),
+  report: (clinicId: string) => api.request<{ report: NightReport | null }>('GET', `/api/clinics/${clinicId}/report`),
   rehearsal: (clinicId: string) => api.request<{ rehearsal: Rehearsal | null }>('GET', `/api/clinics/${clinicId}/rehearsal`),
   /** A command on an evening that isn't the one on screen. */
   command: (clinicId: string, day: string, command: Command) =>

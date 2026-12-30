@@ -38,7 +38,8 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 const rounded = (x: number | null) => (x === null ? null : Math.round(x));
 
 /** At or under `good` is a strength, over `weak` a weakness, between them neither. */
-const judge = (id: PointId, value: number | null, good: number, weak: number): Point[] =>
+const LIMITS = { start: [5, 15], wait: [15, 30], noshow: [5, 15], length: [10, 20] } as const;
+const judge = (id: keyof typeof LIMITS, value: number | null, [good, weak]: readonly [number, number] = LIMITS[id]): Point[] =>
   value === null ? [] : value <= good ? [{ id, tone: 'good', value }] : value > weak ? [{ id, tone: 'weak', value }] : [];
 
 /** Minutes with the doctor; a visit left open (over 90 min) or tapped through (under 2) says nothing about length. */
@@ -95,10 +96,10 @@ export const analyse = (evenings: EveningFacts[], opts: { now: number; timeZone:
   const planned = timed.reduce((n, x) => n + x.planned, 0);
   const overPct = planned ? Math.round((timed.reduce((n, x) => n + x.actual, 0) / planned - 1) * 100) : null;
   const points: Point[] = [
-    ...judge('start', startLateMin, 5, 15),
-    ...judge('wait', waitMin, 15, 30),
-    ...judge('noshow', noShowPct, 5, 15),
-    ...judge('length', overPct, 10, 20),
+    ...judge('start', startLateMin),
+    ...judge('wait', waitMin),
+    ...judge('noshow', noShowPct),
+    ...judge('length', overPct),
     ...(opts.rating === null ? [] : opts.rating >= 4.5 ? [{ id: 'rating', tone: 'good', value: opts.rating } as const] : opts.rating < 4 ? [{ id: 'rating', tone: 'weak', value: opts.rating } as const] : []),
   ];
 
@@ -111,6 +112,36 @@ export const analyse = (evenings: EveningFacts[], opts: { now: number; timeZone:
     waitMin, startLateMin, noShowPct, reasons,
     slots: enough ? slots : [],
     points: enough ? points : [],
+  };
+};
+
+export interface NightReport {
+  day: string;
+  seen: number;
+  missed: number;
+  /** EGP the desk recorded, and seen visits with nothing recorded. */
+  collected: number;
+  missing: number;
+  /** The one thing to do better, when something went wrong. A late start comes first: it makes everyone wait. */
+  tip: { id: 'start' | 'wait' | 'noshow'; value: number } | null;
+}
+
+const SETTLE_MS = 15 * MIN; // the desk may still be recording the last payment
+const TIP_VISITS = 5; // one missing patient out of three says nothing about no-shows
+
+/** One finished evening in a few numbers, or null while it is still running or when nobody was booked. */
+export const nightReport = (ev: EveningFacts, opts: { now: number; timeZone: string }): NightReport | null => {
+  const ended = Math.max(0, ...ev.ranges.map((r) => r.end), ...ev.entries.map((e) => e.times.finished ?? 0));
+  const open = ev.entries.some((e) => e.status !== 'done' && e.status !== 'no_show' && e.status !== 'cancelled');
+  const missed = ev.entries.filter((e) => e.status === 'no_show').length;
+  const a = analyse([ev], { ...opts, rating: null });
+  if (open || opts.now < ended + SETTLE_MS || !(a.seen + missed)) return null;
+  const weak = [
+    ...judge('start', a.startLateMin), ...judge('wait', a.waitMin), ...(a.seen + missed >= TIP_VISITS ? judge('noshow', a.noShowPct) : []),
+  ].find((p) => p.tone === 'weak');
+  return {
+    day: ev.day, seen: a.seen, missed, collected: a.income.collected, missing: a.income.missing,
+    tip: weak ? { id: weak.id as 'start' | 'wait' | 'noshow', value: weak.value } : null,
   };
 };
 

@@ -2,6 +2,7 @@
 // sends the web app compressed: about a third of the bytes on a phone's first load.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 const walk = (dir) => readdirSync(dir).flatMap((n) => {
@@ -9,7 +10,7 @@ const walk = (dir) => readdirSync(dir).flatMap((n) => {
   return statSync(p).isDirectory() ? walk(p) : [p];
 });
 let n = 0;
-for (const file of walk(new URL('../dist', import.meta.url).pathname)) {
+for (const file of walk(fileURLToPath(new URL('../dist', import.meta.url)))) {
   if (!/\.(js|css|html|svg|json|webmanifest|txt)$/.test(file)) continue;
   const data = readFileSync(file);
   if (data.length < 1024) continue;

@@ -1,6 +1,6 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { addDays, analyse, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, rehearse, sizedMin, specialtyOf, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { addDays, analyse, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, nightReport, rangesFor, rehearse, sizedMin, specialtyOf, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
 import { aiAgreed } from './assistant';
 import { randomBytes } from 'node:crypto';
 import { isUuid } from '../db/repos';
@@ -222,14 +222,31 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   const SIMILAR = { clinics: 5, visits: 20 };
   const MIN_RATINGS = 3; // fewer would tell the doctor who gave them
 
-  /** The doctor's own numbers. Income is theirs alone: not the desk's, and not an admin's. */
-  app.get('/api/clinics/:id/analytics', async (req) => {
-    const { id } = parse(clinicParams, req.params);
-    const { days } = parse(z.object({ days: z.enum(['7', '30', '90']).default('30') }), req.query);
+  /** The clinic, for its own doctor only: not the desk, not an admin. */
+  const requireDoctor = async (req: FastifyRequest, id: string) => {
     const user = await requireUser(ctx, req);
     if (!(await staffRoles(repos, user.id, id)).includes('doctor')) throw new HttpError('forbidden', 403);
     const c = await repos.clinics.byId(id);
     if (!c) throw new HttpError('clinic_not_found', 404);
+    return c;
+  };
+
+  /** The last finished evening of the past week, for its doctor alone (it says the income). */
+  app.get('/api/clinics/:id/report', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    const c = await requireDoctor(req, id);
+    const now = ctx.now();
+    const today = evenings.currentDay(c, now);
+    const facts = await repos.evenings.facts(id, addDays(today, -6), today);
+    const reports = facts.reverse().flatMap((ev) => nightReport(ev, { now, timeZone: c.settings.timeZone }) ?? []);
+    return { ok: true, report: reports[0] ?? null };
+  });
+
+  /** The doctor's own numbers. Income is theirs alone: not the desk's, and not an admin's. */
+  app.get('/api/clinics/:id/analytics', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    const { days } = parse(z.object({ days: z.enum(['7', '30', '90']).default('30') }), req.query);
+    const c = await requireDoctor(req, id);
     const now = ctx.now();
     const to = evenings.currentDay(c, now);
     const from = addDays(to, 1 - Number(days));
@@ -256,10 +273,7 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
   /** The next evening with bookings that hasn't started, played out from this doctor's own past ones. Theirs alone, like the numbers. */
   app.get('/api/clinics/:id/rehearsal', async (req) => {
     const { id } = parse(clinicParams, req.params);
-    const user = await requireUser(ctx, req);
-    if (!(await staffRoles(repos, user.id, id)).includes('doctor')) throw new HttpError('forbidden', 403);
-    const c = await repos.clinics.byId(id);
-    if (!c) throw new HttpError('clinic_not_found', 404);
+    const c = await requireDoctor(req, id);
     const now = ctx.now();
     const today = evenings.currentDay(c, now);
     for (let i = 0; i <= ctx.config.bookingDaysAhead; i++) {

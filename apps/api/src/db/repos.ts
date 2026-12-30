@@ -496,6 +496,9 @@ const evenings = (db: Db) => ({
        FROM evenings WHERE clinic_id = $1 AND day BETWEEN $2 AND $3 ORDER BY day`,
       [clinicId, from, to],
     )).map((r) => ({ day: r.day, entries: Object.values(r.entries), ranges: r.ranges, arrivedAt: r.doctor.arrivedAt })),
+  /** True for the one caller that gets to tell the doctor about this evening. */
+  claimReport: async (clinicId: string, day: string) =>
+    (await db.query('UPDATE evenings SET reported_at = now() WHERE clinic_id = $1 AND day = $2 AND reported_at IS NULL RETURNING day', [clinicId, day])).length === 1,
   /** Patients' stars at a clinic: how many gave each. */
   stars: async (clinicId: string, from: string, to: string) =>
     (await db.query<{ rating: number; n: number }>(
