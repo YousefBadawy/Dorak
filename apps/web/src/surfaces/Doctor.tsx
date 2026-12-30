@@ -7,7 +7,7 @@ import { useClinic, useCommand, useConnection, useNow } from '../lib/hooks';
 import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { SceneCard, SceneDoctorRoom } from '../ui/DorakScenes';
 import { SceneRoom } from '../ui/TurnArt';
-import { Avatar, Device, Icon, Toast, Render } from '../lib/ui';
+import { Avatar, Device, Icon, Logo, Toast, Render } from '../lib/ui';
 import { DoctorNumbers } from './DoctorNumbers';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
@@ -101,10 +101,11 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
   const shell = (body: ReactNode, footer?: ReactNode) => (
     <div className={fullscreen ? 'fullscreen' : ''} style={fullscreen ? { height: '100vh' } : undefined}>
       <Device dark>
-        <div className="dk lt ap dk-screen" dir={i.dir} lang={i.lang}>
+        {/* My numbers wears the patient app's look (.fx .pt-app); the other tabs still have the older blue one */}
+        <div className={`dk lt ap dk-screen${tab === 'numbers' ? ' fx pt-app' : ''}`} dir={i.dir} lang={i.lang}>
           {net !== 'live' && s && <div className={`netbar${net === 'connecting' ? ' soft' : ''}`} role="status"><Icon name="alert" size={16} />{i.t(net === 'offline' ? 'net.offline' : 'net.reconnecting')}</div>}
           <Toast flash={flash} />
-          <div className="screen-scroll" key={tab}>{body}</div>
+          <div className="screen-scroll" key={tab}>{tab === 'numbers' && <header className="pt-brand"><Logo size={22} /></header>}{body}</div>
           {footer}
           {s && <DocTabs tab={tab} go={setTab} waiting={s.order.length} tx={tx} />}
         </div>
@@ -145,6 +146,8 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
       </button>
     </div>
   ) : undefined;
+
+  if (tab === 'numbers') return shell(<DoctorNumbers s={s} />);
 
   return shell(
     <div className="col" style={{ padding: '52px 16px 24px', gap: 14 }}>
@@ -302,9 +305,8 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         </>
       )}
       {tab === 'follow' && <FollowUps s={s} tx={tx} />}
-      {tab === 'numbers' && <DoctorNumbers s={s} />}
     </div>,
-    tab === 'follow' || tab === 'numbers' ? undefined : footer,
+    tab === 'follow' ? undefined : footer,
   );
 };
 

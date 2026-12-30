@@ -2874,3 +2874,88 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 
 /* a dose before its time: the button is locked */
 .md-take:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ================================================================ Doctor's numbers (src/surfaces/DoctorNumbers.tsx): the patient app's look
+   White .dcl cells, one big number, black for the picked or busiest, orange for what runs over. */
+.dn { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 560px; margin-inline: auto; padding: 12px 16px 24px; }
+.dn p, .dn h1, .dn h2 { margin: 0; }
+.dn-only { display: flex; align-items: center; gap: 5px; margin-bottom: 4px !important; font-size: 14px; color: #6B6B6B; }
+.dn-pills { margin: 0; padding: 0; }
+.dn-pill { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: #F2F2F7; color: #000; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color 200ms, color 200ms; }
+.dn-pills.white .dn-pill { background: #fff; }
+.dn-pills .dn-pill[aria-pressed='true'] { background: #000; color: #fff; }
+.dn-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.dn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dn-head h2, .dn-do h2 { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.dn-side, .dn-cap { font-size: 13px; color: #6B6B6B; }
+.dn-quiet { font-size: 15px; color: #6B6B6B; }
+.dn-note { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.dn-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: #34C759; }
+.dn-dot.weak { background: #FF9500; }
+
+.dn-bars { display: flex; gap: 3px; height: 128px; }
+.dn-bars button { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.dn-bars span { width: 100%; max-width: 28px; border-radius: 5px; background: #000; transform-origin: bottom; animation: dn-rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; transition: background-color 200ms; }
+.dn-bars:has([aria-pressed='true']) span { background: #D1D1D6; }
+.dn-bars [aria-pressed='true'] span { background: #000 !important; }
+@keyframes dn-rise { from { transform: scaleY(0); } }
+.dn-axis { display: flex; justify-content: space-between; margin-top: -8px; font-size: 12px; color: #6B6B6B; }
+
+.dn-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 18px 0; }
+.dn-three > div { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 0 20px; }
+[dir='rtl'] .dn-three > div { padding: 0 20px 0 8px; }
+.dn-three > div + div { border-inline-start: 1px solid #E5E5EA; }
+.dn-three b { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.dn-three small { margin-inline-start: 3px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: #6B6B6B; }
+.dn-three span { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6B6B6B; }
+
+.dn-do { display: flex; flex-direction: column; gap: 18px; padding: 20px; border-radius: 24px; background: #000; color: #fff; }
+.dn-do-row { display: flex; align-items: center; gap: 14px; }
+.dn-do-row b, .dn-good b { font-size: 16px; font-weight: 600; }
+.dn-do-row p { margin-top: 2px; font-size: 14px; color: #AEAEB2; }
+.dn-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #2C2C2E; }
+.dn-good { display: flex; align-items: center; gap: 12px; }
+
+.dn-pick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dn-pick b { font-size: 17px; font-weight: 600; }
+.dn-pick span { font-size: 15px; color: #6B6B6B; font-variant-numeric: tabular-nums; }
+.dn-heat { display: grid; gap: 4px; align-items: center; }
+.dn-heat button { height: 32px; padding: 0; border: 0; border-radius: 8px; cursor: pointer; }
+.dn-heat button[aria-pressed='true'] { outline: 2px solid #0A84FF; outline-offset: 1px; }
+.dn-heat-k { padding-inline-end: 6px; font-size: 12px; color: #6B6B6B; white-space: nowrap; }
+.dn-heat-k.t { padding: 0; font-size: 11px; text-align: center; }
+.dn-scale { display: flex; align-items: center; gap: 6px; }
+.dn-scale i { width: 44px; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #F0F0F0, #000); }
+[dir='rtl'] .dn-scale i { transform: scaleX(-1); }
+
+.dn-case { display: flex; flex-direction: column; gap: 8px; }
+.dn-case > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.dn-case b { font-size: 16px; font-weight: 600; }
+.dn-case span { flex: 1; font-size: 13px; color: #6B6B6B; }
+.dn-case em { font-style: normal; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dn-case small { font-size: 13px; font-weight: 500; color: #6B6B6B; }
+.dn-track { position: relative; display: flex; height: 12px; border-radius: 4px; background: #F2F2F7; }
+.dn-track i { height: 100%; background: #000; }
+.dn-track i:first-child { border-start-start-radius: 4px; border-end-start-radius: 4px; }
+.dn-track .over { background: #FF9500; }
+.dn-track u { position: absolute; inset-block: -4px; width: 0; border-inline-start: 2px dashed #6B6B6B; margin-inline-start: -1px; }
+.dn-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #6B6B6B; }
+.dn-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dn-legend i { width: 10px; height: 10px; border-radius: 3px; background: #000; }
+.dn-legend .over { background: #FF9500; }
+.dn-legend u { height: 12px; border-inline-start: 2px dashed #6B6B6B; }
+
+.dn-stars { display: flex; align-items: center; gap: 24px; }
+.dn-stars .dcl-big { display: flex; align-items: center; gap: 6px; }
+.dn-stars > div:last-child { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.dn-stars span { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #6B6B6B; font-variant-numeric: tabular-nums; }
+.dn-stars span > i, .dn-vs div > i { flex: 1; height: 6px; border-radius: 999px; background: #F2F2F7; overflow: hidden; }
+.dn-stars i i, .dn-vs i i { display: block; height: 100%; border-radius: 999px; background: #000; }
+.dn-vs { display: flex; flex-direction: column; gap: 8px; }
+.dn-vs > div { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.dn-vs > div > span { width: 48px; }
+.dn-vs > div > b { min-width: 52px; text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dn-vs i .them { background: #AEAEB2; }
+@media (prefers-reduced-motion: reduce) { .dn-bars span { animation: none; } }
+/* the waiting count hugs its icon in the wider tab */
+.fx.pt-app > .dk-tabbar .dk-tab .num { top: -2px !important; inset-inline-end: 0 !important; }

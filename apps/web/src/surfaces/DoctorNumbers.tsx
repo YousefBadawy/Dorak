@@ -4,75 +4,62 @@ import { api, type ClinicAnalytics } from '../lib/api';
 import { isLocalMode } from '../lib/backend';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
-import { Segmented } from '../lib/viz';
+import { useCountUp } from '../lib/viz';
 
-/** The doctor's own numbers: money, busy hours, strong and weak points with what to do, similar clinics and ratings. */
+/**
+ * The doctor's own numbers: money, busy hours, strong and weak points with what to do, similar clinics and ratings.
+ * Same look as the patient app's doctor card (.dcl): white cells, one big number, black for what matters.
+ */
 
 const TEXT = {
   en: {
+    title: 'My numbers', onlyYou: 'Only you see this',
     period: 'Period', d7: '7 days', d30: '30 days', d90: '90 days',
-    collected: 'Collected', missing: '{n} visits have no payment recorded', payHow: 'The secretary records payments on the desk, under Payments.', onlyYou: 'Only you see this',
-    patients: 'Patients seen', perDay: 'per day', perWeek: 'per week',
+    chart: 'Chart', money: 'Money', collected: 'Collected', patients: 'Patients', seen: 'Patients seen', missing: '{n} visits with no payment recorded', week: 'Week of {d}',
     wait: 'Wait', lateStart: 'Late start', noShow: 'No-shows', none: '–',
-    busy: 'Busy hours', busyHint: 'Average patients in each hour', busiest: 'Busiest', quietest: 'Quietest',
-    quietTip: 'Offer follow-ups in {quiet} to take pressure off {busy}.',
-    strong: 'Strong points', weak: 'What to do better', noWeak: 'Nothing stands out as weak in this period.', noStrong: 'Nothing stands out yet.',
-    more: 'Shows after {e} evenings and {v} visits.',
-    cases: 'Your cases', plan: 'planned {n}',
-    reviews: 'Reviews', reviewsNone: 'Shows after 3 patients rate their visit.', ratings: '{n} ratings',
-    similar: 'Similar clinics', similarNone: 'Shows once 5 other clinics in your specialty are busy on Dorak. No clinic’s own numbers are ever shown.', you: 'You', others: 'Others',
+    busy: 'Busy hours', perHour: 'patients', less: 'Quiet', moreBusy: 'Busy', quietTip: 'Move follow-ups to {quiet}',
+    strong: 'Going well', weak: 'Do better', noWeak: 'No weak points in this period', more: 'Strong and weak points show after {e} evenings and {v} visits.',
+    cases: 'Your cases', actual: 'Actual', over: 'Over plan', plan: 'Planned', visits: '{n} visits',
+    reviews: 'Reviews', reviewsNone: 'Shows after 3 ratings', ratings: '{n} ratings',
+    similar: 'Similar clinics', similarNone: 'Shows when 5 clinics like yours are busy on Dorak', you: 'You', others: 'Others',
     empty: 'Your numbers start with your first finished visit.', loadErr: 'Couldn’t load your numbers.', retry: 'Try again',
-    start_good: 'You start on time', start_weak: 'You start {n} min late', start_do: 'Start on time, or move your opening time later so nobody waits for it.',
-    wait_good: 'Short wait: {n} min', wait_weak: 'Patients wait {n} min', wait_do: 'Ask the secretary to keep more free minutes each hour (Rules → Buffer per hour).',
-    noshow_good: 'Patients show up: {n}% missed', noshow_weak: '{n}% don’t come', noshow_do: 'Ask the secretary to call unconfirmed patients before the clinic opens.',
-    length_good: 'Visits keep to plan', length_weak: 'Visits run {n}% longer than planned', length_do: 'See which cases run over below, and have the secretary set the right visit type.',
-    rating_good: 'Patients rate you {n}', rating_weak: 'Patients rate you {n}', rating_do: 'Start with the weak points above: long waits are a common reason.',
+    start_good: 'You start on time', start_weak: 'You start {n} min late', start_do: 'Start on time, or open later',
+    wait_good: 'Short wait, {n} min', wait_weak: 'Patients wait {n} min', wait_do: 'Ask the desk for more free minutes each hour',
+    noshow_good: 'Only {n}% don’t come', noshow_weak: '{n}% don’t come', noshow_do: 'Have the desk call unconfirmed patients first',
+    length_good: 'Visits keep to plan', length_weak: 'Visits run {n}% over plan', length_do: 'Have the desk pick the right visit type',
+    rating_good: 'Patients rate you {n}', rating_weak: 'Patients rate you {n}', rating_do: 'Cut the wait first',
   },
   ar: {
+    title: 'أرقامي', onlyYou: 'إنت بس اللي شايف ده',
     period: 'الفترة', d7: '7 أيام', d30: '30 يوم', d90: '90 يوم',
-    collected: 'الدخل المتسجّل', missing: '{n} كشف من غير دفع متسجّل', payHow: 'السكرتارية بتسجّل الدفع من شاشة المكتب، تحت المدفوعات.', onlyYou: 'إنت بس اللي شايف ده',
-    patients: 'مرضى اتكشف عليهم', perDay: 'في اليوم', perWeek: 'في الأسبوع',
+    chart: 'الرسم', money: 'الفلوس', collected: 'الدخل المتسجّل', patients: 'المرضى', seen: 'مرضى اتكشف عليهم', missing: '{n} كشف من غير دفع متسجّل', week: 'أسبوع {d}',
     wait: 'الانتظار', lateStart: 'تأخير البداية', noShow: 'مجوش', none: '–',
-    busy: 'ساعات الزحمة', busyHint: 'متوسط المرضى في كل ساعة', busiest: 'الأزحم', quietest: 'الأهدى',
-    quietTip: 'حوّل المتابعات لـ {quiet} عشان تخفف عن {busy}.',
-    strong: 'نقاط القوة', weak: 'تعمل إيه أحسن', noWeak: 'مفيش نقطة ضعف واضحة في الفترة دي.', noStrong: 'مفيش حاجة واضحة لسه.',
-    more: 'هتظهر بعد {e} أيام شغل و{v} كشوفات.',
-    cases: 'حالاتك', plan: 'المتوقع {n}',
-    reviews: 'التقييمات', reviewsNone: 'هتظهر لما 3 مرضى يقيّموا الزيارة.', ratings: '{n} تقييم',
-    similar: 'عيادات شبهك', similarNone: 'هتظهر لما 5 عيادات تانية في تخصصك تشتغل على دورك. عمرنا ما بنعرض أرقام عيادة لوحدها.', you: 'إنت', others: 'الباقي',
+    busy: 'ساعات الزحمة', perHour: 'مريض', less: 'هادي', moreBusy: 'زحمة', quietTip: 'انقل المتابعات لـ {quiet}',
+    strong: 'ماشي كويس', weak: 'تعمل إيه أحسن', noWeak: 'مفيش نقط ضعف في الفترة دي', more: 'نقط القوة والضعف هتظهر بعد {e} أيام شغل و{v} كشوفات.',
+    cases: 'حالاتك', actual: 'الفعلي', over: 'زيادة عن المتوقع', plan: 'المتوقع', visits: '{n} كشف',
+    reviews: 'التقييمات', reviewsNone: 'هتظهر بعد 3 تقييمات', ratings: '{n} تقييم',
+    similar: 'عيادات شبهك', similarNone: 'هتظهر لما 5 عيادات شبهك تشتغل على دورك', you: 'إنت', others: 'الباقي',
     empty: 'أرقامك هتبدأ مع أول كشف يخلص.', loadErr: 'مقدرناش نحمّل أرقامك.', retry: 'جرّب تاني',
-    start_good: 'بتبدأ في ميعادك', start_weak: 'بتبدأ متأخر {n} دقيقة', start_do: 'ابدأ في ميعادك، أو أخّر ميعاد الفتح عشان محدش يستنى.',
-    wait_good: 'انتظار قليل: {n} دقيقة', wait_weak: 'المرضى بيستنوا {n} دقيقة', wait_do: 'خلّي السكرتارية تزوّد الدقايق الفاضية في كل ساعة من القواعد.',
-    noshow_good: 'المرضى بييجوا: {n}% بس غابوا', noshow_weak: '{n}% مبيجوش', noshow_do: 'خلّي السكرتارية تكلّم اللي مأكدوش قبل ما العيادة تفتح.',
-    length_good: 'الكشوفات ماشية على الخطة', length_weak: 'الكشف بياخد {n}% أكتر من المتوقع', length_do: 'شوف تحت أنهي حالات بتطوّل، وخلّي السكرتارية تختار نوع الكشف الصح.',
-    rating_good: 'المرضى مقيّمينك {n}', rating_weak: 'المرضى مقيّمينك {n}', rating_do: 'ابدأ بالنقط اللي فوق: الانتظار الطويل سبب شائع.',
+    start_good: 'بتبدأ في ميعادك', start_weak: 'بتبدأ متأخر {n} دقيقة', start_do: 'ابدأ في ميعادك، أو افتح متأخر شوية',
+    wait_good: 'انتظار قليل، {n} دقيقة', wait_weak: 'المرضى بيستنوا {n} دقيقة', wait_do: 'خلّي السكرتارية تزوّد الدقايق الفاضية كل ساعة',
+    noshow_good: '{n}% بس مبيجوش', noshow_weak: '{n}% مبيجوش', noshow_do: 'خلّي السكرتارية تكلّم اللي مأكدوش',
+    length_good: 'الكشوفات ماشية على الخطة', length_weak: 'الكشف بياخد {n}% زيادة', length_do: 'خلّي السكرتارية تختار نوع الكشف الصح',
+    rating_good: 'المرضى مقيّمينك {n}', rating_weak: 'المرضى مقيّمينك {n}', rating_do: 'قلّل الانتظار الأول',
   },
 } as const;
 type K = keyof typeof TEXT.en;
 const POINT_ICON: Record<PointId, IconName> = { start: 'alarm', wait: 'clock', noshow: 'walk', length: 'timer', rating: 'star' };
 
-type Bar = { key: string; label: string; value: number };
+/** The patient app's pills: grey, the picked one solid black. */
+const Pills = <T extends string>({ options, value, onChange, label, white }: { options: (readonly [T, string])[]; value: T; onChange: (v: T) => void; label: string; white?: boolean }) => (
+  <div className={`dcl-slots dn-pills${white ? ' white' : ''}`} role="group" aria-label={label}>
+    {options.map(([id, text]) => <button key={id} className="dn-pill" aria-pressed={id === value} onClick={() => onChange(id)}>{text}</button>)}
+  </div>
+);
 
-/** One measure over time. Tap or hover a bar to read it; the last one is read first. */
-const Bars = ({ bars, unit, label }: { bars: Bar[]; unit: string; label: string }) => {
-  const [on, setOn] = useState<string | null>(null);
-  const max = Math.max(1, ...bars.map((b) => b.value));
-  const cur = bars.find((b) => b.key === on) ?? bars[bars.length - 1];
-  if (!cur) return null;
-  return (
-    <div className="col" style={{ gap: 6 }}>
-      <div aria-live="polite" style={{ fontSize: 13, color: 'var(--muted)' }}>{cur.label}: <strong className="num" style={{ color: 'var(--text)' }}>{cur.value.toLocaleString('en-US')} {unit}</strong></div>
-      <div role="group" aria-label={label} style={{ display: 'flex', gap: 2, height: 92, borderBottom: '1px solid var(--border-2)' }}>
-        {bars.map((b) => (
-          <button key={b.key} type="button" aria-label={`${b.label}: ${b.value} ${unit}`} aria-pressed={b.key === cur.key} onClick={() => setOn(b.key)} onPointerEnter={() => setOn(b.key)}
-            style={{ flex: 1, minWidth: 0, maxWidth: 44, padding: 0, minHeight: 0, border: 'none', background: 'none', display: 'flex', alignItems: 'flex-end' }}>
-            <span style={{ width: '100%', maxWidth: 24, margin: '0 auto', height: `${(b.value / max) * 100}%`, minHeight: b.value ? 3 : 0, borderRadius: '4px 4px 0 0', background: 'var(--mint)', opacity: b.key === cur.key ? 1 : 0.45 }} />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-};
+const Big = ({ value, unit }: { value: number; unit?: string }) => (
+  <div className="dcl-big">{useCountUp(value, 700).toLocaleString('en-US')}{unit && <span className="dcl-day"> {unit}</span>}</div>
+);
 
 export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
   const i = useT();
@@ -88,39 +75,51 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
   const [data, setData] = useState<ClinicAnalytics | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [show, setShow] = useState<'collected' | 'seen'>('collected');
+  const [bar, setBar] = useState<string | null>(null); // the picked day or week
+  const [cell, setCell] = useState<string | null>(null); // the picked hour
   useEffect(() => {
     if (isLocalMode) return;
     let live = true;
     setError(false);
     setData(null);
+    setBar(null);
+    setCell(null);
     api.analytics(s.clinic.id, days).then((r) => { if (live) setData(r); }, () => { if (live) setError(true); });
     return () => { live = false; };
   }, [s.clinic.id, days, attempt]);
 
   const egp = i.t('common.egp');
   const min = i.t('common.min');
+  const page = (body: ReactNode) => (
+    <div className="dn">
+      <div>
+        <p className="dn-only"><Icon name="shield" size={14} />{tx('onlyYou')}</p>
+        <h1 className="ap-title">{tx('title')}</h1>
+      </div>
+      <Pills white options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />
+      {body}
+    </div>
+  );
   const card = (title: string, body: ReactNode, side?: ReactNode) => (
-    <section className="ap-card col" style={{ gap: 12 }} aria-label={title}>
-      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}><strong style={{ fontSize: 16 }}>{title}</strong>{side}</div>
+    <section className="dcl dn-card" aria-label={title}>
+      <div className="dn-head"><h2>{title}</h2>{side && <span className="dn-side">{side}</span>}</div>
       {body}
     </section>
   );
-  const quiet = (text: string) => <p style={{ margin: 0, fontSize: 13.5, color: 'var(--muted)' }}>{text}</p>;
-  const locked = tx('more', { e: ENOUGH.evenings, v: ENOUGH.visits });
 
-  const picker = <Segmented options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />;
   if (error) {
-    return (
+    return page(
       <div className="state" style={{ padding: '24px 12px' }} role="alert">
         <span className="state-icon"><Icon name="alert" size={28} /></span>
         <p>{tx('loadErr')}</p>
         <button className="btn btn-primary" onClick={() => setAttempt((a) => a + 1)}>{tx('retry')}</button>
-      </div>
+      </div>,
     );
   }
-  if (!data && !isLocalMode) return <>{picker}{[0, 1, 2].map((n) => <div key={n} className="skel" style={{ height: 150, borderRadius: 22 }} />)}</>;
+  if (!data && !isLocalMode) return page([300, 96, 180].map((h) => <div key={h} className="skel" style={{ height: h, borderRadius: 24 }} />));
   if (!data || (!data.days.length && !data.noShowPct)) {
-    return <>{picker}<div className="state" style={{ padding: '24px 12px' }}><span className="state-icon"><Icon name="chart" size={30} /></span><p>{tx('empty')}</p></div></>;
+    return page(<div className="state" style={{ padding: '24px 12px' }}><span className="state-icon"><Icon name="chart" size={30} /></span><p>{tx('empty')}</p></div>);
   }
 
   // 90 days of evenings is too many bars for a phone: add them up by week
@@ -131,117 +130,137 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
     const g = groups.get(key) ?? { seen: 0, collected: 0 };
     groups.set(key, { seen: g.seen + d.seen, collected: g.collected + d.collected });
   }
-  const bars = (f: 'seen' | 'collected'): Bar[] => [...groups].map(([key, g]) => ({ key, label: date(key), value: g[f] }));
-  const per = <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{tx(weekly ? 'perWeek' : 'perDay')}</span>;
+  const bars = [...groups].map(([key, g]) => ({ key, label: weekly ? tx('week', { d: date(key) }) : date(key), value: g[show] }));
+  const maxBar = Math.max(1, ...bars.map((b) => b.value));
+  const picked = bars.find((b) => b.key === bar);
+  const unit = show === 'collected' ? egp : '';
+  const total = show === 'collected' ? data.income.collected : data.seen;
 
   const sorted = [...data.slots].sort((a, b) => b.avg - a.avg);
   const top = sorted[0];
   const low = sorted[sorted.length - 1];
   const times = [...new Set(data.slots.map((x) => x.time))].sort();
   const weekdays = [...new Set(data.slots.map((x) => x.weekday))].sort();
+  const slotKey = (x: Slot) => `${x.weekday} ${x.time}`;
   const name = (x: Slot) => `${weekday(x.weekday, 'long')} ${hour(x.time)}`;
+  const slot = data.slots.find((x) => slotKey(x) === cell) ?? top;
   const uneven = top && low && top.avg >= 2 && low.avg <= top.avg * 0.4;
 
-  const points = (tone: 'good' | 'weak') => data.points.filter((p) => p.tone === tone).map((p) => (
-    <div key={p.id} className="row" style={{ gap: 12, alignItems: 'flex-start' }}>
-      <span className="ap-ico sm" style={{ background: tone === 'good' ? '#15803d' : '#b4232a' }}><Icon name={POINT_ICON[p.id]} size={15} color="#fff" weight="fill" /></span>
-      <div style={{ minWidth: 0 }}>
-        <strong style={{ fontSize: 14.5 }}>{tx(`${p.id}_${tone}`, { n: p.value })}</strong>
-        {tone === 'weak' && <div style={{ fontSize: 13, color: 'var(--muted)' }}>{tx(`${p.id}_do`)}</div>}
-      </div>
-    </div>
-  ));
-  const good = points('good');
-  const weak = points('weak');
-  const maxCases = Math.max(1, ...data.reasons.map((r) => r.seen));
+  const good = data.points.filter((p) => p.tone === 'good');
+  const weak = data.points.filter((p) => p.tone === 'weak');
+  const dot = (id: PointId) => { const p = data.points.find((x) => x.id === id); return p && <i className={`dn-dot ${p.tone}`} />; };
+  const maxMin = Math.max(1, ...data.reasons.flatMap((r) => [r.actualMin ?? 0, r.plannedMin ?? 0]));
+  const width = (n: number, of: number) => ({ width: `${(n / of) * 100}%` });
 
-  return (
+  return page(
     <>
-      {picker}
-
-      {card(tx('collected'), (
-        <>
-          <div className="display" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}><span className="num">{data.income.collected.toLocaleString('en-US')}</span> <span style={{ fontSize: 16 }}>{egp}</span></div>
-          {data.income.recorded > 0 && <Bars bars={bars('collected')} unit={egp} label={tx('collected')} />}
-          {data.income.missing > 0 && quiet(`${tx('missing', { n: data.income.missing })}. ${tx('payHow')}`)}
-        </>
-      ), <span className="row" style={{ gap: 5, fontSize: 12.5, color: 'var(--muted)' }}><Icon name="shield" size={14} />{tx('onlyYou')}</span>)}
-
-      {card(tx('patients'), (
-        <>
-          <div className="display num" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{data.seen}</div>
-          <Bars bars={bars('seen')} unit="" label={tx('patients')} />
-        </>
-      ), per)}
-
-      <div className="board" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-        {([['wait', data.waitMin, min], ['lateStart', data.startLateMin, min], ['noShow', data.noShowPct, '%']] as const).map(([k, v, unit], n) => (
-          <div key={k} className="board-cell" style={{ padding: '10px 12px', borderInlineStart: n ? '1px solid var(--border)' : undefined }}>
-            <div className="board-k" style={{ fontSize: 11 }}>{tx(k)}</div>
-            <div className="board-v" style={{ fontSize: 22 }}>{v === null ? tx('none') : <><span className="num">{v}</span><span style={{ fontSize: 12 }}> {unit}</span></>}</div>
-          </div>
-        ))}
-      </div>
-
-      {card(tx('weak'), !data.enough ? quiet(locked) : weak.length ? weak : quiet(tx('noWeak')))}
-      {card(tx('strong'), !data.enough ? quiet(locked) : good.length ? good : quiet(tx('noStrong')))}
-
-      {card(tx('busy'), !top || !low ? quiet(locked) : (
-        <>
-          {quiet(tx('busyHint'))}
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 2, fontSize: 12, textAlign: 'center' }}>
-              <thead><tr><td />{times.map((t) => <th key={t} scope="col" style={{ fontWeight: 600, color: 'var(--muted)', whiteSpace: 'nowrap', padding: '0 4px' }}>{hour(t)}</th>)}</tr></thead>
-              <tbody>
-                {weekdays.map((w) => (
-                  <tr key={w}>
-                    <th scope="row" style={{ fontWeight: 600, color: 'var(--muted)', textAlign: 'start' }}>{weekday(w)}</th>
-                    {times.map((t) => {
-                      const x = data.slots.find((y) => y.weekday === w && y.time === t);
-                      const k = x ? x.avg / Math.max(1, top.avg) : 0;
-                      return <td key={t} className="num" style={{ height: 32, minWidth: 34, borderRadius: 6, fontWeight: 700, background: x ? `color-mix(in srgb, #2457f5 ${Math.round(8 + k * 92)}%, #fff)` : 'transparent', color: k > 0.55 ? '#fff' : 'var(--text)' }}>{x ? x.avg : ''}</td>;
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {top !== low && <div style={{ fontSize: 13.5 }}>{tx('busiest')}: <strong>{name(top)}</strong> · {tx('quietest')}: <strong>{name(low)}</strong></div>}
-          {uneven && quiet(tx('quietTip', { quiet: name(low), busy: name(top) }))}
-        </>
-      ))}
-
-      {data.reasons.length > 0 && card(tx('cases'), data.reasons.map((r) => (
-        <div key={r.reason}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8, fontSize: 13.5 }}>
-            <strong>{i.reason(r.reason)} · <span className="num">{r.seen}</span></strong>
-            {r.actualMin !== null && <span style={{ color: 'var(--muted)' }}><span className="num">{r.actualMin}</span> {min} · {tx('plan', { n: r.plannedMin ?? '–' })}</span>}
-          </div>
-          <div aria-hidden="true" style={{ height: 8, marginTop: 5, width: `${(r.seen / maxCases) * 100}%`, borderRadius: 4, background: 'var(--mint)' }} />
+      <section className="dcl dn-card" aria-label={tx(show)}>
+        <div aria-live="polite">
+          <p className="dn-cap">{picked ? picked.label : tx(show)}</p>
+          <Big value={picked ? picked.value : total} unit={unit} />
         </div>
-      )))}
-
-      {card(tx('reviews'), !data.ratings ? quiet(tx('reviewsNone')) : (
-        <div className="row" style={{ gap: 18 }}>
-          <div><div className="display num" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{data.ratings.avg}</div><div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{tx('ratings', { n: data.ratings.count })}</div></div>
-          <div className="grow col" style={{ gap: 5 }}>
-            {data.ratings.stars.map((n, k) => (
-              <div key={k} className="row num" style={{ gap: 8, fontSize: 12 }}>
-                <span className="row" style={{ gap: 2, width: 26 }}>{5 - k}<Icon name="star" size={11} weight="fill" /></span>
-                <span className="grow" style={{ height: 8, borderRadius: 4, background: 'var(--surface-3)' }}><span style={{ display: 'block', height: '100%', width: `${(n / data.ratings!.count) * 100}%`, borderRadius: 4, background: 'var(--mint)' }} /></span>
-                <span style={{ width: 22, textAlign: 'end' }}>{n}</span>
-              </div>
+        {bars.some((b) => b.value > 0) && (
+          <div className="dn-bars" role="group" aria-label={tx(show)}>
+            {bars.map((b, n) => (
+              <button key={b.key} type="button" aria-label={`${b.label}: ${b.value} ${unit}`} aria-pressed={b.key === bar} onClick={() => setBar(b.key === bar ? null : b.key)}>
+                <span style={{ height: `${(b.value / maxBar) * 100}%`, animationDelay: `${n * 12}ms` }} />
+              </button>
             ))}
           </div>
-        </div>
+        )}
+        <div className="dn-axis" aria-hidden="true"><span>{bars[0] && date(bars[0].key)}</span><span>{bars.length > 1 && date(bars[bars.length - 1]!.key)}</span></div>
+        <Pills options={[['collected', tx('money')], ['seen', tx('patients')]]} value={show} onChange={setShow} label={tx('chart')} />
+        {show === 'collected' && data.income.missing > 0 && <p className="dn-note"><i className="dn-dot weak" />{tx('missing', { n: data.income.missing })}</p>}
+      </section>
+
+      <section className="dcl dn-three">
+        {([['wait', data.waitMin, min, 'wait'], ['lateStart', data.startLateMin, min, 'start'], ['noShow', data.noShowPct, '%', 'noshow']] as const).map(([k, v, u, id]) => (
+          <div key={k}>
+            <b>{v === null ? tx('none') : <>{v}<small>{u}</small></>}</b>
+            <span>{dot(id)}{tx(k)}</span>
+          </div>
+        ))}
+      </section>
+
+      {!data.enough ? <p className="dcl dn-card dn-quiet">{tx('more', { e: ENOUGH.evenings, v: ENOUGH.visits })}</p> : (
+        <>
+          <section className="dn-do" aria-label={tx('weak')}>
+            <h2>{tx('weak')}</h2>
+            {weak.length === 0 && <div className="dn-do-row"><span className="dn-ico"><Icon name="check" size={20} color="#fff" /></span><b>{tx('noWeak')}</b></div>}
+            {weak.map((p) => (
+              <div key={p.id} className="dn-do-row">
+                <span className="dn-ico"><Icon name={POINT_ICON[p.id]} size={20} color="#fff" /></span>
+                <div><b>{tx(`${p.id}_weak`, { n: p.value })}</b><p>{tx(`${p.id}_do`)}</p></div>
+              </div>
+            ))}
+          </section>
+          {good.length > 0 && card(tx('strong'), good.map((p) => (
+            <div key={p.id} className="dn-good"><Icon name="checkCircle" size={22} color="#34C759" weight="fill" /><b>{tx(`${p.id}_good`, { n: p.value })}</b></div>
+          )))}
+        </>
+      )}
+
+      {slot && top && card(tx('busy'), (
+        <>
+          <p className="dn-pick" aria-live="polite"><b>{name(slot)}</b><span>{slot.avg} {tx('perHour')}</span></p>
+          <div className="dn-heat" style={{ gridTemplateColumns: `auto repeat(${times.length}, minmax(0, 1fr))` }}>
+            {weekdays.flatMap((w) => [
+              <span key={w} className="dn-heat-k">{weekday(w)}</span>,
+              ...times.map((t) => {
+                const x = data.slots.find((y) => y.weekday === w && y.time === t);
+                return x
+                  ? <button key={`${w}${t}`} type="button" aria-label={`${name(x)}: ${x.avg} ${tx('perHour')}`} aria-pressed={x === slot} onClick={() => setCell(slotKey(x))} style={{ background: `color-mix(in srgb, #000 ${Math.round(6 + (x.avg / Math.max(1, top.avg)) * 94)}%, #fff)` }} />
+                  : <span key={`${w}${t}`} />;
+              }),
+            ])}
+            <span />{times.map((t) => <span key={t} className="dn-heat-k t">{hour(t)}</span>)}
+          </div>
+          {uneven && <p className="dn-note"><Icon name="push" size={16} />{tx('quietTip', { quiet: name(low) })}</p>}
+        </>
+      ), <span className="dn-scale" aria-hidden="true">{tx('less')}<i />{tx('moreBusy')}</span>)}
+
+      {data.reasons.length > 0 && card(tx('cases'), (
+        <>
+          {data.reasons.map((r) => {
+            const a = r.actualMin ?? 0;
+            const p = r.plannedMin ?? a;
+            return (
+              <div key={r.reason} className="dn-case">
+                <div><b>{i.reason(r.reason)}</b><span>{tx('visits', { n: r.seen })}</span><em>{r.actualMin === null ? tx('none') : <>{a}<small> {min}</small></>}</em></div>
+                {r.actualMin !== null && (
+                  <div className="dn-track" role="img" aria-label={`${tx('actual')} ${a} ${min}, ${tx('plan')} ${p} ${min}`}>
+                    <i style={width(Math.min(a, p), maxMin)} />
+                    {a > p && <i className="over" style={width(a - p, maxMin)} />}
+                    <u style={{ insetInlineStart: `${(p / maxMin) * 100}%` }} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="dn-legend" aria-hidden="true"><span><i />{tx('actual')}</span><span><i className="over" />{tx('over')}</span><span><u />{tx('plan')}</span></div>
+        </>
       ))}
 
-      {card(tx('similar'), !data.similar ? quiet(tx('similarNone')) : ([['wait', 'waitMin', min], ['noShow', 'noShowPct', '%']] as const).map(([k, f, unit]) => (
-        <div key={k} className="row" style={{ gap: 14, fontSize: 14 }}>
-          <span className="grow">{tx(k)}</span>
-          {(['you', 'others'] as const).map((who) => <span key={who} style={{ color: 'var(--muted)' }}>{tx(who)} <strong className="num" style={{ color: 'var(--text)' }}>{data.similar![who][f] ?? tx('none')}</strong> {unit}</span>)}
+      {card(tx('reviews'), !data.ratings ? <p className="dn-quiet">{tx('reviewsNone')}</p> : (
+        <div className="dn-stars">
+          <div className="dcl-big">{data.ratings.avg}<Icon name="star" size={26} weight="fill" /></div>
+          <div role="img" aria-label={data.ratings.stars.map((n, k) => `${5 - k}★ ${n}`).join(', ')}>
+            {data.ratings.stars.map((n, k) => <span key={k}>{5 - k}<i><i style={width(n, data.ratings!.count)} /></i></span>)}
+          </div>
         </div>
-      )))}
-    </>
+      ), data.ratings && tx('ratings', { n: data.ratings.count }))}
+
+      {card(tx('similar'), !data.similar ? <p className="dn-quiet">{tx('similarNone')}</p> : ([['wait', 'waitMin', min], ['noShow', 'noShowPct', '%']] as const).map(([k, f, u]) => {
+        const both = [data.similar!.you[f], data.similar!.others[f]];
+        return (
+          <div key={k} className="dn-vs">
+            <p className="dn-cap">{tx(k)}</p>
+            {both.map((v, n) => (
+              <div key={n}><span>{tx(n ? 'others' : 'you')}</span><i><i className={n ? 'them' : ''} style={width(v ?? 0, Math.max(1, ...both.map((x) => x ?? 0)))} /></i><b>{v === null ? tx('none') : `${v} ${u}`}</b></div>
+            ))}
+          </div>
+        );
+      }))}
+    </>,
   );
 };
