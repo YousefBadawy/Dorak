@@ -103,13 +103,14 @@ export const waitFor = (state: ClinicState, entryId: string, now: number, travel
 };
 
 /** Minutes of a range already promised to patients. */
+/** …including a spot held for a patient who was offered it, so one spot never goes to two people. */
 export const usedMin = (state: ClinicState, rangeId: string): number =>
   Object.values(state.entries)
-    .filter((e) => e.rangeId === rangeId && isActive(e))
+    .filter((e) => (e.rangeId === rangeId || e.offer?.rangeId === rangeId) && isActive(e))
     .reduce((s, e) => s + e.expectedMin, 0);
 
 /** Bookable minutes in a range: its length minus the protected buffer. */
-export const capacityMin = (state: ClinicState, r: Range): number => {
+export const capacityMin = (state: { settings: Pick<ClinicState['settings'], 'bufferMinPerHour'> }, r: Range): number => {
   const hours = (r.end - r.start) / (60 * MIN);
   return Math.max(0, hours * 60 - hours * state.settings.bufferMinPerHour);
 };

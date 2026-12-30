@@ -511,6 +511,12 @@ const evenings = (db: Db) => ({
        WHERE b.clinic_id = ANY($1) AND b.day BETWEEN $2 AND $3 GROUP BY b.clinic_id`,
       [clinicIds, from, to],
     ),
+  /** Later days with an offer of another time still open: their evenings tick too, so it lapses. */
+  daysWithOffers: async (clinicId: string, after: string) =>
+    (await db.query<{ day: string }>(
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM evenings WHERE clinic_id = $1 AND day > $2 AND jsonb_path_exists(state, '$.entries.*.offer') ORDER BY day DESC`,
+      [clinicId, after],
+    )).map((r) => r.day),
   daysWithEvenings: (day: string) =>
     db.query<{ clinic_id: string; day: string }>('SELECT clinic_id, day FROM evenings WHERE day = $1', [day]),
 });

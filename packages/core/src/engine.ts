@@ -3,8 +3,8 @@ import type {
   AlertKind, Button, ClinicState, Command, Entry, Notice, Profile, Reason, Result,
 } from './types';
 import { REASONS } from './types';
-import { availability, expectedFor, fmtClock, fmtRange, isActive, sizeByRules, sizedMin, waitFor, type Wait } from './estimate';
-import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER } from './assistant';
+import { availability, capacityMin, expectedFor, fmtClock, fmtRange, isActive, sizeByRules, sizedMin, usedMin, waitFor, type Wait } from './estimate';
+import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER, yesNo } from './assistant';
 import { addDays, dayKey } from './evening';
 import { isPayable } from './analytics';
 
@@ -211,15 +211,99 @@ const BTN = {
   here: ["I'm at the clinic", 'أنا في العيادة'],
   status: ['My place in line', 'دوري فين؟'],
   book: ['Book a visit', 'احجز زيارة'],
+  take: ['Yes, move me', 'أيوه، انقلوني'],
+  keep: ['Keep my time', 'خلّوا ميعادي'],
+  earlier: ['Tell me if earlier', 'بلّغوني لو بدري'],
   skip: ['Skip', 'تخطّي'],
 } as const;
 const buttons = (L: Wording, ...ids: (keyof typeof BTN)[]): Button[] => ids.map((id) => ({ id, title: L(BTN[id][0], BTN[id][1]) }));
 
+// ---------------------------------------------------------------- another time, the same day
+
+const NOTICE_MIN = 30; // nobody is offered a time that starts sooner than they can get there
+const movable = (e: Entry) => e.status === 'booked' || e.status === 'coming';
+
+/** Hold a spot for one patient and ask them. They have 15 minutes when it is soon, up to 12 hours when it isn't. */
+const offerRange = (c: Ctx, id: string, rangeId: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  const from = rangeOf(c, e);
+  const to = c.s.ranges.find((r) => r.id === rangeId);
+  if (!to || !from) return fail(c, 'range_not_found');
+  if (!movable(e) || to === from) return fail(c, 'cannot_move');
+  if (e.offer) return fail(c, 'already_offered');
+  if (to.start < c.now + NOTICE_MIN * MIN) return fail(c, 'too_soon');
+  if (capacityMin(c.s, to) - usedMin(c.s, to.id) < e.expectedMin) return fail(c, 'range_full');
+  const ahead = Math.min(to.start, from.start) - c.now;
+  const until = c.now + (ahead < 6 * 60 * MIN ? 15 * MIN : Math.min(ahead / 2, 12 * 60 * MIN));
+  e.offer = { rangeId, until };
+  e.asked.offer = true;
+  const L = wording(c, e.phone);
+  const [a, b] = [fmtRange(to, tz(c)), fmtRange(from, tz(c))];
+  const day = dayKey(to.start, tz(c)) === dayKey(c.now, tz(c)) ? '' : dayLabel(L, dayKey(to.start, tz(c)), dayKey(c.now, tz(c)));
+  tellEntry(c, e, L(
+    `${c.s.doctor.name} can see ${e.name} at ${a} instead of ${b}${day && ` (${day})`}. Move the visit? Reply "yes" or "no" by ${fmtClock(until, tz(c))}. No answer keeps your time.`,
+    `${c.s.doctor.name} يقدر يشوف ${e.name} الساعة ${hours(L, a)} بدل ${hours(L, b)}${day && ` (${day})`}. ننقل الميعاد؟ ابعتوا "نعم" أو "لا" قبل ${hours(L, fmtClock(until, tz(c)))}. من غير رد، ميعادكم زي ما هو.`,
+  ), buttons(L, 'take', 'keep'), 'assistant');
+  log(c, `#${e.token} ${e.name} offered ${a}`);
+};
+
+const answerOffer = (c: Ctx, id: string, take: boolean) => {
+  const e = entry(c, id);
+  if (!e) return;
+  const L = wording(c, e.phone);
+  const to = e.offer && e.offer.until > c.now && movable(e) ? c.s.ranges.find((r) => r.id === e.offer!.rangeId) : undefined;
+  delete e.offer;
+  delete e.wantsEarlier; // asked once; they can ask again
+  if (!to) {
+    if (isActive(e)) tellEntry(c, e, L(`That offer has ended, so nothing changed. ${waitLine(c, e)}`, `العرض ده انتهى، فميعادكم زي ما هو. ${waitLine(c, e)}`), undefined, 'assistant');
+    return;
+  }
+  if (!take) return tellEntry(c, e, L(`No problem, your time stays the same. ${waitLine(c, e)}`, `ولا يهمكم، ميعادكم زي ما هو. ${waitLine(c, e)}`), undefined, 'assistant');
+  e.rangeId = to.id;
+  e.asked.check = false;
+  e.asked.next = false;
+  removeFromLine(c, id);
+  insertByRange(c, e);
+  tellEntry(c, e, L(`Done. ${e.name}'s visit is now ${fmtRange(to, tz(c))}. ${waitLine(c, e)}`, `تم. زيارة ${e.name} بقت ${hours(L, fmtRange(to, tz(c)))}. ${waitLine(c, e)}`), undefined, 'assistant');
+  log(c, `#${e.token} ${e.name} moved to ${fmtRange(to, tz(c))}`);
+};
+
+const wantEarlier = (c: Ctx, id: string, on: boolean) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (!movable(e)) return fail(c, 'cannot_move');
+  if (on) e.wantsEarlier = true;
+  else delete e.wantsEarlier;
+};
+
+/** Offers nobody answered lapse, so the spot is free again. */
+const lapseOffers = (c: Ctx) => {
+  for (const e of Object.values(c.s.entries)) {
+    if (!e.offer || (e.offer.until > c.now && movable(e))) continue;
+    delete e.offer;
+    delete e.wantsEarlier;
+  }
+};
+
+/** A free earlier time goes to the first patient in line who asked for one. */
+const runOffers = (c: Ctx) => {
+  lapseOffers(c);
+  for (const id of [...c.s.order]) {
+    const e = c.s.entries[id];
+    const mine = e && rangeOf(c, e);
+    if (!e?.wantsEarlier || e.offer || !movable(e) || !mine) continue;
+    const to = c.s.ranges.find((r) => r.start < mine.start && r.start >= c.now + NOTICE_MIN * MIN && capacityMin(c.s, r) - usedMin(c.s, r.id) >= e.expectedMin);
+    if (to) offerRange(c, id, to.id);
+  }
+};
+
 // ---------------------------------------------------------------- after every change
 
-/** Timed rules: the 30-minute check and the "you're next" heads-up. */
+/** Timed rules: offers of another time, the 30-minute check and the "you're next" heads-up. */
 const runChecks = (c: Ctx) => {
   const { settings, doctorStatus } = c.s;
+  runOffers(c);
   for (const id of c.s.order) {
     const e = c.s.entries[id];
     if (!e) continue;
@@ -295,7 +379,7 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
           ? `هنبعت لكم رسالة قبل الدور، والدخول للمكالمة من التطبيق لما ييجي دوركم. متابعة الدور لحظة بلحظة: ${liveLink(e)}`
           : `هنبعت لكم رسالة قبل الدور، فمفيش داعي للانتظار في العيادة. متابعة الدور لحظة بلحظة: ${liveLink(e)}`),
     ),
-    undefined,
+    cmd.source === 'whatsapp' && c.s.ranges.some((x) => x.start < r.start && x.start >= c.now + NOTICE_MIN * MIN) ? buttons(L, 'earlier') : undefined,
     cmd.source === 'whatsapp' ? 'assistant' : 'system',
   );
   if (cmd.source === 'app') {
@@ -604,6 +688,15 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   let b = cmd.buttonId ?? '';
   let text = cmd.text;
 
+  // ---- "yes" or "no" to another time we offered. Sent outside WhatsApp's 24 hours it had no buttons, so it can be typed;
+  // it holds a spot, so it never waits for the language question. One number can hold a family's visits: it is about the one asked.
+  const offered = Object.values(c.s.entries).find((x) => x.phone === phone && x.offer) ?? e;
+  const answer = b === 'take' ? true : b === 'keep' ? false : !b && offered?.offer ? yesNo(text) : null;
+  if (offered && answer !== null) {
+    if (!b && !convo.lang) convo.lang = /[\u0600-\u06ff]/.test(text) ? 'ar' : 'en';
+    return answerOffer(c, offered.id, answer);
+  }
+
   // The first thing a number writes is answered with the language question; every later message keeps the answer.
   const asked = convo.pending !== undefined;
   const lang = cmd.resume ? null : b.startsWith('lang:') ? (b === 'lang:ar' ? 'ar' : 'en') : b ? null : langFromText(text, asked);
@@ -664,6 +757,11 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
   if (b === 'push' && e) return pushBack(c, e.id);
   if (b === 'cancel' && e) return cancel(c, e.id);
   if (b === 'here' && e) return claimHere(c, e.id, 'whatsapp');
+  if (b === 'earlier' && e) {
+    wantEarlier(c, e.id, true);
+    if (c.error) return;
+    return reply(L(`Okay. If an earlier time opens up, we'll ask you here first.`, 'تمام. لو ميعاد بدري فضي، هنسألكم هنا الأول.'));
+  }
   if (b === 'status' && e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`);
   if (b.startsWith('rate:')) return reply(L('Thank you! Your rating helps other families choose.', 'شكرًا! تقييمكم بيساعد أسر تانية تختار.'));
   if (b.startsWith('full:')) return reply(L('That range is full. Please pick another one.', 'الميعاد ده اتملى. من فضلكم اختاروا ميعاد تاني.'), convo.reason ? rangeButtons(c, convo.reason, L) : undefined);
@@ -790,6 +888,9 @@ const run = (c: Ctx, cmd: Command) => {
     case 'checkIn': return checkIn(c, cmd.entryId);
     case 'coming': return coming(c, cmd.entryId);
     case 'pushBack': return pushBack(c, cmd.entryId);
+    case 'offerRange': return offerRange(c, cmd.entryId, cmd.rangeId);
+    case 'answerOffer': return answerOffer(c, cmd.entryId, cmd.take);
+    case 'wantEarlier': return wantEarlier(c, cmd.entryId, cmd.on);
     case 'doctorArrived': return doctorArrived(c);
     case 'doctorLate': return doctorLate(c, cmd.minutes);
     case 'callNext': return callNext(c, cmd.by);
@@ -854,6 +955,7 @@ const run = (c: Ctx, cmd: Command) => {
 /** Apply one command. Pure: returns a new state plus the messages to deliver. */
 export const apply = (state: ClinicState, cmd: Command, now: number): Result => {
   const c: Ctx = { s: structuredClone(state), now, notices: [] };
+  lapseOffers(c);
   run(c, cmd);
   if (!c.error || cmd.type === 'callNext') runChecks(c);
   if (c.error && cmd.type !== 'callNext' && cmd.type !== 'pushBack') {

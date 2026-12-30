@@ -2916,6 +2916,36 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .dn-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #2C2C2E; }
 .dn-good { display: flex; align-items: center; gap: 12px; }
 
+/* Rehearsal: the next evening played out, one change in black, then how right it was */
+.rh-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: #6B6B6B; }
+.rh-facts b { color: #000; font-weight: 600; }
+.rh-do { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: #000; color: #fff; }
+.rh-k, .rh-s { font-size: 13px; color: #AEAEB2; }
+.rh-t { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.rh-bar { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.rh-bar b { min-width: 52px; text-align: end; font-size: 15px; font-variant-numeric: tabular-nums; }
+.rh-bar > i { height: 10px; border-radius: 999px; background: #F2F2F7; overflow: hidden; }
+.rh-bar > i > i { display: block; height: 100%; border-radius: 999px; background: #000; }
+.rh-do .rh-bar > i { background: #2C2C2E; }
+.rh-do .rh-bar > i > i { background: #8E8E93; }
+.rh-do .rh-bar.new > i > i { background: #34C759; }
+.dcl .rh-ask { min-height: 48px; margin-top: 4px; border: 0; border-radius: 14px; background: #fff; color: #000; font-size: 16px; font-weight: 600; cursor: pointer; }
+.dcl .rh-ask:disabled { opacity: 0.6; }
+.rh-checks { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rh-checks th { text-align: start; font-weight: 500; }
+.rh-checks thead th { padding-bottom: 6px; font-size: 13px; color: #6B6B6B; }
+.rh-checks thead th:first-child { font-size: 15px; font-weight: 600; color: #000; }
+.rh-checks tbody th, .rh-checks td { padding: 7px 0; border-top: 1px solid #E5E5EA; }
+
+/* the clinic asks a patient to move to another time */
+.offer { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 18px; border-radius: 20px; background: #fff; color: #000; border: 2px solid #000; }
+.offer > b { font-size: 17px; font-weight: 600; }
+.offer-times { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
+.offer-times s { font-size: 15px; color: #6B6B6B; }
+.offer-times strong { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.offer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.offer small { font-size: 13px; color: #6B6B6B; }
+
 .dn-pick { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dn-pick b { font-size: 17px; font-weight: 600; }
 .dn-pick span { font-size: 15px; color: #6B6B6B; font-variant-numeric: tabular-nums; }

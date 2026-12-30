@@ -127,7 +127,11 @@ export interface Entry {
   pushes: number;
   lateMoves: number;
   urgent: boolean;
-  asked: { check?: boolean; next?: boolean };
+  asked: { check?: boolean; next?: boolean; /** was offered another time once */ offer?: boolean };
+  /** Another time held for this patient until they answer or `until` passes; nobody else can take it meanwhile. */
+  offer?: { rangeId: string; until: number };
+  /** Asked to hear when an earlier time the same day opens up. */
+  wantsEarlier?: boolean;
   liveCode: string;
   mode?: VisitMode;
   /** EGP the desk recorded for this visit (0 = free); unset means nothing was recorded. */
@@ -278,6 +282,10 @@ export type Command =
   | { type: 'checkIn'; entryId: string }
   | { type: 'coming'; entryId: string }
   | { type: 'pushBack'; entryId: string }
+  /** Ask a patient to move to another time the same day; the spot is held while they answer. */
+  | { type: 'offerRange'; entryId: string; rangeId: string }
+  | { type: 'answerOffer'; entryId: string; take: boolean }
+  | { type: 'wantEarlier'; entryId: string; on: boolean }
   | { type: 'doctorArrived' }
   | { type: 'doctorLate'; minutes: number }
   | { type: 'callNext'; by: 'desk' | 'doctor' }

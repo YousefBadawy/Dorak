@@ -211,8 +211,9 @@ export const buildApp = async (deps: AppDeps) => {
       for (const past of await ctx.repos.bookings.openBefore(c.clinic.id, day)) {
         await evenings.dispatch(c.clinic.id, past, { type: 'closeDay' }, { kind: 'system' }).catch((err: Error) => log(`[close] ${c.clinic.id} ${past}: ${err.message}`));
       }
-      if (!(await ctx.repos.evenings.get(c.clinic.id, day))) continue;
-      await evenings.dispatch(c.clinic.id, day, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
+      const days = await ctx.repos.evenings.daysWithOffers(c.clinic.id, day);
+      if (await ctx.repos.evenings.get(c.clinic.id, day)) days.push(day);
+      for (const d of days) await evenings.dispatch(c.clinic.id, d, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
     }
     // medicine time: one WhatsApp alert per due dose
     await alerts().catch((err: Error) => log(`[dose alerts] ${err.message}`));

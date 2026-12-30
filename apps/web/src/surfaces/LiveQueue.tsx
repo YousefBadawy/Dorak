@@ -26,6 +26,7 @@ import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
 import { TurnArt, type TurnStage } from '../ui/TurnArt';
 import { Toggle } from '../ui/Toggle';
+import { TimeOffer } from '../ui/TimeOffer';
 import { TripProgress } from '../ui/TripProgress';
 import { WalletPass } from '../ui/WalletPass';
 import { YourTurnScreen } from '../ui/YourTurnScreen';
@@ -252,6 +253,7 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
           {docNote && !inside && <p className="q-eta">{docNote}</p>}
           {behind !== undefined && !inside && <p className="q-eta" style={{ color: '#B25E00' }}>{i.t('q.lateMoved', { n: behind })}</p>}
 
+          <TimeOffer s={s} entry={entry} now={now} send={send} />
           <AnimatePresence initial={false}>
             {phase === 'leave' && (
               <motion.button key="go" className="q-btn-black q-wide" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={SPRING}
@@ -306,6 +308,10 @@ export const LiveQueue = ({ s, entry, now, send, onMessages, onBook, onHealth }:
               <GroupedList>
                 <GroupedRow icon={<Clock size={16} />} color="#FF9500" label={i.t('q.delay')} disabled={!canPush}
                   detail={pushesLeft > 0 ? i.t('q.delayLeft', { n: pushesLeft }) : i.t('q.delayNone')} onClick={() => setAsking('push')} />
+                {(entry.status === 'booked' || entry.status === 'coming') && !entry.offer && s.ranges.some((r) => range && r.start < range.start && r.start > now + 30 * MIN) && (
+                  <GroupedRow icon={<Clock size={16} />} color="#34C759" label={i.t('offer.want')}
+                    trailing={<Toggle on={!!entry.wantsEarlier} label={i.t('offer.want')} onChange={(on) => void act({ type: 'wantEarlier', entryId: entry.id, on }, i.t(on ? 'offer.wantOn' : 'offer.wantOff'))} />} />
+                )}
                 {lockScreenSupported() && (
                   <GroupedRow icon={<Lock size={16} />} color="#000000" label={i.t('q.lockScreen')}
                     trailing={<Toggle on={lock} label={i.t('q.lockScreen')} onChange={(v) => { haptic('light'); setLock(v); setLockScreen(v); }} />} />

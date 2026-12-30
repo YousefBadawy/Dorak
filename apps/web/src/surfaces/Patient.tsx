@@ -14,6 +14,7 @@ import { LiveQueue } from './LiveQueue';
 import { Lanterns, Skyline, VideoArt } from '../ui/DorakArt';
 import { QueueTicket } from '../ui/DorakMoments';
 import { VisitCard, type VisitStage } from '../ui/HomeBooked';
+import { TimeOffer } from '../ui/TimeOffer';
 import { ActionSheet } from '../ui/ActionSheet';
 import { useMyLocation } from '../lib/location';
 import { Toggle } from '../ui/Toggle';
@@ -388,6 +389,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </button>
       </header>
 
+      {entry && <TimeOffer s={s} entry={entry} now={now} send={send} />}
       {entry && w && !video ? (
         <HomeVisit s={s} e={entry} now={now} go={go} send={send} />
       ) : entry && w && entry.status === 'with_doctor' ? (
@@ -722,6 +724,7 @@ const Visit = ({ s, entry, now, send, go }: { s: ClinicState; entry?: Entry; now
       )}
 
       <div className="col" style={{ padding: 16, gap: 12 }}>
+        <TimeOffer s={s} entry={entry} now={now} send={send} />
         {needsAnswer && (
           <section className="board rise" style={{ borderColor: 'var(--coral)', borderWidth: 1.5 }}>
             <div style={{ padding: 16 }}>
@@ -800,6 +803,7 @@ const BUTTON_CMD = (id: string, entryId: string) =>
     : id === 'push' ? ({ type: 'pushBack', entryId } as const)
       : id === 'cancel' ? ({ type: 'cancel', entryId } as const)
         : id === 'here' ? ({ type: 'claimHere', entryId, via: 'app' } as const)
+          : id === 'take' || id === 'keep' ? ({ type: 'answerOffer', entryId, take: id === 'take' } as const)
           : null;
 
 const Updates = ({ s, me, entry, send }: { s: ClinicState; me: Profile; entry?: Entry; send: Send }) => {

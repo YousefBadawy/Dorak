@@ -39,6 +39,14 @@ export const langFromText = (raw: string, asked: boolean): ChatLang | null => {
   return null;
 };
 
+/** A typed answer to a yes-or-no question; null when it is neither. */
+export const yesNo = (raw: string): boolean | null => {
+  const t = raw.trim().toLowerCase();
+  if (/^(yes|y|yeah|ok|okay|sure|نعم|ايوه|أيوه|ايوا|أيوا|اه|آه|تمام|ماشي|موافق)([\s.!،,]|$)/.test(t)) return true;
+  if (/^(no|n|nope|لا|لأ)([\s.!،,]|$)/.test(t)) return false;
+  return null;
+};
+
 export const REASON_ORDER: Reason[] = ['new', 'followup', 'results', 'procedure'];
 
 export const reasonFromText = (raw: string): Reason | null => {

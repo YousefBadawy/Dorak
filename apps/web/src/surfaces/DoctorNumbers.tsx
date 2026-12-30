@@ -5,6 +5,7 @@ import { isLocalMode } from '../lib/backend';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { useCountUp } from '../lib/viz';
+import { Rehearsal } from './Rehearsal';
 
 /**
  * The doctor's own numbers: money, busy hours, strong and weak points with what to do, similar clinics and ratings.
@@ -97,6 +98,7 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
         <p className="dn-only"><Icon name="shield" size={14} />{tx('onlyYou')}</p>
         <h1 className="ap-title">{tx('title')}</h1>
       </div>
+      <Rehearsal s={s} />
       <Pills white options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />
       {body}
     </div>

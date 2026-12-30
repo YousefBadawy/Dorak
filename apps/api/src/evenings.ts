@@ -146,7 +146,7 @@ export const eveningService = (deps: {
   const changedEntries = (before: ClinicState, after: ClinicState): Entry[] =>
     Object.values(after.entries).filter((e) => {
       const old = before.entries[e.id];
-      return !old || old.status !== e.status || old.reason !== e.reason || old.name !== e.name || old.rangeId !== e.rangeId || old.patientId !== e.patientId;
+      return !old || old.status !== e.status || old.reason !== e.reason || old.name !== e.name || old.rangeId !== e.rangeId || old.patientId !== e.patientId || !!old.offer !== !!e.offer;
     });
 
   const project = async (r: Repos, cfg: ClinicRecord, day: string, before: ClinicState, after: ClinicState) => {
@@ -180,7 +180,8 @@ export const eveningService = (deps: {
       const working: ClinicState = { ...before, patients: { ...before.patients } };
       await preloadPatients(r, working, cmd);
       const result = apply(working, cmd, now());
-      const quietTick = cmd.type === 'tick' && result.notices.length === 0;
+      const lapsed = Object.values(before.entries).some((e) => e.offer && !result.state.entries[e.id]?.offer);
+      const quietTick = cmd.type === 'tick' && result.notices.length === 0 && !lapsed;
       const changed = result.state !== working && !quietTick;
       if (changed) {
         await adoptNewPatients(r, result.state);

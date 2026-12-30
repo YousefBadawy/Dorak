@@ -1,4 +1,4 @@
-import { addDays, isActive, rangesFor, type Command } from '@dorak/core';
+import { addDays, isActive, rangesFor, yesNo, type Command } from '@dorak/core';
 import { understand } from './ai';
 import type { ClinicRecord } from './db/repos';
 import type { AppCtx } from './http';
@@ -35,13 +35,21 @@ export const chatInbound = async (
     day = moved;
     s = await evenings.get(id, day);
   }
-  const aboutVisit = [intent, m.buttonId].some((x) => x === 'cancel' || x === 'status');
+  const aboutVisit = [intent, m.buttonId].some((x) => x === 'cancel' || x === 'status' || x === 'earlier');
   const busyTonight = (tonight.convos[m.phone]?.step ?? 'idle') !== 'idle' || Object.values(tonight.entries).some((e) => e.phone === m.phone && isActive(e));
   if (day === today && !busyTonight) {
     const user = await repos.users.byPhone(m.phone);
     const next = user && (await repos.bookings.forUser(user.id, today)).find((b) => b.clinicId === id && b.day > today && OPEN_VISIT.includes(b.status));
     // also when that evening asked them something (the language) and this is the answer
     if (next && open.includes(next.day) && (aboutVisit || (await evenings.get(id, next.day)).convos[m.phone]?.pending !== undefined)) day = next.day;
+  }
+
+  // an answer to "move the visit?" goes to the evening that asked
+  const answers = m.buttonId ? m.buttonId === 'take' || m.buttonId === 'keep' : yesNo(m.text) !== null;
+  if (answers && !Object.values(tonight.entries).some((e) => e.phone === m.phone && e.offer)) {
+    for (const d of await repos.evenings.daysWithOffers(id, today)) {
+      if (Object.values((await evenings.get(id, d)).entries).some((e) => e.phone === m.phone && e.offer)) day = d;
+    }
   }
 
   let cmd: Command = { type: 'inbound', phone: m.phone, name: m.name, text: m.text, buttonId: m.buttonId, intent, calendar: { day, today, open } };

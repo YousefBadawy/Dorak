@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { addDays, analyse, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, sizedMin, specialtyOf, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
+import { addDays, analyse, bookingPreview, clinicPulse, createEvening, dayKey, liveStatus, rangesFor, rehearse, sizedMin, specialtyOf, viewFor, type Command, type MedReminder, type VitalKind } from '@dorak/core';
 import { aiAgreed } from './assistant';
 import { randomBytes } from 'node:crypto';
 import { isUuid } from '../db/repos';
@@ -251,6 +251,25 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     const others = rows.filter((r) => r.clinic_id !== id && r.seen >= SIMILAR.visits);
     const similar = others.length >= SIMILAR.clinics ? { you: side(rows.filter((r) => r.clinic_id === id), 1), others: side(others, SIMILAR.clinics) } : null;
     return { ok: true, ...analyse(facts, { now, timeZone: c.settings.timeZone, rating: ratings?.avg ?? null }), ratings, similar };
+  });
+
+  /** The next evening with bookings that hasn't started, played out from this doctor's own past ones. Theirs alone, like the numbers. */
+  app.get('/api/clinics/:id/rehearsal', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    const user = await requireUser(ctx, req);
+    if (!(await staffRoles(repos, user.id, id)).includes('doctor')) throw new HttpError('forbidden', 403);
+    const c = await repos.clinics.byId(id);
+    if (!c) throw new HttpError('clinic_not_found', 404);
+    const now = ctx.now();
+    const today = evenings.currentDay(c, now);
+    for (let i = 0; i <= ctx.config.bookingDaysAhead; i++) {
+      const day = addDays(today, i);
+      const s = (await repos.evenings.get(id, day))?.state;
+      if (!s || !s.order.length || !s.ranges[0] || s.ranges[0].start <= now || s.doctorStatus.status === 'in') continue;
+      const past = await repos.evenings.facts(id, addDays(today, -90), addDays(today, -1));
+      return { ok: true, rehearsal: rehearse(past, { day, entries: Object.values(s.entries), ranges: s.ranges, settings: s.settings }, now) };
+    }
+    return { ok: true, rehearsal: null };
   });
 
   /** Public live link from the WhatsApp message: one booking's place in line, no names of others. */

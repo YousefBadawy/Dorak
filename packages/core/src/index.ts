@@ -13,3 +13,4 @@ export * from './preview';
 export * from './meds';
 export * from './triage';
 export * from './analytics';
+export * from './rehearse';

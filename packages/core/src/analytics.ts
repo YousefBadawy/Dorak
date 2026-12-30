@@ -42,7 +42,7 @@ const judge = (id: PointId, value: number | null, good: number, weak: number): P
   value === null ? [] : value <= good ? [{ id, tone: 'good', value }] : value > weak ? [{ id, tone: 'weak', value }] : [];
 
 /** Minutes with the doctor; a visit left open (over 90 min) or tapped through (under 2) says nothing about length. */
-const lengthOf = (e: Entry): number | null => {
+export const lengthOf = (e: Entry): number | null => {
   if (!e.times.called || !e.times.finished) return null;
   const m = (e.times.finished - e.times.called) / MIN;
   return m >= 2 && m <= 90 ? m : null;
