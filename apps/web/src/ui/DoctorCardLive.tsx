@@ -105,7 +105,7 @@ export const DoctorCardLive = ({ initials, photo, name, specialty, area, rating,
   return (
     <section className="dcl">
       <Identity initials={initials} photo={photo} name={name} status={status} onOpen={onOpen}
-        sub={<>{specialty} · {area}{rating5 !== null && <> · <Star size={14} className="dcl-star" aria-hidden="true" /><b>{rating5}</b>{reviews > 0 && <span className="dcl-faint">({reviewsText})</span>}</>}</>} />
+        sub={<>{specialty} · {area}{rating5 !== null && <> · <span className="dcl-rate"><Star size={14} className="dcl-star" aria-hidden="true" /><b>{rating5}</b>{reviews > 0 && <span className="dcl-faint">({reviewsText})</span>}</span></>}</>} />
 
       {/* the answer */}
       <div className="dcl-cap">{chosen.id === 'next' ? i.t('dc.seenNow') : i.t('dc.seenIn', { range: chosen.label })}</div>

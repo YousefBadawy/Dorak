@@ -8,6 +8,7 @@ import { LangSwitch, useT, type I18n } from '../lib/i18n';
 import { SceneCard, SceneDoctorRoom } from '../ui/DorakScenes';
 import { SceneRoom } from '../ui/TurnArt';
 import { Avatar, Device, Icon, Logo, Toast } from '../lib/ui';
+import { roomText } from '../lib/labels';
 import { DoctorNumbers } from './DoctorNumbers';
 import { useHx, useTimeFmt, videoUrl, vitalStatus, vitalText, VITALS } from './Health';
 
@@ -151,6 +152,13 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
     </div>
   ) : undefined;
 
+  // with a patient in the room it moves below their card: name and allergies come first on a small phone
+  const scene = (
+    <SceneCard ratio="390 / 220" title={s.nowId ? i.t('sc.roomBusy', { n: s.order.length }) : i.t('sc.roomFree')}>
+      <SceneDoctorRoom free={!s.nowId} waiting={s.order.length} />
+    </SceneCard>
+  );
+
   if (tab === 'numbers') return shell(<DoctorNumbers s={s} />);
 
   return shell(
@@ -159,7 +167,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
         <Avatar name={s.doctor.name} size={44} tone="mint" photo={s.doctor.photo} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="display ellipsis" style={{ fontSize: 19, fontWeight: 800 }}>{s.doctor.name}</div>
-          <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.clinic.area} · {s.settings.room} · <time className="num">{i.clock(now, tz)}</time></div>
+          <div className="ellipsis" style={{ fontSize: 12.5, color: 'var(--muted)' }}>{s.clinic.area} · {roomText(s.settings.room, i)} · <time className="num">{i.clock(now, tz)}</time></div>
         </div>
         <LangSwitch />
       </header>
@@ -167,9 +175,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
 
       {tab === 'room' && (
         <>
-      <SceneCard ratio="390 / 220" title={s.nowId ? i.t('sc.roomBusy', { n: s.order.length }) : i.t('sc.roomFree')}>
-        <SceneDoctorRoom free={!s.nowId} waiting={s.order.length} />
-      </SceneCard>
+      {!cur && scene}
       {!inClinic ? (
         <section className="board">
           <div className="board-head" style={{ color: s.doctorStatus.status === 'late' ? 'var(--coral-text)' : 'var(--amber-text)' }}>
@@ -200,6 +206,11 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
           <div className="board-head"><span className="live-dot" /><span className="grow">{cur ? tx('nowWithYou') : tx('roomFree')}</span></div>
           {cur && h ? (
             <div className="col" style={{ padding: 16, gap: 12 }}>
+              {h.allergies.length > 0 && (
+                <div role="alert" style={{ background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Icon name="alert" size={18} />{tx('allergy')}: <span dir="auto">{h.allergies.join(' · ')}</span>
+                </div>
+              )}
               <div className="row" style={{ alignItems: 'center', gap: 14 }}>
                 <span key={cur.token} className="bk-doc-token num flip-in">{cur.token}</span>
                 <div style={{ minWidth: 0 }}>
@@ -210,11 +221,6 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
                 </div>
               </div>
               <svg className="ecg" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 H70 L78 8 L86 32 L94 4 L102 26 L110 20 H180 L188 10 L196 30 L204 6 L212 24 L220 20 H300" /></svg>
-              {h.allergies.length > 0 && (
-                <div role="alert" style={{ background: 'var(--coral)', color: 'var(--on-fill)', borderRadius: 14, padding: '10px 12px', fontWeight: 800, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Icon name="alert" size={18} />{tx('allergy')}: <span dir="auto">{h.allergies.join(' · ')}</span>
-                </div>
-              )}
               <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
                 <span className="pill pill-ink">{i.reason(cur.reason)} · <span className="num">~{Math.round(cur.expectedMin)}{i.t('common.min')}</span></span>
                 {h.conditions.map((c) => <span key={c} className="pill pill-amber" dir="auto">{c}</span>)}
@@ -263,6 +269,7 @@ export const DoctorApp = ({ fullscreen = false, account }: { fullscreen?: boolea
 
           {cur && <SeeAgain key={cur.id} s={s} e={cur} tx={tx} />}
           {cur && <HomePlan s={s} e={cur} tx={tx} />}
+          {cur && scene}
         </>
       )}
       {tab === 'line' && (

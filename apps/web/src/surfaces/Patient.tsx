@@ -382,7 +382,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         <Avatar name={me.name} size={48} tone="mint" />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="ap-k">{i.t(greetingKey())}</div>
-          <strong className="ellipsis" style={{ display: 'block', fontSize: 18 }}>{me.name}</strong>
+          <strong className="ellipsis" dir="auto" style={{ display: 'block', fontSize: 18, textAlign: i.dir === 'rtl' ? 'right' : 'left' }}>{me.name}</strong>
         </div>
         <button className="icon-btn" style={{ position: 'relative' }} aria-label={i.t('tab.updates')} onClick={() => go('updates')}>
           <Icon name="bell" size={22} />
@@ -1022,7 +1022,7 @@ const ProfileScreen = ({ me, save: saveWith, account }: { me: Profile; save: Sav
         <div className="row" style={{ gap: 14 }}>
           <Avatar name={me.name} size={60} tone="mint" />
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="display ellipsis" style={{ fontSize: 23, fontWeight: 800 }}>{me.name}</div>
+            <div className="display ellipsis" dir="auto" style={{ fontSize: 23, fontWeight: 800, textAlign: i.dir === 'rtl' ? 'right' : 'left' }}>{me.name}</div>
             <div className="num" dir="ltr" style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'start' }}>{me.phone}</div>
           </div>
         </div>

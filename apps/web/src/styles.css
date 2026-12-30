@@ -1911,6 +1911,13 @@ html:has(.dk.ap.fx), body:has(.dk.ap.fx) { background: #F2F2F7; }
   background: #fff !important; border: 0 !important; box-shadow: none !important; border-radius: 14px; color: var(--text);
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 .fx .board { border-radius: 20px; }
+/* the vitals panel is white here, so its tiles are grey with dark text */
+.fx .vital-panel { --muted: #6c6c70; }
+.fx .vital-panel .vital { background: #F2F2F7; border: 0; color: #000; }
+.fx .vital-panel .vital-k { color: #000; }
+.fx .vital-panel .ap-unit, .fx .vital-panel .vital-empty { color: var(--muted); }
+.fx .vital-panel .vital-plus { background: #fff; }
+.fx .vital-panel .spark polyline { stroke: #000 !important; }
 .fx .board-head, .fx .board-foot { border-color: var(--border) !important; background: transparent !important; }
 .fx .board-foot { color: var(--text) !important; font-weight: 600; }
 
@@ -2097,7 +2104,8 @@ html:has(.dk.ap.fx), body:has(.dk.ap.fx) { background: #F2F2F7; }
   background: #fff; color: #0A84FF !important; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); cursor: pointer; }
 .q-map .maplibregl-ctrl-attrib { font-size: 10px; }
 
-/* sheet */
+/* sheet: its layers stay inside My turn, below the tab bar */
+.q { isolation: isolate; }
 .q-sheet { position: relative; z-index: 10; margin-top: -28px; padding: 0 20px 24px; border-radius: 28px 28px 0 0; background: #fff; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08); }
 .q-grabber { width: 36px; height: 5px; margin: 8px auto 16px; border-radius: 999px; background: #D1D1D6; }
 .q-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -2253,6 +2261,8 @@ html:has(.q), body:has(.q) { background: #F2F2F7; }
 .q-map-sm { height: 200px; }
 .q-map-md { height: 330px; }
 .q-map-lg { height: 460px; }
+/* room for the whole location question, buttons included, above the sheet */
+.q-map:has(.q-locask) { min-height: calc(var(--sat) + 310px); }
 .q-floor { position: relative; height: 230px; overflow: hidden; background: #EEF0F3; }
 .q-floor svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .q-big-title { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
@@ -2313,15 +2323,16 @@ html:has(.q), body:has(.q) { background: #F2F2F7; }
 .dcl-dot.late { background: #FF9500; }
 .dcl-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .dcl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
-.dcl-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; overflow: hidden; white-space: nowrap; font-size: 15px; color: #6B6B6B; }
+.dcl-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-top: 2px; font-size: 15px; color: #6B6B6B; }
+.dcl-rate { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .dcl-sub b { color: #000; font-weight: 600; }
 .dcl-star { fill: #000; color: #000; flex: none; }
 .dcl-faint { color: #8E8E93; }
-.dcl-answer { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 0 20px; }
+.dcl-answer { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 4px; padding: 0 20px; }
 .dcl-cap { margin-top: 20px; padding: 0 20px; font-size: 13px; color: #8E8E93; }
 .dcl-big { margin-top: 4px; font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dcl-day { font-size: 17px; font-weight: 600; letter-spacing: 0; color: #6B6B6B; }
-.dcl-side { margin-bottom: 4px; flex: none; text-align: end; font-size: 13px; line-height: 1.4; color: #6B6B6B; }
+.dcl-side { margin-bottom: 4px; flex: 1 0 auto; text-align: end; font-size: 13px; line-height: 1.4; color: #6B6B6B; }
 .dcl-side b { color: #000; font-weight: 600; }
 .dcl-strip { position: relative; height: 92px; margin: 20px 20px 0; }
 .dcl-tick { position: absolute; top: 0; height: 100%; }
@@ -2494,6 +2505,7 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .md-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; }
 .md-day span { font-size: 11px; font-weight: 600; color: #8E8E93; }
 .md-day.today { background: #000; }
+@media (max-width: 359px) { .md-week { padding: 12px 6px; } .md-day { padding: 6px 3px; } }
 .md-day.today span { color: rgba(255, 255, 255, 0.7); }
 .md-count { margin: 8px 4px 0; font-size: 13px; color: #8E8E93; }
 .md-group { margin: 28px 4px 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
@@ -3000,6 +3012,7 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .doc-app .bk-now-dark { background: #000 !important; color: #fff; border: 0; box-shadow: none; --surface-2: #2C2C2E; --surface-3: #3A3A3C; --muted: #AEAEB2; --border: #2C2C2E; --mint: #fff; }
 .doc-app .bk-now-dark .board-head { color: #AEAEB2 !important; }
 .doc-app .bk-doc-token { font-weight: 700; color: #fff; text-shadow: none; animation: none; }
+@media (max-width: 360px) { .bk-doc-token { font-size: 56px !important; } } /* number and name both fit above the button */
 .doc-app .ecg path { stroke: #34C759; filter: none; }
 /* the tab bar takes its own space here (the Finish button sits right above it) */
 .doc-app.pt-app > .dk-tabbar { position: relative; flex: none; }

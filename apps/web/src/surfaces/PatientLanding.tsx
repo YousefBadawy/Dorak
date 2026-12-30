@@ -4,6 +4,7 @@ import { api, type Booking, type PublicClinic } from '../lib/api';
 import { errorText, type AssistantApi } from '../lib/hooks';
 import { useT, type I18n } from '../lib/i18n';
 import { Avatar, Icon, Logo, type IconName } from '../lib/ui';
+import { roomText, specText } from '../lib/labels';
 import { Assistant, AskCard } from '../ui/Assistant';
 import { DoctorCardLive } from '../ui/DoctorCardLive';
 import { Skyline, SpecialtyRow } from '../ui/DorakArt';
@@ -195,9 +196,9 @@ export const PatientLanding = ({ name, onPick, onSwitch, source = api, assistant
           {clinics && shown.length > 0 && (
             <div className="col" style={{ gap: 14 }}>
               {shown.map((c) => (
-                <DoctorCardLive key={c.id} initials={initialsOf(c.doctor.name)} photo={c.doctor.photo} name={c.doctor.name} specialty={c.doctor.specialty}
+                <DoctorCardLive key={c.id} initials={initialsOf(c.doctor.name)} photo={c.doctor.photo} name={c.doctor.name} specialty={specText(c.doctor.specialty, i)}
                   area={c.area} rating={c.doctor.rating} reviews={c.doctor.reviews} fee={c.doctor.fee} status={c.live?.doctorStatus ?? null}
-                  preview={c.preview ?? null} at={now} tz={c.timeZone}
+                  preview={c.preview ? { ...c.preview, room: roomText(c.preview.room, i) } : null} at={now} tz={c.timeZone}
                   dayText={c.preview && c.preview.day !== c.currentDay ? dayLabel(c.preview.day, c.currentDay, i) : null}
                   onOpen={() => onPick(c.id)} onBook={(rangeId) => onPick(c.id, 'book', rangeId ?? undefined, c.preview?.day)} />
               ))}
