@@ -23,6 +23,7 @@ const TEXT = {
     strong: 'Going well', weak: 'Do better', noWeak: 'No weak points in this period', more: 'Strong and weak points show after {e} evenings and {v} visits.',
     cases: 'Your cases', actual: 'Actual', over: 'Over plan', plan: 'Planned', visits: '{n} visits',
     reviews: 'Reviews', reviewsNone: 'Shows after 3 ratings', ratings: '{n} ratings',
+    google: 'Google review link', googleHow: 'Every patient gets it after the visit. Find it in your Google Business Profile, under “Ask for reviews”.', save: 'Save', saved: 'Saved', googleErr: 'Paste a link from Google, starting with https://',
     similar: 'Similar clinics', similarNone: 'Shows when 5 clinics like yours are busy on Dorak', you: 'You', others: 'Others',
     empty: 'Your numbers start with your first finished visit.', loadErr: 'Couldn’t load your numbers.', retry: 'Try again',
     start_good: 'You start on time', start_weak: 'You start {n} min late', start_do: 'Start on time, or open later',
@@ -41,6 +42,7 @@ const TEXT = {
     strong: 'ماشي كويس', weak: 'تعمل إيه أحسن', noWeak: 'مفيش نقط ضعف في الفترة دي', more: 'نقط القوة والضعف هتظهر بعد {e} أيام شغل و{v} كشوفات.',
     cases: 'حالاتك', actual: 'الفعلي', over: 'زيادة عن المتوقع', plan: 'المتوقع', visits: '{n} كشف',
     reviews: 'التقييمات', reviewsNone: 'هتظهر بعد 3 تقييمات', ratings: '{n} تقييم',
+    google: 'لينك تقييم جوجل', googleHow: 'بيوصل لكل مريض بعد الكشف. هتلاقيه في ملف نشاطك على جوجل، من «طلب مراجعات».', save: 'حفظ', saved: 'اتحفظ', googleErr: 'حط لينك من جوجل يبدأ بـ https://',
     similar: 'عيادات شبهك', similarNone: 'هتظهر لما 5 عيادات شبهك تشتغل على دورك', you: 'إنت', others: 'الباقي',
     empty: 'أرقامك هتبدأ مع أول كشف يخلص.', loadErr: 'مقدرناش نحمّل أرقامك.', retry: 'جرّب تاني',
     start_good: 'بتبدأ في ميعادك', start_weak: 'بتبدأ متأخر {n} دقيقة', start_do: 'ابدأ في ميعادك، أو افتح متأخر شوية',
@@ -96,6 +98,10 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
   // an extra, like the rehearsal: when it can't load, the numbers below still show
   useEffect(() => { if (!isLocalMode) api.report(s.clinic.id).then((r) => setReport(r.report), () => {}); }, [s.clinic.id]);
 
+  const [link, setLink] = useState(s.doctor.reviewUrl ?? '');
+  const [linkState, setLinkState] = useState<'idle' | 'saved' | 'error'>('idle');
+  const saveLink = () => api.reviewLink(s.clinic.id, link.trim()).then(() => setLinkState('saved'), () => setLinkState('error'));
+
   const egp = i.t('common.egp');
   const min = i.t('common.min');
   const page = (body: ReactNode) => (
@@ -121,6 +127,16 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
         </section>
       )}
       <Rehearsal s={s} />
+      {!isLocalMode && (
+        <form className="dcl dn-card" onSubmit={(ev) => { ev.preventDefault(); void saveLink(); }}>
+          <label className="dn-head" htmlFor="review-link"><h2>{tx('google')}</h2></label>
+          <div className="dn-link">
+            <input id="review-link" className="input" type="url" dir="ltr" placeholder="https://g.page/r/…" maxLength={300} value={link} aria-describedby="review-how" onChange={(ev) => { setLink(ev.target.value); setLinkState('idle'); }} />
+            <button className="dn-pill" type="submit">{tx(linkState === 'saved' ? 'saved' : 'save')}</button>
+          </div>
+          <p id="review-how" className="dn-cap" role={linkState === 'error' ? 'alert' : undefined}>{tx(linkState === 'error' ? 'googleErr' : 'googleHow')}</p>
+        </form>
+      )}
       <Pills white options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />
       {body}
     </div>

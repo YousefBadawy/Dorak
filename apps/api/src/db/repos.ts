@@ -360,11 +360,11 @@ type ClinicRow = {
   id: string; name: string; area: string; address: string; desk_phone: string; lat: number | null; lng: number | null; settings: ClinicConfig['settings']; sessions: Session[];
   range_minutes: number; wa_phone_number_id: string | null; active: boolean;
   d_id: string | null; d_name: string | null; specialty: string | null; fee: number | null; d_phone: string | null; rating: number | null;
-  reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null;
+  reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null; review_url: string | null;
 };
 const CLINIC_SELECT = `
   SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.lat, c.lng, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
-         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url
+         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url, d.review_url
   FROM clinics c LEFT JOIN doctors d ON d.clinic_id = c.id`;
 const toClinic = (r: ClinicRow): ClinicRecord => ({
   clinic: {
@@ -375,6 +375,7 @@ const toClinic = (r: ClinicRow): ClinicRecord => ({
     id: r.d_id ?? '', name: r.d_name ?? '', specialty: r.specialty ?? '', fee: r.fee ?? 0, phone: r.d_phone ?? '',
     rating: r.rating ?? 0, reviews: r.reviews ?? 0, years: r.years ?? 0, credentials: r.credentials ?? '',
     ...(r.photo_url ? { photo: r.photo_url } : {}),
+    reviewUrl: r.review_url ?? undefined, // always present, so a removed link also leaves evenings already saved
   },
   settings: r.settings,
   sessions: r.sessions,
@@ -442,6 +443,8 @@ const clinics = (db: Db) => ({
          user_id = COALESCE($10, user_id), photo_url = $11 WHERE clinic_id = $1`,
       [clinicId, d.name, d.specialty, d.fee, d.phone, d.rating, d.reviews, d.years, d.credentials, userId ?? null, d.photo || null],
     ),
+
+  setReviewUrl: (clinicId: string, url: string | null) => db.query('UPDATE doctors SET review_url = $2 WHERE clinic_id = $1', [clinicId, url]),
 
   addStaff: (clinicId: string, userId: string, role: StaffRole) =>
     db.query('INSERT INTO staff (clinic_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [clinicId, userId, role]),

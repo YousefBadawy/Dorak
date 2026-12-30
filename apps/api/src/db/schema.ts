@@ -392,4 +392,9 @@ CREATE TABLE followups (
 );
 `,
   },
+  {
+    id: 13,
+    name: 'google_review_link',
+    sql: `ALTER TABLE doctors ADD COLUMN review_url TEXT;`,
+  },
 ];

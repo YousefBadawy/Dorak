@@ -416,6 +416,7 @@ const AfterVisit = ({ s, entry, now, onBook, onHealth }: { s: ClinicState; entry
           <GroupedList>
             <GroupedRow icon={<Pill size={16} />} color="#000000" label={i.t('q.setReminders')} onClick={onHealth} />
             <GroupedRow icon={<CalendarPlus size={16} />} color="#0A84FF" label={i.t('q.followUp')} onClick={onBook} />
+            {s.doctor.reviewUrl && <GroupedRow icon={<Star size={16} />} color="#FF9500" label={i.t('q.google')} onClick={() => window.open(s.doctor.reviewUrl, '_blank', 'noopener')} />}
           </GroupedList>
         </motion.div>
 

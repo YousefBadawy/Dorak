@@ -564,7 +564,9 @@ const finishCurrent = (c: Ctx) => {
     });
   }
   const L = wording(c, e.phone);
-  tellEntry(c, e, L(`Visit complete. Feel better, ${e.name.split(' ')[0]}! How was your visit?`, `الزيارة خلصت. ألف سلامة يا ${e.name.split(' ')[0]}! إيه رأيكم في الزيارة؟`), [
+  // everyone gets the Google link, not only happy patients: Google forbids picking who to ask
+  const google = c.s.doctor.reviewUrl ? L(`\nYou can also review us on Google: ${c.s.doctor.reviewUrl}`, `\nوتقدروا كمان تقيّمونا على جوجل: ${c.s.doctor.reviewUrl}`) : '';
+  tellEntry(c, e, L(`Visit complete. Feel better, ${e.name.split(' ')[0]}! How was your visit?`, `الزيارة خلصت. ألف سلامة يا ${e.name.split(' ')[0]}! إيه رأيكم في الزيارة؟`) + google, [
     { id: 'rate:5', title: '★★★★★' },
     { id: 'rate:4', title: '★★★★' },
     { id: 'rate:3', title: L('★★★ or less', '★★★ أو أقل') },

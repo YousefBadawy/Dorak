@@ -57,6 +57,17 @@ describe('the nightly report', () => {
     expect((await report(doctor)).body.report).toEqual({ day: today, seen: 5, missed: 1, collected: 1050, missing: 2, tip: { id: 'start', value: 25 } });
   });
 
+  it('lets only the doctor set a Google link, and only a Google one', async () => {
+    const put = (token: string, url: string) => t.call('PUT', '/api/clinics/c-me/review-link', { url }, token);
+    expect((await put(desk, 'https://g.page/r/abc/review')).status).toBe(403);
+    for (const bad of ['https://evil.example/google.com/', 'https://google.com.evil.example/x', 'javascript:alert(1)', 'http://g.page/r/abc']) expect((await put(doctor, bad)).body.error).toBe('not_google_link');
+    const link = async () => (await t.call('GET', '/api/clinics/c-me/evenings/current', undefined, doctor)).body.state.doctor.reviewUrl;
+    await put(doctor, 'https://g.page/r/abc/review');
+    expect(await link()).toBe('https://g.page/r/abc/review');
+    await put(doctor, '');
+    expect(await link()).toBeUndefined();
+  });
+
   it('is only for the doctor', async () => {
     expect((await report(desk)).status).toBe(403);
     expect((await report((await t.login(ADMIN)).accessToken)).status).toBe(403);

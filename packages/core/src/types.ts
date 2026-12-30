@@ -172,6 +172,8 @@ export interface Doctor {
   credentials: string;
   /** Portrait: an https URL, or a file shipped with the app under /doctors/. */
   photo?: string;
+  /** The clinic's Google review link; every patient gets it after a visit, whatever stars they give. */
+  reviewUrl?: string;
 }
 
 export interface Clinic {

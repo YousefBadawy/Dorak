@@ -221,6 +221,7 @@ export const api = {
   registerPush: (token: string, platform: 'android' | 'ios' | 'web') => api.request('POST', '/api/me/push-tokens', { token, platform }),
   analytics: (clinicId: string, days: string) => api.request<ClinicAnalytics>('GET', `/api/clinics/${clinicId}/analytics?days=${days}`),
   report: (clinicId: string) => api.request<{ report: NightReport | null }>('GET', `/api/clinics/${clinicId}/report`),
+  reviewLink: (clinicId: string, url: string) => api.request<{ url: string }>('PUT', `/api/clinics/${clinicId}/review-link`, { url }),
   rehearsal: (clinicId: string) => api.request<{ rehearsal: Rehearsal | null }>('GET', `/api/clinics/${clinicId}/rehearsal`),
   /** A command on an evening that isn't the one on screen. */
   command: (clinicId: string, day: string, command: Command) =>

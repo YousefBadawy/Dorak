@@ -249,6 +249,17 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     return c;
   };
 
+  /** The doctor's own Google review link; an empty one takes it away. Only Google's hosts, since every patient is sent there. */
+  const GOOGLE = /^https:\/\/(g\.page|maps\.app\.goo\.gl|goo\.gl|share\.google|(www\.|search\.|maps\.)?google\.com(\.eg)?)\/\S+$/i;
+  app.put('/api/clinics/:id/review-link', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    await requireDoctor(req, id);
+    const { url } = parse(z.object({ url: z.string().trim().max(300) }).strict(), req.body);
+    if (url && !GOOGLE.test(url)) throw new HttpError('not_google_link', 400);
+    await repos.clinics.setReviewUrl(id, url || null);
+    return { ok: true, url };
+  });
+
   /** The last finished evening of the past week, for its doctor alone (it says the income). */
   app.get('/api/clinics/:id/report', async (req) => {
     const { id } = parse(clinicParams, req.params);

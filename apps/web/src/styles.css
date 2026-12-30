@@ -2888,6 +2888,9 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .dn-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dn-head h2, .dn-do h2 { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
 .dn-side, .dn-cap { font-size: 13px; color: #6B6B6B; }
+.dn-link { display: flex; gap: 8px; }
+.dn-link .input { flex: 1; min-width: 0; }
+.dn-link .dn-pill { background: #000; color: #fff; }
 .dn-quiet { font-size: 15px; color: #6B6B6B; }
 .dn-note { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
 .dn-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: #34C759; }
