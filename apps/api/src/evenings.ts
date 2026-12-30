@@ -112,11 +112,12 @@ export const eveningService = (deps: {
   };
 
   /** Put the database profiles of the patients a command mentions into the state. */
-  const preloadPatients = async (r: Repos, state: ClinicState, cmd: Command) => {
+  const preloadPatients = async (r: Repos, state: ClinicState, cmd: Command, day: string) => {
     const put = async (userId: string) => {
       const loaded = await r.profiles.load(userId, 20);
       if (!loaded) return;
       const p = forClinic(loaded);
+      if (state.doctor.deposit) p.misses = await r.bookings.misses(userId, state.clinic.id, day);
       // Drop stale copies of the same phone (e.g. an engine-made id from before they signed up).
       for (const [id, other] of Object.entries(state.patients)) if (id !== p.id && p.phone && other.phone === p.phone) delete state.patients[id];
       state.patients[p.id] = p;
@@ -178,7 +179,7 @@ export const eveningService = (deps: {
       if (!row) throw new EveningError('evening_not_found', 404);
       const before = row.state;
       const working: ClinicState = { ...before, patients: { ...before.patients } };
-      await preloadPatients(r, working, cmd);
+      await preloadPatients(r, working, cmd, day);
       const result = apply(working, cmd, now());
       const lapsed = Object.values(before.entries).some((e) => e.offer && !result.state.entries[e.id]?.offer);
       const quietTick = cmd.type === 'tick' && result.notices.length === 0 && !lapsed;

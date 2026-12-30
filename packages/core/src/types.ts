@@ -67,6 +67,8 @@ export interface Profile {
   family: FamilyMember[];
   papers: Paper[];
   visits: VisitRecord[];
+  /** Server only: visits missed at this clinic in the past year. */
+  misses?: number;
   /** Home readings the patient logs (blood pressure, sugar, ...), newest last. */
   vitals?: VitalReading[];
   /** Daily medicine reminders. */
@@ -130,6 +132,8 @@ export interface Entry {
   asked: { check?: boolean; next?: boolean; /** was offered another time once */ offer?: boolean };
   /** Another time held for this patient until they answer or `until` passes; nobody else can take it meanwhile. */
   offer?: { rangeId: string; until: number };
+  /** Asked for because of missed visits. `until`: the time is released then, unless they say it was sent. `paid`: the desk confirmed it. */
+  deposit?: { amount: number; payTo: string; until?: number; paid?: boolean };
   /** Asked to hear when an earlier time the same day opens up. */
   wantsEarlier?: boolean;
   liveCode: string;
@@ -174,6 +178,8 @@ export interface Doctor {
   photo?: string;
   /** The clinic's Google review link; every patient gets it after a visit, whatever stars they give. */
   reviewUrl?: string;
+  /** On when set: patients who keep missing visits here send this first. Goes to staff only; a patient sees it on their own visit. */
+  deposit?: { amount: number; payTo: string };
 }
 
 export interface Clinic {
@@ -206,7 +212,7 @@ export interface Message {
   read?: boolean;
 }
 
-export type AlertKind = 'doctor_call' | 'arrival' | 'late' | 'next_absent' | 'urgent' | 'info' | 'human';
+export type AlertKind = 'deposit' | 'doctor_call' | 'arrival' | 'late' | 'next_absent' | 'urgent' | 'info' | 'human';
 
 export interface DeskAlert {
   id: string;
@@ -288,6 +294,9 @@ export type Command =
   | { type: 'offerRange'; entryId: string; rangeId: string }
   | { type: 'answerOffer'; entryId: string; take: boolean }
   | { type: 'wantEarlier'; entryId: string; on: boolean }
+  /** The patient says they sent the deposit; only the desk confirms it arrived. */
+  | { type: 'depositSent'; entryId: string }
+  | { type: 'depositReceived'; entryId: string }
   | { type: 'doctorArrived' }
   | { type: 'doctorLate'; minutes: number }
   | { type: 'callNext'; by: 'desk' | 'doctor' }

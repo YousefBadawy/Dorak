@@ -13,7 +13,7 @@ const eveningParams = z.object({ id: z.string().min(1).max(64), day: z.union([z.
 
 /** What anyone may see about a clinic (no staff phone numbers). */
 export const publicClinic = (c: ClinicRecord, currentDay: string, daysAhead: number) => {
-  const { phone: _phone, ...doctor } = c.doctor;
+  const { phone: _phone, deposit: _deposit, ...doctor } = c.doctor;
   const days: string[] = [];
   for (let i = 0; i <= daysAhead; i++) {
     const d = addDays(currentDay, i);
@@ -258,6 +258,19 @@ export const clinicRoutes = async (app: FastifyInstance, ctx: AppCtx) => {
     if (url && !GOOGLE.test(url)) throw new HttpError('not_google_link', 400);
     await repos.clinics.setReviewUrl(id, url || null);
     return { ok: true, url };
+  });
+
+  /** Deposits for patients who keep missing visits: the doctor's choice, off until they turn it on. */
+  app.put('/api/clinics/:id/deposit', async (req) => {
+    const { id } = parse(clinicParams, req.params);
+    await requireDoctor(req, id);
+    const { deposit } = parse(z.object({
+      deposit: z.object({ amount: z.number().int().min(1).max(100_000), payTo: z.string().trim().min(3).max(80).regex(/^[^\r\n]+$/) }).strict().nullable(),
+    }).strict(), req.body);
+    const fee = (await repos.clinics.byId(id))?.doctor.fee ?? 0;
+    if (deposit && deposit.amount > fee) throw new HttpError('deposit_over_fee', 400); // it comes off the fee
+    await repos.clinics.setDeposit(id, deposit);
+    return { ok: true, deposit };
   });
 
   /** The last finished evening of the past week, for its doctor alone (it says the income). */

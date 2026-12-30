@@ -47,6 +47,9 @@ export const yesNo = (raw: string): boolean | null => {
   return null;
 };
 
+/** "I sent it", typed instead of tapped. */
+export const saysPaid = (raw: string) => /^(i('ve| have)? )?(paid|sent|transferred)(?![a-z])|^(دفعت|حولت|حوّلت|بعت)(ها|ه|هم)?(?![\u0600-\u06ff])/.test(raw.trim().toLowerCase());
+
 export const REASON_ORDER: Reason[] = ['new', 'followup', 'results', 'procedure'];
 
 export const reasonFromText = (raw: string): Reason | null => {

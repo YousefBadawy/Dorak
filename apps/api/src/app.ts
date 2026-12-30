@@ -215,7 +215,7 @@ export const buildApp = async (deps: AppDeps) => {
       for (const past of await ctx.repos.bookings.openBefore(c.clinic.id, day)) {
         await evenings.dispatch(c.clinic.id, past, { type: 'closeDay' }, { kind: 'system' }).catch((err: Error) => log(`[close] ${c.clinic.id} ${past}: ${err.message}`));
       }
-      const days = await ctx.repos.evenings.daysWithOffers(c.clinic.id, day);
+      const days = await ctx.repos.evenings.daysWaiting(c.clinic.id, day);
       if (await ctx.repos.evenings.get(c.clinic.id, day)) days.push(day);
       for (const d of days) await evenings.dispatch(c.clinic.id, d, { type: 'tick' }, { kind: 'system' }).catch((err: Error) => log(`[tick] ${c.clinic.id}: ${err.message}`));
       await reminders(c).catch((err: Error) => log(`[follow-up] ${c.clinic.id}: ${err.message}`));

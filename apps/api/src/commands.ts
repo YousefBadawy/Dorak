@@ -51,6 +51,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('offerRange'), entryId: id, rangeId: id }),
   z.object({ type: z.literal('answerOffer'), entryId: id, take: z.boolean() }),
   z.object({ type: z.literal('wantEarlier'), entryId: id, on: z.boolean() }),
+  z.object({ type: z.literal('depositSent'), entryId: id }),
+  z.object({ type: z.literal('depositReceived'), entryId: id }),
   z.object({ type: z.literal('doctorArrived') }),
   z.object({ type: z.literal('doctorLate'), minutes: z.number().int().min(1).max(240) }),
   z.object({ type: z.literal('callNext'), by: z.enum(['desk', 'doctor']) }),
@@ -79,7 +81,7 @@ const _sameTypes: Record<Command['type'], true> = {} as Record<Parsed, true>;
 void _sameTypes;
 
 const DOCTOR_CMDS: Command['type'][] = ['doctorArrived', 'doctorLate', 'callNext', 'finishVisit', 'callDesk', 'offerRange', 'tick'];
-const PATIENT_CMDS: Command['type'][] = ['book', 'cancel', 'claimHere', 'coming', 'pushBack', 'answerOffer', 'wantEarlier', 'tick'];
+const PATIENT_CMDS: Command['type'][] = ['book', 'cancel', 'claimHere', 'coming', 'pushBack', 'answerOffer', 'wantEarlier', 'depositSent', 'tick'];
 
 /**
  * Check a command against the caller's role and rewrite what a patient may not choose

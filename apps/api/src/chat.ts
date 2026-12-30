@@ -1,4 +1,4 @@
-import { addDays, isActive, rangesFor, yesNo, type Command } from '@dorak/core';
+import { addDays, isActive, rangesFor, saysPaid, yesNo, type Entry, type Command } from '@dorak/core';
 import { understand } from './ai';
 import type { ClinicRecord } from './db/repos';
 import type { AppCtx } from './http';
@@ -44,11 +44,13 @@ export const chatInbound = async (
     if (next && open.includes(next.day) && (aboutVisit || (await evenings.get(id, next.day)).convos[m.phone]?.pending !== undefined)) day = next.day;
   }
 
-  // an answer to "move the visit?" goes to the evening that asked
+  // an answer to "move the visit?", or "I sent the deposit", goes to the evening that asked
+  const paid = m.buttonId ? m.buttonId === 'sent' : saysPaid(m.text);
   const answers = m.buttonId ? m.buttonId === 'take' || m.buttonId === 'keep' : yesNo(m.text) !== null;
-  if (answers && !Object.values(tonight.entries).some((e) => e.phone === m.phone && e.offer)) {
-    for (const d of await repos.evenings.daysWithOffers(id, today)) {
-      if (Object.values((await evenings.get(id, d)).entries).some((e) => e.phone === m.phone && e.offer)) day = d;
+  const asked = (e: Entry) => e.phone === m.phone && isActive(e) && !!((answers && e.offer) || (paid && e.deposit?.until));
+  if ((answers || paid) && !Object.values(tonight.entries).some(asked)) {
+    for (const d of await repos.evenings.daysWaiting(id, today)) {
+      if (Object.values((await evenings.get(id, d)).entries).some(asked)) day = d;
     }
   }
 

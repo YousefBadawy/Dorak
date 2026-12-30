@@ -26,6 +26,7 @@ import { Num } from '../ui/Num';
 import { SlideToArrive } from '../ui/SlideToArrive';
 import { TurnArt, type TurnStage } from '../ui/TurnArt';
 import { Toggle } from '../ui/Toggle';
+import { DepositCard } from '../ui/DepositCard';
 import { TimeOffer } from '../ui/TimeOffer';
 import { TripProgress } from '../ui/TripProgress';
 import { WalletPass } from '../ui/WalletPass';

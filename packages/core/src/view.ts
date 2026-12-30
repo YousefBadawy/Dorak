@@ -14,13 +14,14 @@ export const viewFor = (state: ClinicState, role: Role, patientId?: string): Cli
   const entries = Object.fromEntries(
     Object.entries(state.entries).map(([id, e]) => [
       id,
-      own(e) ? e : { ...e, name: `Patient #${e.token}`, phone: '', note: '', patientId: '', liveCode: '', paid: undefined },
+      own(e) ? e : { ...e, name: `Patient #${e.token}`, phone: '', note: '', patientId: '', liveCode: '', paid: undefined, deposit: undefined },
     ]),
   );
   const me = patientId ? state.patients[patientId] : undefined;
   return {
     ...state,
     salt: undefined,
+    doctor: { ...state.doctor, deposit: undefined },
     entries,
     patients: me ? { [me.id]: me } : {},
     messages: me ? state.messages.filter((m) => m.phone === me.phone) : [],

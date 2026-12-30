@@ -360,11 +360,11 @@ type ClinicRow = {
   id: string; name: string; area: string; address: string; desk_phone: string; lat: number | null; lng: number | null; settings: ClinicConfig['settings']; sessions: Session[];
   range_minutes: number; wa_phone_number_id: string | null; active: boolean;
   d_id: string | null; d_name: string | null; specialty: string | null; fee: number | null; d_phone: string | null; rating: number | null;
-  reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null; review_url: string | null;
+  reviews: number | null; years: number | null; credentials: string | null; photo_url: string | null; review_url: string | null; deposit: ClinicConfig['doctor']['deposit'] | null;
 };
 const CLINIC_SELECT = `
   SELECT c.id, c.name, c.area, c.address, c.desk_phone, c.lat, c.lng, c.settings, c.sessions, c.range_minutes, c.wa_phone_number_id, c.active,
-         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url, d.review_url
+         d.id AS d_id, d.name AS d_name, d.specialty, d.fee, d.phone AS d_phone, d.rating, d.reviews, d.years, d.credentials, d.photo_url, d.review_url, d.deposit
   FROM clinics c LEFT JOIN doctors d ON d.clinic_id = c.id`;
 const toClinic = (r: ClinicRow): ClinicRecord => ({
   clinic: {
@@ -375,7 +375,9 @@ const toClinic = (r: ClinicRow): ClinicRecord => ({
     id: r.d_id ?? '', name: r.d_name ?? '', specialty: r.specialty ?? '', fee: r.fee ?? 0, phone: r.d_phone ?? '',
     rating: r.rating ?? 0, reviews: r.reviews ?? 0, years: r.years ?? 0, credentials: r.credentials ?? '',
     ...(r.photo_url ? { photo: r.photo_url } : {}),
-    reviewUrl: r.review_url ?? undefined, // always present, so a removed link also leaves evenings already saved
+    // always present, so one that was removed also leaves evenings already saved
+    reviewUrl: r.review_url ?? undefined,
+    deposit: r.deposit ?? undefined,
   },
   settings: r.settings,
   sessions: r.sessions,
@@ -445,6 +447,8 @@ const clinics = (db: Db) => ({
     ),
 
   setReviewUrl: (clinicId: string, url: string | null) => db.query('UPDATE doctors SET review_url = $2 WHERE clinic_id = $1', [clinicId, url]),
+
+  setDeposit: (clinicId: string, d: ClinicConfig['doctor']['deposit'] | null) => db.query('UPDATE doctors SET deposit = $2 WHERE clinic_id = $1', [clinicId, d ? json(d) : null]),
 
   addStaff: (clinicId: string, userId: string, role: StaffRole) =>
     db.query('INSERT INTO staff (clinic_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [clinicId, userId, role]),
@@ -518,10 +522,10 @@ const evenings = (db: Db) => ({
        WHERE b.clinic_id = ANY($1) AND b.day BETWEEN $2 AND $3 GROUP BY b.clinic_id`,
       [clinicIds, from, to],
     ),
-  /** Later days with an offer of another time still open: their evenings tick too, so it lapses. */
-  daysWithOffers: async (clinicId: string, after: string) =>
+  /** Later days with an offer or a deposit still waiting for an answer: their evenings tick too, so it lapses. */
+  daysWaiting: async (clinicId: string, after: string) =>
     (await db.query<{ day: string }>(
-      `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM evenings WHERE clinic_id = $1 AND day > $2 AND jsonb_path_exists(state, '$.entries.*.offer') ORDER BY day DESC`,
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM evenings WHERE clinic_id = $1 AND day > $2 AND (jsonb_path_exists(state, '$.entries.*.offer') OR jsonb_path_exists(state, '$.entries.*.deposit.until')) ORDER BY day DESC`,
       [clinicId, after],
     )).map((r) => r.day),
   daysWithEvenings: (day: string) =>
@@ -577,6 +581,13 @@ const bookings = (db: Db) => ({
   },
   forUser: async (userId: string, fromDay: string) =>
     (await db.query<BookingDbRow>('SELECT * FROM bookings WHERE user_id = $1 AND day >= $2 ORDER BY day, range_start', [userId, fromDay])).map(toBooking),
+  /** Visits this account missed at the clinic in the past year. An evening where nobody was seen says nothing about the patient. */
+  misses: async (userId: string, clinicId: string, day: string) =>
+    (await db.one<{ n: number }>(
+      `SELECT count(*)::int AS n FROM bookings b WHERE user_id = $1 AND clinic_id = $2 AND status = 'no_show' AND day BETWEEN $3::date - 365 AND $3::date
+         AND EXISTS (SELECT 1 FROM bookings d WHERE d.clinic_id = b.clinic_id AND d.day = b.day AND d.status = 'done')`,
+      [userId, clinicId, day],
+    ))?.n ?? 0,
   /** Open visits at this clinic on `day` or later. */
   upcomingAt: async (clinicId: string, day: string) =>
     Number((await db.one<{ n: string | number }>(

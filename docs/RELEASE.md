@@ -179,6 +179,9 @@ number: anyone who reads the review notes can sign in as it.
 
 ## Known gaps (next work)
 
+- **Deposits are confirmed by hand**: the patient pays the clinic directly (InstaPay or wallet) and the desk taps
+  "Deposit received". Automatic payment needs a payment provider account, its fees and a refund rule. Deposits kept
+  after a no-show are not in the doctor's income numbers, and a payment photo sent on WhatsApp is not read.
 - **Papers' files**: photos and PDFs (8 MB each, 200 MB per patient) are stored in PostgreSQL, so they are in the
   nightly backup. Move them to object storage once they reach a few GB.
 - **Arabic interface (RTL)**: messages already understand Egyptian Arabic; the screens are English.

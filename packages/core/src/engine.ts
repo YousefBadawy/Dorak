@@ -4,7 +4,7 @@ import type {
 } from './types';
 import { REASONS } from './types';
 import { availability, capacityMin, expectedFor, fmtClock, fmtRange, isActive, sizeByRules, sizedMin, usedMin, waitFor, type Wait } from './estimate';
-import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER, yesNo } from './assistant';
+import { classify, firstNumber, langFromText, reasonFromText, REASON_ORDER, saysPaid, yesNo } from './assistant';
 import { addDays, dayKey } from './evening';
 import { isPayable } from './analytics';
 
@@ -211,6 +211,7 @@ const BTN = {
   here: ["I'm at the clinic", 'أنا في العيادة'],
   status: ['My place in line', 'دوري فين؟'],
   book: ['Book a visit', 'احجز زيارة'],
+  sent: ["I've sent it", 'حوّلت المبلغ'],
   take: ['Yes, move me', 'أيوه، انقلوني'],
   keep: ['Keep my time', 'خلّوا ميعادي'],
   earlier: ['Tell me if earlier', 'بلّغوني لو بدري'],
@@ -298,11 +299,61 @@ const runOffers = (c: Ctx) => {
   }
 };
 
+// ---------------------------------------------------------------- deposits, for patients who keep missing visits
+
+/** Missed visits at a clinic before it asks for a deposit (when its doctor turned deposits on). */
+export const DEPOSIT_AFTER = 2;
+
+const askDeposit = (c: Ctx, e: Entry, p: Profile, start: number) => {
+  const d = c.s.doctor.deposit;
+  if (!d || (p.misses ?? 0) < DEPOSIT_AFTER) return;
+  e.deposit = { ...d, until: c.now + Math.min(12 * 60 * MIN, Math.max(15 * MIN, (start - c.now) / 2)) };
+};
+
+const depositText = (c: Ctx, L: Wording, d: NonNullable<Entry['deposit']>) => {
+  const until = d.until ?? c.now;
+  const [day, today] = [dayKey(until, tz(c)), dayKey(c.now, tz(c))];
+  const by = `${day === today ? '' : `${dayLabel(L, day, today)} `}${hours(L, fmtClock(until, tz(c)))}`;
+  return L(
+    ` To keep this time, please send a deposit of ${d.amount} EGP to ${d.payTo} by ${by}, then tap "I've sent it". It comes off the visit fee. Without it the time is released.`,
+    ` عشان الميعاد يفضل محجوز، ابعتوا مقدم ${d.amount} جنيه على ${d.payTo} قبل ${by}، وبعدها اضغطوا "حوّلت المبلغ". المبلغ بيتخصم من الكشف. من غيره الميعاد بيتلغي.`,
+  );
+};
+
+const depositSent = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (!e.deposit?.until || !isActive(e)) return fail(c, 'no_deposit');
+  delete e.deposit.until;
+  alertDesk(c, 'deposit', `#${e.token} ${e.name} says the ${e.deposit.amount} EGP deposit was sent. Check it arrived.`, e.id);
+  tellEntry(c, e, wording(c, e.phone)(`Thank you. We're keeping ${e.name}'s time while the clinic checks the deposit.`, `شكرًا. ميعاد ${e.name} محجوز لحد ما العيادة تتأكد من المقدم.`), undefined, 'assistant');
+};
+
+const depositReceived = (c: Ctx, id: string) => {
+  const e = entry(c, id);
+  if (!e) return;
+  if (!e.deposit || e.deposit.paid || !isActive(e)) return fail(c, 'no_deposit');
+  delete e.deposit.until;
+  e.deposit.paid = true;
+  closeAlerts(c, id, ['deposit']);
+  tellEntry(c, e, wording(c, e.phone)(`Deposit received. ${e.name}'s time is confirmed. ${waitLine(c, e)}`, `المقدم وصل، وميعاد ${e.name} اتأكد. ${waitLine(c, e)}`), undefined, 'desk');
+  log(c, `#${e.token} ${e.name} deposit received`);
+};
+
+/** A deposit nobody says they sent releases the time. Someone already on their way in is left to the desk. */
+const lapseDeposits = (c: Ctx) => {
+  for (const e of Object.values(c.s.entries)) {
+    if (!e.deposit?.until || e.deposit.until > c.now || !movable(e)) continue;
+    cancel(c, e.id, wording(c, e.phone)(`The deposit didn't reach us in time, so ${e.name}'s time was released. You can book again any time.`, `المقدم ماوصلش في الميعاد، فميعاد ${e.name} اتلغى. الحجز متاح تاني في أي وقت.`));
+  }
+};
+
 // ---------------------------------------------------------------- after every change
 
 /** Timed rules: offers of another time, the 30-minute check and the "you're next" heads-up. */
 const runChecks = (c: Ctx) => {
   const { settings, doctorStatus } = c.s;
+  lapseDeposits(c);
   runOffers(c);
   for (const id of c.s.order) {
     const e = c.s.entries[id];
@@ -360,6 +411,7 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
     ...(cmd.expectedMin ? { expectedMin: cmd.expectedMin } : {}),
   });
   if (cmd.mode === 'video') e.mode = 'video';
+  if (cmd.source === 'app' || cmd.source === 'whatsapp') askDeposit(c, e, p, avail.range.start);
   insertByRange(c, e);
   c.entryId = e.id;
   const r = avail.range;
@@ -370,16 +422,16 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
     c,
     e,
     L(
-      `Booked: ${e.name} with ${c.s.doctor.name}, ${turn.date}${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label}${e.mode === 'video' ? ', by video call' : ''}. Your turn is expected around ${turn.clock}. ` +
+      `${e.deposit ? 'Held' : 'Booked'}: ${e.name} with ${c.s.doctor.name}, ${turn.date}${fmtRange(r, tz(c))}. Token #${e.token}. Visit: ${REASONS[e.reason].label}${e.mode === 'video' ? ', by video call' : ''}. Your turn is expected around ${turn.clock}. ` +
         (e.mode === 'video'
           ? `We'll message you before your turn; join the call from the app when it's your turn. Live place in line: ${liveLink(e)}`
           : `We'll message you before your turn, so there's no need to wait at the clinic. Live place in line: ${liveLink(e)}`),
-      `تم الحجز: ${e.name} مع ${c.s.doctor.name}، ${turn.date}${hours(L, fmtRange(r, tz(c)))}. رقم #${e.token}. نوع الزيارة: ${REASONS[e.reason].labelAr}${e.mode === 'video' ? '، مكالمة فيديو' : ''}. الدور المتوقع حوالي ${turn.clock}. ` +
+      `${e.deposit ? 'حجز مؤقت' : 'تم الحجز'}: ${e.name} مع ${c.s.doctor.name}، ${turn.date}${hours(L, fmtRange(r, tz(c)))}. رقم #${e.token}. نوع الزيارة: ${REASONS[e.reason].labelAr}${e.mode === 'video' ? '، مكالمة فيديو' : ''}. الدور المتوقع حوالي ${turn.clock}. ` +
         (e.mode === 'video'
           ? `هنبعت لكم رسالة قبل الدور، والدخول للمكالمة من التطبيق لما ييجي دوركم. متابعة الدور لحظة بلحظة: ${liveLink(e)}`
           : `هنبعت لكم رسالة قبل الدور، فمفيش داعي للانتظار في العيادة. متابعة الدور لحظة بلحظة: ${liveLink(e)}`),
-    ),
-    cmd.source === 'whatsapp' && c.s.ranges.some((x) => x.start < r.start && x.start >= c.now + NOTICE_MIN * MIN) ? buttons(L, 'earlier') : undefined,
+    ) + (e.deposit ? depositText(c, L, e.deposit) : ''),
+    e.deposit ? buttons(L, 'sent', 'cancel') : cmd.source === 'whatsapp' && c.s.ranges.some((x) => x.start < r.start && x.start >= c.now + NOTICE_MIN * MIN) ? buttons(L, 'earlier') : undefined,
     cmd.source === 'whatsapp' ? 'assistant' : 'system',
   );
   if (cmd.source === 'app') {
@@ -391,14 +443,16 @@ const book = (c: Ctx, cmd: Extract<Command, { type: 'book' }>) => {
   log(c, `#${e.token} ${e.name} booked (${cmd.source}) ${fmtRange(r, tz(c))}`);
 };
 
-const cancel = (c: Ctx, id: string) => {
+const cancel = (c: Ctx, id: string, text?: string) => {
   const e = entry(c, id);
   if (!e) return;
   if (!isActive(e) || e.status === 'with_doctor') return fail(c, 'cannot_cancel');
   e.status = 'cancelled';
   removeFromLine(c, id);
   closeAlerts(c, id, ['arrival', 'late', 'next_absent']);
-  tellEntry(c, e, wording(c, e.phone)(`Cancelled ${e.name}'s visit. You can book again any time.`, `تم إلغاء زيارة ${e.name}. الحجز متاح تاني في أي وقت.`));
+  if (e.deposit?.until) delete e.deposit;
+  else if (e.deposit) alertDesk(c, 'deposit', `#${e.token} ${e.name} cancelled after ${e.deposit.paid ? 'paying' : 'saying they sent'} a ${e.deposit.amount} EGP deposit. Settle it with them.`, id);
+  tellEntry(c, e, text ?? wording(c, e.phone)(`Cancelled ${e.name}'s visit. You can book again any time.`, `تم إلغاء زيارة ${e.name}. الحجز متاح تاني في أي وقت.`));
   log(c, `#${e.token} ${e.name} cancelled`);
 };
 
@@ -699,6 +753,10 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
     return answerOffer(c, offered.id, answer);
   }
 
+  // ---- "I've sent it", about the visit that is waiting for a deposit
+  const owes = Object.values(c.s.entries).find((x) => x.phone === phone && x.deposit?.until && isActive(x));
+  if (owes && (b === 'sent' || (!b && saysPaid(text)))) return depositSent(c, owes.id);
+
   // The first thing a number writes is answered with the language question; every later message keeps the answer.
   const asked = convo.pending !== undefined;
   const lang = cmd.resume ? null : b.startsWith('lang:') ? (b === 'lang:ar' ? 'ar' : 'en') : b ? null : langFromText(text, asked);
@@ -765,6 +823,9 @@ const inbound = (c: Ctx, cmd: Extract<Command, { type: 'inbound' }>) => {
     return reply(L(`Okay. If an earlier time opens up, we'll ask you here first.`, 'تمام. لو ميعاد بدري فضي، هنسألكم هنا الأول.'));
   }
   if (b === 'status' && e) return reply(`#${e.token} ${e.name}: ${waitLine(c, e)}`);
+  if (b === 'sent') return reply(e?.deposit
+    ? L('Thank you, we have that noted.', 'شكرًا، وصلنا كلامكم.')
+    : L('That time was already released. If you sent the deposit, the clinic will settle it with you. Reply "book" for another time.', 'الميعاد ده اتلغى خلاص. لو بعتوا المقدم، العيادة هتتصرف معاكم. ابعتوا "حجز" لميعاد تاني.'));
   if (b.startsWith('rate:')) return reply(L('Thank you! Your rating helps other families choose.', 'شكرًا! تقييمكم بيساعد أسر تانية تختار.'));
   if (b.startsWith('full:')) return reply(L('That range is full. Please pick another one.', 'الميعاد ده اتملى. من فضلكم اختاروا ميعاد تاني.'), convo.reason ? rangeButtons(c, convo.reason, L) : undefined);
 
@@ -893,6 +954,8 @@ const run = (c: Ctx, cmd: Command) => {
     case 'offerRange': return offerRange(c, cmd.entryId, cmd.rangeId);
     case 'answerOffer': return answerOffer(c, cmd.entryId, cmd.take);
     case 'wantEarlier': return wantEarlier(c, cmd.entryId, cmd.on);
+    case 'depositSent': return depositSent(c, cmd.entryId);
+    case 'depositReceived': return depositReceived(c, cmd.entryId);
     case 'doctorArrived': return doctorArrived(c);
     case 'doctorLate': return doctorLate(c, cmd.minutes);
     case 'callNext': return callNext(c, cmd.by);

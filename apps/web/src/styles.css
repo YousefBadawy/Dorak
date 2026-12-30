@@ -2891,6 +2891,8 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .dn-link { display: flex; gap: 8px; }
 .dn-link .input { flex: 1; min-width: 0; }
 .dn-link .dn-pill { background: #000; color: #fff; }
+.dn-field { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.dn-field.sm { flex: 0 0 96px; }
 .dn-quiet { font-size: 15px; color: #6B6B6B; }
 .dn-note { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
 .dn-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: #34C759; }
@@ -2946,6 +2948,7 @@ html:has(.wl-onb), body:has(.wl-onb) { background: #F2F2F7; }
 .offer-times { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
 .offer-times s { font-size: 15px; color: #6B6B6B; }
 .offer-times strong { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.offer-to { font-size: 17px; font-weight: 600; user-select: all; overflow-wrap: anywhere; }
 .offer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
 .offer small { font-size: 13px; color: #6B6B6B; }
 

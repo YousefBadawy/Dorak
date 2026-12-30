@@ -397,4 +397,10 @@ CREATE TABLE followups (
     name: 'google_review_link',
     sql: `ALTER TABLE doctors ADD COLUMN review_url TEXT;`,
   },
+  {
+    id: 14,
+    name: 'deposits',
+    // {amount, payTo}; null is off, which is how every clinic starts
+    sql: `ALTER TABLE doctors ADD COLUMN deposit JSONB;`,
+  },
 ];

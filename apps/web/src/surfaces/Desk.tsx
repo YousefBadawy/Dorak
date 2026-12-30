@@ -33,6 +33,7 @@ const TEXT = {
     nudgeWa: 'Nudge on WhatsApp', pushOne: 'Push back one place', visitType: 'Visit type', noShow: 'Mark no-show', cancelBooking: 'Cancel booking',
     confirmNoShow: 'Mark {name} as no-show?', confirmCancel: 'Cancel {name}’s booking?', yes: 'Yes', no: 'No',
     seen: 'Seen', waiting: 'Waiting', avgWait: 'Avg wait', ranges: 'Today’s ranges', bufferNote: '{n} min/hour kept free for late & urgent',
+    depDue: 'Deposit {n} due by {t}', depSent: 'Says deposit {n} sent', depPaid: 'Deposit {n} paid', depGot: 'Deposit received', depOk: 'Deposit confirmed',
     payments: 'Payments', paid: 'Paid', paidFor: 'EGP paid by {name}', paidSaved: 'Payment saved', payNone: 'Patients show here once they check in.',
     lengths: 'Visit lengths (learned)', activity: 'Activity', today: 'Today', line: 'Line',
     urgentTitle: 'Urgent case', walkInTitle: 'Walk-in patient', urgentHint: 'Goes to the front of the line. Everyone after gets an updated estimate.',
@@ -63,6 +64,7 @@ const TEXT = {
     nudgeWa: 'تذكير على واتساب', pushOne: 'أجّليه دور واحد', visitType: 'نوع الكشف', noShow: 'مجاش', cancelBooking: 'إلغاء الحجز',
     confirmNoShow: 'تسجّلي {name} إنه مجاش؟', confirmCancel: 'تلغي حجز {name}؟', yes: 'أيوه', no: 'لأ',
     seen: 'اتكشف', waiting: 'مستني', avgWait: 'متوسط الانتظار', ranges: 'فترات النهارده', bufferNote: '{n} د/ساعة فاضية للمتأخرين والطوارئ',
+    depDue: 'مقدم {n} قبل {t}', depSent: 'بيقول حوّل مقدم {n}', depPaid: 'مقدم {n} وصل', depGot: 'المقدم وصل', depOk: 'المقدم اتأكد',
     payments: 'المدفوعات', paid: 'دفع', paidFor: 'المبلغ اللي دفعه {name}', paidSaved: 'الدفع اتسجّل', payNone: 'المرضى هيظهروا هنا أول ما يتسجّل حضورهم.',
     lengths: 'مدة الكشف (متعلّمة)', activity: 'النشاط', today: 'النهارده', line: 'الدور',
     urgentTitle: 'حالة طارئة', walkInTitle: 'مريض بدون حجز', urgentHint: 'بيدخل أول الدور، والباقيين بيوصلهم ميعاد جديد.',
@@ -339,6 +341,7 @@ const ALERT_STYLE: Record<DeskAlert['kind'], [string, IconName]> = {
   arrival: ['var(--mint)', 'door'],
   late: ['var(--amber)', 'clock'],
   next_absent: ['var(--amber)', 'alert'],
+  deposit: ['var(--amber)', 'coins'],
   urgent: ['var(--coral)', 'zap'],
   info: ['var(--blue-text)', 'chat'],
   human: ['var(--coral)', 'chat'],
@@ -461,6 +464,7 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
                   {e.mode === 'video' && <span className="pill pill-blue row" style={{ gap: 4 }}><Icon name="video" size={13} weight="fill" />{i.lang === 'ar' ? 'فيديو' : 'Video'}</span>}
                   <ReasonChip reason={e.reason} min={e.expectedMin} />
                   <StatusChip e={e} tx={tx} />
+                  {e.deposit && <span className={`pill num ${e.deposit.paid ? 'pill-mint' : 'pill-amber'}`}>{e.deposit.paid ? tx('depPaid', { n: e.deposit.amount }) : e.deposit.until ? tx('depDue', { n: e.deposit.amount, t: i.clock(e.deposit.until, tz) }) : tx('depSent', { n: e.deposit.amount })}</span>}
                   {e.pushes > 0 && <span className="pill pill-amber num">{tx('pushed', { n: e.pushes })}</span>}
                 </div>
                 <div style={{ fontSize: 12.5, marginTop: 4, color: 'var(--muted)' }}>
@@ -469,6 +473,7 @@ const Line = ({ s, now, send, tx }: { s: ClinicState; now: number; send: Send; t
                 </div>
               </div>
               <div className="row line-actions" style={{ gap: 6, position: 'relative', flexWrap: 'wrap' }} data-menu>
+                {e.deposit && !e.deposit.paid && <button className="btn btn-sm btn-primary" onClick={() => send({ type: 'depositReceived', entryId: id }, tx('depOk'))}><Icon name="coins" size={15} />{tx('depGot')}</button>}
                 {needsCheckIn && <button className={`btn btn-sm ${e.status === 'here_claimed' ? 'btn-mint' : 'btn-ghost'}`} onClick={() => send({ type: 'checkIn', entryId: id })}><Icon name="check" size={15} />{tx('checkIn')}</button>}
                 {e.phone && late && <a className="btn btn-sm btn-ghost" href={`tel:${e.phone}`} aria-label={`${tx('call')} ${e.name}`}><Icon name="phone" size={15} />{tx('call')}</a>}
                 <button className="icon-btn" aria-label={tx('more', { name: e.name })} aria-haspopup="menu" aria-expanded={menu === id} onClick={() => setMenu(menu === id ? null : id)}><Icon name="plus" size={16} /></button>
@@ -518,7 +523,7 @@ const PayRow = ({ e, fee, send, tx }: { e: Entry; fee: number; send: Send; tx: T
   const saved = e.paid !== undefined && amount === String(e.paid);
   return (
     <form className="row" style={{ gap: 8, padding: '5px 0' }} onSubmit={(ev) => { ev.preventDefault(); if (amount && !saved) void send({ type: 'setPaid', entryId: e.id, amount: Number(amount) }, tx('paidSaved')); }}>
-      <span className="grow ellipsis" style={{ minWidth: 0, fontSize: 13.5 }}><strong className="num">#{e.token}</strong> <span dir="auto">{e.name}</span></span>
+      <span className="grow ellipsis" style={{ minWidth: 0, fontSize: 13.5 }}><strong className="num">#{e.token}</strong> <span dir="auto">{e.name}</span>{e.deposit?.paid && <small className="num" style={{ display: 'block', color: 'var(--muted)' }}>{tx('depPaid', { n: e.deposit.amount })}</small>}</span>
       <input className="input num" style={{ width: 84 }} inputMode="numeric" maxLength={6} value={amount} onChange={(ev) => setAmount(ev.target.value.replace(/\D/g, ''))} aria-label={`${tx('paidFor', { name: e.name })} (${i.t('common.egp')})`} />
       <button className={`btn btn-sm ${saved ? 'btn-ghost' : 'btn-primary'}`} disabled={!amount || saved}><Icon name={saved ? 'check' : 'coins'} size={15} />{tx('paid')}</button>
     </form>

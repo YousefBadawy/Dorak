@@ -14,6 +14,7 @@ import { LiveQueue } from './LiveQueue';
 import { Lanterns, Skyline, VideoArt } from '../ui/DorakArt';
 import { QueueTicket } from '../ui/DorakMoments';
 import { VisitCard, type VisitStage } from '../ui/HomeBooked';
+import { DepositCard } from '../ui/DepositCard';
 import { TimeOffer } from '../ui/TimeOffer';
 import { ActionSheet } from '../ui/ActionSheet';
 import { useMyLocation } from '../lib/location';
@@ -389,6 +390,7 @@ const Home = ({ s, me, entry, now, go, book, save, onChangeClinic, unread = 0, s
         </button>
       </header>
 
+      {entry && <DepositCard s={s} entry={entry} now={now} send={send} />}
       {entry && <TimeOffer s={s} entry={entry} now={now} send={send} />}
       {entry && w && !video ? (
         <HomeVisit s={s} e={entry} now={now} go={go} send={send} />

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ENOUGH, addDays, weekdayOf, type ClinicState, type NightReport, type PointId, type Slot } from '@dorak/core';
 import { api, type ClinicAnalytics } from '../lib/api';
 import { isLocalMode } from '../lib/backend';
+import { Toggle } from '../ui/Toggle';
 import { useT } from '../lib/i18n';
 import { Icon, type IconName } from '../lib/ui';
 import { useCountUp } from '../lib/viz';
@@ -23,6 +24,7 @@ const TEXT = {
     strong: 'Going well', weak: 'Do better', noWeak: 'No weak points in this period', more: 'Strong and weak points show after {e} evenings and {v} visits.',
     cases: 'Your cases', actual: 'Actual', over: 'Over plan', plan: 'Planned', visits: '{n} visits',
     reviews: 'Reviews', reviewsNone: 'Shows after 3 ratings', ratings: '{n} ratings',
+    dep: 'Deposit for no-shows', depHow: 'Asked only from patients who missed 2 visits with you in the past year. Your desk confirms it arrived.', depAmount: 'EGP', depTo: 'Send to (InstaPay or wallet)', depErr: 'Check the amount and where to send it. It can’t be more than your fee ({n} EGP).',
     google: 'Google review link', googleHow: 'Every patient gets it after the visit. Find it in your Google Business Profile, under “Ask for reviews”.', save: 'Save', saved: 'Saved', googleErr: 'Paste a link from Google, starting with https://',
     similar: 'Similar clinics', similarNone: 'Shows when 5 clinics like yours are busy on Dorak', you: 'You', others: 'Others',
     empty: 'Your numbers start with your first finished visit.', loadErr: 'Couldn’t load your numbers.', retry: 'Try again',
@@ -42,6 +44,7 @@ const TEXT = {
     strong: 'ماشي كويس', weak: 'تعمل إيه أحسن', noWeak: 'مفيش نقط ضعف في الفترة دي', more: 'نقط القوة والضعف هتظهر بعد {e} أيام شغل و{v} كشوفات.',
     cases: 'حالاتك', actual: 'الفعلي', over: 'زيادة عن المتوقع', plan: 'المتوقع', visits: '{n} كشف',
     reviews: 'التقييمات', reviewsNone: 'هتظهر بعد 3 تقييمات', ratings: '{n} تقييم',
+    dep: 'مقدم لمن يتكرر غيابه', depHow: 'بيتطلب بس من اللي فاته كشفين عندك في آخر سنة. الاستقبال بيأكد إنه وصل.', depAmount: 'جنيه', depTo: 'يتبعت على (إنستاباي أو محفظة)', depErr: 'راجع المبلغ ومكان التحويل. مينفعش يزيد عن سعر الكشف ({n} جنيه).',
     google: 'لينك تقييم جوجل', googleHow: 'بيوصل لكل مريض بعد الكشف. هتلاقيه في ملف نشاطك على جوجل، من «طلب مراجعات».', save: 'حفظ', saved: 'اتحفظ', googleErr: 'حط لينك من جوجل يبدأ بـ https://',
     similar: 'عيادات شبهك', similarNone: 'هتظهر لما 5 عيادات شبهك تشتغل على دورك', you: 'إنت', others: 'الباقي',
     empty: 'أرقامك هتبدأ مع أول كشف يخلص.', loadErr: 'مقدرناش نحمّل أرقامك.', retry: 'جرّب تاني',
@@ -102,6 +105,14 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
   const [linkState, setLinkState] = useState<'idle' | 'saved' | 'error'>('idle');
   const saveLink = () => api.reviewLink(s.clinic.id, link.trim()).then(() => setLinkState('saved'), () => setLinkState('error'));
 
+  const [dep, setDep] = useState({ on: !!s.doctor.deposit, amount: String(s.doctor.deposit?.amount ?? ''), payTo: s.doctor.deposit?.payTo ?? '' });
+  const [depState, setDepState] = useState<'idle' | 'saved' | 'error'>('idle');
+  const saveDep = (on: boolean) =>
+    api.deposit(s.clinic.id, on ? { amount: Number(dep.amount), payTo: dep.payTo.trim() } : null).then(() => setDepState(on ? 'saved' : 'idle'), () => {
+      setDepState('error');
+      if (!on) setDep((d) => ({ ...d, on: true })); // still on: say so
+    });
+
   const egp = i.t('common.egp');
   const min = i.t('common.min');
   const page = (body: ReactNode) => (
@@ -135,6 +146,24 @@ export const DoctorNumbers = ({ s }: { s: ClinicState }) => {
             <button className="dn-pill" type="submit">{tx(linkState === 'saved' ? 'saved' : 'save')}</button>
           </div>
           <p id="review-how" className="dn-cap" role={linkState === 'error' ? 'alert' : undefined}>{tx(linkState === 'error' ? 'googleErr' : 'googleHow')}</p>
+        </form>
+      )}
+      {!isLocalMode && (
+        <form className="dcl dn-card" onSubmit={(ev) => { ev.preventDefault(); void saveDep(true); }}>
+          <div className="dn-head" style={{ alignItems: 'center' }}>
+            <h2>{tx('dep')}</h2>
+            <Toggle on={dep.on} label={tx('dep')} onChange={(on) => { setDep({ ...dep, on }); setDepState('idle'); if (!on) void saveDep(false); }} />
+          </div>
+          {dep.on && (
+            <>
+              <div className="dn-link">
+                <label className="dn-field sm"><span className="dn-cap">{tx('depAmount')}</span><input className="input" inputMode="numeric" maxLength={6} value={dep.amount} onChange={(ev) => { setDep({ ...dep, amount: ev.target.value.replace(/\D/g, '') }); setDepState('idle'); }} /></label>
+                <label className="dn-field"><span className="dn-cap">{tx('depTo')}</span><input className="input" dir="ltr" maxLength={80} value={dep.payTo} onChange={(ev) => { setDep({ ...dep, payTo: ev.target.value }); setDepState('idle'); }} /></label>
+              </div>
+              <div className="dn-link"><button className="dn-pill" type="submit">{tx(depState === 'saved' ? 'saved' : 'save')}</button></div>
+            </>
+          )}
+          <p className="dn-cap" role={depState === 'error' ? 'alert' : undefined}>{depState === 'error' ? tx('depErr', { n: s.doctor.fee }) : tx('depHow')}</p>
         </form>
       )}
       <Pills white options={[['7', tx('d7')], ['30', tx('d30')], ['90', tx('d90')]]} value={days} onChange={setDays} label={tx('period')} />
